@@ -138,20 +138,21 @@ Run these steps on every `/cto`.
 
 For each request, decide:
 
-- **Ticket**: the tracker id, for example `APO-4796`. Without one, use a
+- **Ticket**: the tracker id, for example `ENG-482`. Without one, use a
   short task slug as the id.
 - **Title**: the ticket title from the tracker. Read it with the Linear or
   Shortcut tools when they are available. Without a ticket, write a short
   summary of the request, at most 60 characters.
 - **URL**: the ticket link, or `none`.
-- **Slug**: the lowercase ticket id, for example `apo-4796`. The Lead name is
+- **Slug**: the lowercase ticket id, for example `eng-482`. The Lead name is
   `lead-<slug>`: 1–32 characters of `a-z 0-9 - _`, unique among live
   terminals.
 - **Type**: `feature`, `bug`, or `plan-only`.
-- **Repo**: the main checkout under `~/www/<repo>`. Infer it from the ticket,
+- **Repo**: the absolute path of the main checkout, for example
+  `~/code/shop`. Infer it from the ticket and the user's existing checkouts,
   or ask.
-- **Worktree**: for `feature` and `bug`, `~/www/<repo>-<slug>`, for example
-  `~/www/app-events-apo-4796`. You create it when you spawn the Lead. A
+- **Worktree**: for `feature` and `bug`, the sibling folder `<repo>-<slug>`,
+  for example `~/code/shop-eng-482`. You create it when you spawn the Lead. A
   `plan-only` ticket gets no worktree.
 
 Conflict check: read `## Files touched` in the state file of each live Lead
@@ -167,14 +168,14 @@ At intake, create `~/claude-workflows/<TICKET>/state.md` with status
 
 ```markdown
 ---
-ticket: APO-4796
-title: Export bookings as CSV
-url: https://linear.app/acme/issue/APO-4796/export-bookings-as-csv
+ticket: ENG-482
+title: Export orders as CSV
+url: https://linear.app/acme/issue/ENG-482/export-orders-as-csv
 type: feature
 space: <the literal $SPACE id>
-repo: ~/www/app-events
-worktree: ~/www/app-events-apo-4796
-lead: lead-apo-4796
+repo: ~/code/shop
+worktree: ~/code/shop-eng-482
+lead: lead-eng-482
 pr: none
 status: queued
 updated: 2026-11-10T14:05:00-03:00
@@ -240,22 +241,22 @@ pane shows the title and links the ticket id to `url`.
    only when the `auto-intake` skill tells you to.
 
 3. For a `feature` or `bug` ticket, prepare the worktree. If
-   `~/www/<repo>-<slug>` exists, reuse it (orphan resume). If not, create it:
+   `<repo>-<slug>` exists, reuse it (orphan resume). If not, create it:
 
    ```sh
-   git -C ~/www/<repo> fetch origin
-   git -C ~/www/<repo> worktree add --detach ~/www/<repo>-<slug> "$(git -C ~/www/<repo> symbolic-ref --short refs/remotes/origin/HEAD)"
+   git -C <repo> fetch origin
+   git -C <repo> worktree add --detach <repo>-<slug> "$(git -C <repo> symbolic-ref --short refs/remotes/origin/HEAD)"
    ```
 
    If `symbolic-ref` fails, the repo has no `origin/HEAD`: run
-   `git -C ~/www/<repo> remote set-head origin --auto` and try again.
+   `git -C <repo> remote set-head origin --auto` and try again.
    A `plan-only` ticket gets no worktree.
 
 4. Start the Lead from this terminal, so its parent is the CTO. Its cwd is
-   the worktree. For a `plan-only` ticket, use `--cwd ~/www/<repo>`.
+   the worktree. For a `plan-only` ticket, use `--cwd <repo>`.
 
-   The Lead must use the same Claude config as the CTO. Each repo has its
-   own config (a `claude-*` shell function sets `CLAUDE_CONFIG_DIR`), and
+   The Lead must use the same Claude config as the CTO. A repo can have its
+   own config (for example a shell function that sets `CLAUDE_CONFIG_DIR`), and
    `hc run` does not inherit this session's environment. So pass the CTO's
    `CLAUDE_CONFIG_DIR` through, or unset it when the CTO has none:
 
@@ -268,7 +269,7 @@ pane shows the title and links the ticket id to `url`.
    SPACE=$(hc get "$HC_TERMINAL_ID" --json | jq -r '.labels["herdr.space"]')
    hc run --bg --outlive-parent --json --name lead-<slug> \
      --label herdr.space="$SPACE" --label role=lead --label ticket=<TICKET> \
-     --cwd ~/www/<repo>-<slug> \
+     --cwd <repo>-<slug> \
      env -u CLAUDE_CONFIG_DIR -u CLAUDE_EFFORT ${CLAUDE_CONFIG_DIR:+CLAUDE_CONFIG_DIR="$CLAUDE_CONFIG_DIR"} \
      CLAUDE_CODE_FORCE_SESSION_PERSISTENCE=1 \
      claude --dangerously-skip-permissions --effort high "$(cat ~/claude-workflows/<TICKET>/brief.md)"
@@ -282,7 +283,7 @@ pane shows the title and links the ticket id to `url`.
 
 6. Rename the new tab for the user. The tab name is `<TICKET>` and 2–4
    lowercase words from the title, at most 32 characters, for example
-   `sc-16214 arch declined`:
+   `sc-1214 login redirect loop`:
 
    ```sh
    LEAD=$(hc get lead-<slug> --json | jq -r '.address')
@@ -300,7 +301,7 @@ pane shows the title and links the ticket id to `url`.
 After you spawn a Lead or relay a message, end the turn and stay idle. Lead
 reports and hc notes about your Leads (blocked, error, exited) arrive as your
 next input, for example
-`<hc from="t7 lead-apo-4796">APO-4796 PLAN_READY /path/plan.md</hc>`. Never
+`<hc from="t7 lead-eng-482">ENG-482 PLAN_READY /path/plan.md</hc>`. Never
 block in a wait loop: the user cannot reach you while you wait. Run
 `hc wait <lead>` only for a short, specific wait that the user asks for.
 
@@ -399,7 +400,7 @@ Keep the reply short. Do not show the board.
   skill's base directory in the background, after `hc kill`:
 
   ```sh
-  <this skill's base directory>/worktree-sweep.sh ~/www/<repo>
+  <this skill's base directory>/worktree-sweep.sh <repo>
   ```
 
   It removes every worktree of the repo whose pull request is merged, and its

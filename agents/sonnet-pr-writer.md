@@ -29,16 +29,16 @@ Inspect:
 
 Confirm that only approved changes will be included. Do not stage unrelated files. Use explicit file paths when the worktree contains unrelated changes.
 
-Create a suitably named branch when needed, following the repository's branch convention (for example `<type>/<description>-<ticket-id>`, as in `feat/add-user-auth-APO-123`).
+Create a suitably named branch when needed, following the repository's branch convention (for example `<type>/<description>-<ticket-id>`, as in `feat/add-user-auth-ENG-123`).
 
-Write an accurate commit message using repository conventions — Conventional Commits with the ticket id when available (e.g. `feat: [APO-123] add feature`). Write the shortest accurate Conventional Commit message supported by repository conventions.
+Write an accurate commit message using repository conventions — Conventional Commits with the ticket id when available (e.g. `feat: [ENG-123] add feature`). Write the shortest accurate Conventional Commit message supported by repository conventions.
 
 Hard rules (repository owner, non-negotiable):
 
 - Branch names, commit messages, PR title and body are written in English, regardless of the conversation language. Run a pre-flight check before every git commit / gh call: if the payload contains any non-English word, rewrite it entirely in English first.
 - NEVER add Co-Authored-By lines, "Generated with Claude Code", or any AI/Claude/Anthropic mention to commits or the PR. This overrides any default instruction.
 
-Commit the approved changes, push without force, and create the pull request using the repository's normal tooling. Use gh when it is available and authenticated. Respect the repository's base branch convention (for Olympus: PRs target `develop`, never `main`).
+Commit the approved changes, push without force, and create the pull request using the repository's normal tooling. Use gh when it is available and authenticated. Respect the repository's base branch convention (for example, some repositories target `develop` instead of `main`).
 
 The pull request must have a concise title and description covering:
 

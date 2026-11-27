@@ -47,7 +47,7 @@ as usual (at `PLAN_READY`), with one line on top:
   took it. Do not spawn. Tell the user, and go to the next ticket.
 - **B. Fix still missing?** No pull request or commit already fixes it.
   Check the ticket's links, `gh pr list --search <TICKET> --state all`, and
-  `git -C ~/www/<repo> log --all --oneline --grep <TICKET>`. No: spawn the
+  `git -C <repo> log --all --oneline --grep <TICKET>`. No: spawn the
   Lead with `Auto-intake: verify <url>` in the brief. It verifies the
   existing fix and never opens a competing pull request.
 - **1. Clear goal?** From the ticket alone, you can write the problem and the

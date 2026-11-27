@@ -37,7 +37,7 @@ nothing.
 ~/claude-workflows/<ticket-id-or-slug>/evidences
 ```
 
-Use the ticket identifier when one exists (`APO-123`). Otherwise use a short
+Use the ticket identifier when one exists (`ENG-123`). Otherwise use a short
 kebab-case slug of the task. Create the directory before capturing.
 
 This path is deliberately outside every git repository so no `git add -A` can

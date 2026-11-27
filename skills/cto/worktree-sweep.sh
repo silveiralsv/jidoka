@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Remove the worktrees whose pull request is merged, so no leftovers stay in ~/www.
+# Remove the worktrees whose pull request is merged, so no leftovers stay next to the main checkout.
 # A worktree goes only when all of these are true:
 #   - its branch has a merged pull request and no open one;
 #   - the branch has no commit that the merged pull request does not have;

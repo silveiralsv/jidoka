@@ -1,5 +1,5 @@
 // Self-check for parse.js: node herdr/mods/cto-board/parse.check.mjs
-process.env.TZ = "America/Sao_Paulo"; // -03:00 all year, so local times are fixed
+process.env.TZ = "Etc/GMT+3"; // fixed -03:00, no daylight time, so local times are fixed
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { parseTime, parseState, mdPath, prUrl, steps, ago, hhmm, LIST_STATES, splitStates } from "./parse.js";
@@ -11,12 +11,12 @@ assert.equal(parseTime("2026-11-10T13:00:05-03").toISOString(), "2026-11-10T16:0
 assert.equal(parseTime("queued"), null);
 assert.equal(parseTime(undefined), null);
 
-// sc-16306: unknown status, "- none (investigation only)", mixed log times.
-const s16306 = parseState(`---
-ticket: sc-16306
+// sc-1306: unknown status, "- none (investigation only)", mixed log times.
+const s1306 = parseState(`---
+ticket: sc-1306
 type: bug
 space: sp58635156da1b6b7888907ee0597952a3
-lead: lead-sc-16306
+lead: lead-sc-1306
 status: monitoring
 updated: 2026-11-10T13:19:37-03:00
 ---
@@ -27,7 +27,7 @@ updated: 2026-11-10T13:19:37-03:00
 
 ## Decisions (user)
 
-- User chose: comment on ticket tagging John.
+- User chose: comment on ticket tagging the reporter.
 
 ## Files touched
 
@@ -36,21 +36,21 @@ updated: 2026-11-10T13:19:37-03:00
 ## Log
 
 - 2026-11-10T12:57 queued by the CTO
-- 2026-11-10T13:03 investigation done (logs + staging DB); blocked on user decision: ~/claude-workflows/sc-16306/findings.md
+- 2026-11-10T13:03 investigation done (logs + staging DB); blocked on user decision: ~/claude-workflows/sc-1306/findings.md
 - 2026-11-10T13:19:37-03:00 story moved to In Review; comment watcher armed (15 min poll, log: watch.log, output: new-comments.json)
 `);
-assert.equal(s16306.status, "monitoring");
-assert.equal(s16306.space, "sp58635156da1b6b7888907ee0597952a3");
-assert.equal(s16306.updatedAt.toISOString(), "2026-11-10T16:19:37.000Z");
-assert.equal(s16306.files, 0);
-assert.equal(s16306.log.length, 3);
-assert.equal(s16306.log[0].at.toISOString(), "2026-11-10T15:57:00.000Z");
-assert.equal(s16306.last.text, "story moved to In Review; comment watcher armed (15 min poll, log: watch.log, output: new-comments.json)");
-assert.equal(mdPath(s16306.log[1].text, "/h/claude-workflows/sc-16306", "/h"), "/h/claude-workflows/sc-16306/findings.md");
+assert.equal(s1306.status, "monitoring");
+assert.equal(s1306.space, "sp58635156da1b6b7888907ee0597952a3");
+assert.equal(s1306.updatedAt.toISOString(), "2026-11-10T16:19:37.000Z");
+assert.equal(s1306.files, 0);
+assert.equal(s1306.log.length, 3);
+assert.equal(s1306.log[0].at.toISOString(), "2026-11-10T15:57:00.000Z");
+assert.equal(s1306.last.text, "story moved to In Review; comment watcher armed (15 min poll, log: watch.log, output: new-comments.json)");
+assert.equal(mdPath(s1306.log[1].text, "/h/claude-workflows/sc-1306", "/h"), "/h/claude-workflows/sc-1306/findings.md");
 
-// sc-16210: "- none", blocked, a bare md name in an older line, none in the last.
-const s16210 = parseState(`---
-ticket: sc-16210
+// sc-1210: "- none", blocked, a bare md name in an older line, none in the last.
+const s1210 = parseState(`---
+ticket: sc-1210
 space: sp58635156da1b6b7888907ee0597952a3
 status: blocked
 updated: 2026-11-10T14:58:00-03:00
@@ -62,42 +62,42 @@ updated: 2026-11-10T14:58:00-03:00
 
 ## Log
 
-- 2026-11-10T13:00:05-03 blocked: gcloud login expired, login started, waiting on browser
-- 2026-11-10T13:06:36-03 investigation done; blocked: Corvus sandbox sends no webhooks to staging (evidence in blocked.md)
-- 2026-11-10T14:58:00-03:00 posted approved Corvus comment (activity-16333, mention resolves to John 678d166c)
+- 2026-11-10T13:00:05-03 blocked: cloud CLI login expired, login started, waiting on browser
+- 2026-11-10T13:06:36-03 investigation done; blocked: vendor sandbox sends no webhooks to staging (evidence in blocked.md)
+- 2026-11-10T14:58:00-03:00 posted approved vendor comment (activity-1333, mention resolves to the reporter)
 `);
-assert.equal(s16210.files, 0);
-assert.equal(s16210.log[0].at.toISOString(), "2026-11-10T16:00:05.000Z");
-assert.equal(mdPath(s16210.log[1].text, "/d", "/h"), "/d/blocked.md");
-assert.equal(mdPath("sent BLOCKED corvus-portal-login.md; waiting for user login", "/d", "/h"), "/d/corvus-portal-login.md");
-assert.equal(mdPath(s16210.last.text, "/d", "/h"), null);
+assert.equal(s1210.files, 0);
+assert.equal(s1210.log[0].at.toISOString(), "2026-11-10T16:00:05.000Z");
+assert.equal(mdPath(s1210.log[1].text, "/d", "/h"), "/d/blocked.md");
+assert.equal(mdPath("sent BLOCKED vendor-portal-login.md; waiting for user login", "/d", "/h"), "/d/vendor-portal-login.md");
+assert.equal(mdPath(s1210.last.text, "/d", "/h"), null);
 assert.equal(mdPath("notes in README.mdx", "/d", "/h"), null);
 
-// sc-16214: five paths plus "- specs next to each", verifying.
-const s16214 = parseState(`---
-ticket: sc-16214
+// sc-1214: five paths plus "- specs next to each", verifying.
+const s1214 = parseState(`---
+ticket: sc-1214
 status: verifying
 ---
 
 ## Files touched
 
-- api/src/carriers/arch/arch.service.ts
-- api/src/carriers/arch/dto/quotesResponse.ts
-- api/src/models/quote-carrier-lines/quote-carrier-lines.service.ts
-- api/src/platform/quote-documents/quote-documents-job.service.ts
-- api/src/integrations/binding-service/binding-supervisor/binding.supervisor.ts
+- api/src/orders/orders.service.ts
+- api/src/orders/dto/orders-response.ts
+- api/src/payments/payments.service.ts
+- api/src/jobs/export-job.service.ts
+- api/src/auth/session/session.supervisor.ts
 - specs next to each
 
 ## Log
 
 - 2026-11-10T14:23 PLAN_READY: plan.md
 `);
-assert.equal(s16214.files, 5);
-assert.equal(mdPath(s16214.last.text, "/d", "/h"), "/d/plan.md");
+assert.equal(s1214.files, 5);
+assert.equal(mdPath(s1214.last.text, "/d", "/h"), "/d/plan.md");
 
-// sc-16309: done, a PR URL in the log.
-const pr = "2026-11-10T14:17:37-03:00 PR #3314 open https://github.com/acme/app/pull/3314 (commit 5c450e3d8); CI running";
-assert.equal(prUrl(parseState(`## Log\n\n- ${pr}\n`).last.text), "https://github.com/acme/app/pull/3314");
+// sc-1309: done, a PR URL in the log.
+const pr = "2026-11-10T14:17:37-03:00 PR #42 open https://github.com/acme/app/pull/42 (commit 1a2b3c4d5); CI running";
+assert.equal(prUrl(parseState(`## Log\n\n- ${pr}\n`).last.text), "https://github.com/acme/app/pull/42");
 assert.equal(prUrl("CI green, awaiting review"), null);
 assert.equal(prUrl("closed https://github.com/o/r/pull/1, reopened as https://github.com/o/r/pull/2"), "https://github.com/o/r/pull/2");
 // The card's PR: frontmatter `pr:` wins over the log; `pr: none` or no field falls back to the last PR URL in the file.
@@ -108,22 +108,22 @@ assert.equal(parseState(log).pr, "https://github.com/o/r/pull/7");
 assert.equal(parseState("---\npr: none\n---\n\n## Log\n\n- 2026-11-10T14:00 planning\n").pr, null);
 assert.equal(parseState("no frontmatter at all").last, null);
 
-// Title and link. sc-16306 has no title or url field: its log names the story with a slug and a fragment.
-const story = "https://app.shortcut.com/acme/story/16306/staging-quote-error";
-const s16306link = parseState(`---\nticket: sc-16306\n---\n\n## Log\n\n- 2026-11-10T13:10 see ${story}#activity-16326 (other: https://app.shortcut.com/acme/story/16300/other-story)\n`);
-assert.deepEqual([s16306link.title, s16306link.url, s16306link.source], ["Staging quote error", story, "Shortcut"]);
+// Title and link. sc-1306 has no title or url field: its log names the story with a slug and a fragment.
+const story = "https://app.shortcut.com/acme/story/1306/staging-login-error";
+const s1306link = parseState(`---\nticket: sc-1306\n---\n\n## Log\n\n- 2026-11-10T13:10 see ${story}#activity-1326 (other: https://app.shortcut.com/acme/story/1300/other-story)\n`);
+assert.deepEqual([s1306link.title, s1306link.url, s1306link.source], ["Staging login error", story, "Shortcut"]);
 // Frontmatter wins, quotes come off; the folder name is the ticket when the frontmatter has none.
-const fm = parseState(`---\ntitle: "Arch: declined quotes"\nurl: https://linear.app/acme/issue/APO-4796\n---\n\n- ${story}\n`, "apo-4796");
-assert.deepEqual([fm.ticket, fm.title, fm.url, fm.source], ["apo-4796", "Arch: declined quotes", "https://linear.app/acme/issue/APO-4796", "Linear"]);
+const fm = parseState(`---\ntitle: "Login: redirect loop"\nurl: https://linear.app/acme/issue/ENG-482\n---\n\n- ${story}\n`, "eng-482");
+assert.deepEqual([fm.ticket, fm.title, fm.url, fm.source], ["eng-482", "Login: redirect loop", "https://linear.app/acme/issue/ENG-482", "Linear"]);
 // Linear, ticket id in any case; with and without a slug; "url: none" falls back to the text.
-const lin = (text) => { const s = parseState(`---\nticket: APO-4796\nurl: none\n---\n${text}\n`); return [s.title, s.url, s.source]; };
-assert.deepEqual(lin("https://linear.app/acme/issue/apo-4796/export-bookings-as-csv?x=1"), ["Export bookings as csv", "https://linear.app/acme/issue/apo-4796/export-bookings-as-csv", "Linear"]);
-assert.deepEqual(lin("(https://linear.app/acme/issue/APO-4796)."), [null, "https://linear.app/acme/issue/APO-4796", "Linear"]);
+const lin = (text) => { const s = parseState(`---\nticket: ENG-482\nurl: none\n---\n${text}\n`); return [s.title, s.url, s.source]; };
+assert.deepEqual(lin("https://linear.app/acme/issue/eng-482/export-orders-as-csv?x=1"), ["Export orders as csv", "https://linear.app/acme/issue/eng-482/export-orders-as-csv", "Linear"]);
+assert.deepEqual(lin("(https://linear.app/acme/issue/ENG-482)."), [null, "https://linear.app/acme/issue/ENG-482", "Linear"]);
 // Another ticket's URL is never used; no URL gives no title and no link.
-assert.deepEqual(lin("https://linear.app/acme/issue/APO-4797/other-thing and https://app.shortcut.com/a/story/47960/x"), [null, null, null]);
+assert.deepEqual(lin("https://linear.app/acme/issue/ENG-483/other-thing and https://app.shortcut.com/a/story/4820/x"), [null, null, null]);
 assert.deepEqual(lin("no links"), [null, null, null]);
 // A Linear-style id never claims the Shortcut story with its digits.
-assert.deepEqual(lin("https://app.shortcut.com/a/story/4796/unrelated-story"), [null, null, null]);
+assert.deepEqual(lin("https://app.shortcut.com/a/story/482/unrelated-story"), [null, null, null]);
 // Another host: its name is the source.
 const gh = parseState(`---\nticket: x-1\ntitle: Fix the build\nurl: https://github.com/acme/app/issues/12\n---\n`);
 assert.deepEqual([gh.title, gh.source], ["Fix the build", "github.com"]);

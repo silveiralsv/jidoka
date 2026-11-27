@@ -80,7 +80,7 @@ Before changing anything:
 - Record pre-existing or unrelated changes so they are not confused with
   worker output.
 - Use the repository's existing ticket, roadmap, planning, or project-state
-  mechanism (Linear tickets, the vault PI-Index when one exists).
+  mechanism (tracker tickets, a project index file when one exists).
 - Resume existing in-progress work before selecting later work.
 - Use a user-supplied ticket or task directly.
 - When no task was supplied, select work only from clear repository evidence.
