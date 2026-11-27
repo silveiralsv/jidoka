@@ -1,0 +1,124 @@
+# jidoka
+
+![jidoka](./assets/jidoka.png)
+
+> **自働化 — automation with a human touch.** Agents do the work. They stop at the first abnormality and call a human. You approve twice per ticket: the plan and the pull request.
+
+A Claude Code workflow for shipping tickets with a team of agents. One CTO session runs the line, one Lead session owns each ticket, and four subagent workers write the tests, the code, the evidence, and the pull request.
+
+Install it by copying [INSTALL.md](./INSTALL.md) into Claude Code and following the prompt.
+
+## Why the name
+
+Jidoka is one of the two pillars of the [Toyota Production System](https://en.wikipedia.org/wiki/Toyota_Production_System), next to Just-in-Time. It starts with Sakichi Toyoda's automatic loom, which stopped by itself when a thread broke. Because the machine stopped on a defect instead of producing bad cloth, one operator could watch many looms. Taiichi Ohno later made the idea a rule of the whole line: a machine or a worker that sees a problem stops the line and calls for help.
+
+This repository applies the same idea to software. It is a small homage to the people on the Toyota line, and it has no affiliation with Toyota.
+
+| Toyota Production System | In this workflow |
+| --- | --- |
+| **Jidoka**: the machine stops on a defect and calls a human. | A Lead stops at the plan gate, at a failed check, or at a blocker, and waits for you. |
+| **Andon**: the cord or board that signals for help. | The CTO relays every plan and blocker, tells you every 30 minutes whether it needs you, and the `cto-board` shows it live. |
+| **Genchi genbutsu**: go and see for yourself. | The evidence verifier runs the app and captures screenshots and logs. A green test run alone is not proof. |
+| **Poka-yoke**: mistake-proofing. | Tests come before the code, the implementer may not edit them, and `auto-intake` gates keep risky tickets with you. |
+
+## How it works
+
+```mermaid
+flowchart LR
+  you([You]) -->|tickets| cto[CTO]
+  cto -->|one tab per ticket| lead[Lead]
+  lead --> tdd[tdd-expert] --> impl[implementer] --> verify[evidence-verifier] --> pr[pr-writer]
+```
+
+The work has three levels, no more:
+
+1. **CTO**: one session per Herdr space. It takes tickets, opens one Lead tab per ticket, keeps the queue and the status board, checks for conflicts between tickets, and relays each plan and blocker to you. It never reviews code.
+2. **Lead**: one session per ticket, in its own tab. It runs `orchestrated-development` and owns the ticket from plan to merged pull request.
+3. **Workers**: four subagents. The Lead calls them; they never get a tab.
+
+Inside each Lead, `orchestrated-development` runs the line:
+
+1. The Lead investigates the repository and writes a concrete plan. For a bug, `opus-xhigh-evidence-verifier` first reproduces it twice, without forcing the symptom.
+2. **Plan gate.** You approve the plan.
+3. `opus-xhigh-tdd-expert` writes the unit tests first: tests that pass for the existing code the plan changes, and tests that fail for the new behavior.
+4. `opus-xhigh-implementer` implements the plan until all those tests pass, without editing them.
+5. The Lead reviews the actual diff and sends substantive fixes back to the same implementer.
+6. `opus-xhigh-evidence-verifier` runs both test groups, then runs the app locally, exercises the changed behavior, and captures screenshot and log evidence. For a bug, it runs the scenario twice, and the bug must show in neither try.
+7. The Lead accepts the work against that evidence.
+8. `sonnet-pr-writer` creates the branch, commit, push, and pull request.
+9. **Pull-request gate.** You approve the pull request.
+
+Small mechanical changes can stay in the Lead when delegation would cost more than the work.
+
+After the pull request opens, the Lead waits with [`pr-watch.sh`](./skills/orchestrated-development/pr-watch.sh), a read-only script that uses no tokens while it waits and wakes the Lead only when the pull request changes. After the merge, the CTO runs [`worktree-sweep.sh`](./skills/cto/worktree-sweep.sh): it removes each worktree whose pull request is merged, and its local branch, and keeps any worktree with changes, unmerged commits, or a running process.
+
+### Auto-intake (optional)
+
+In a CTO session, [`auto-intake`](./skills/auto-intake/SKILL.md) runs tickets without you at the plan gate. `/auto-intake <TICKET> ...` takes the tickets you pick; `/auto-intake --watch <source>` picks the TODO tickets assigned to you.
+
+Each ticket passes a set of gates (still yours, no existing fix, clear goal, reproduces, bounded impact, blast radius not red, no product decisions) and a 10-minute veto window. The blast radius follows who already uses the changed code, not the topic:
+
+- **Red** (existing users' auth, migrations of existing rows, billing, real emails, production config) goes to you.
+- **Yellow** (new surfaces behind an off flag, narrow security fixes, additive schema) runs alone, with a main-vs-branch regression for every existing persona.
+- **Green** runs alone.
+
+Any no sends the plan to you as usual. You still approve every pull request.
+
+### CTO board (optional)
+
+The [`cto-board`](./herdr/mods/cto-board/main.js) Herdr mod opens beside the CTO chat and shows the board live: what needs you, each Lead's stage, the queue, and recent activity from the state files. It is read-only.
+
+## Contents
+
+```text
+agents/
+  opus-xhigh-tdd-expert.md          tests first, and only tests (latest Opus, effort high)
+  opus-xhigh-implementer.md         the only write-heavy worker (latest Opus, effort xhigh)
+  opus-xhigh-evidence-verifier.md   runs the app, captures evidence, never edits source (latest Opus, effort xhigh)
+  sonnet-pr-writer.md               branch, commit, push, pull request (Sonnet, effort medium)
+skills/
+  cto/                              one CTO per Herdr space, one Lead per ticket
+    SKILL.md
+    worktree-sweep.sh
+  orchestrated-development/         the line inside each Lead
+    SKILL.md
+    pr-watch.sh
+  auto-intake/                      the CTO approves plans itself when every gate says yes
+    SKILL.md
+  ste-explain/                      plans and explanations in ASD-STE100 Simplified Technical English
+    SKILL.md
+herdr/
+  mods/
+    cto-board/                      live board pane for the CTO
+INSTALL.md
+```
+
+Verification evidence goes to `~/claude-workflows/<ticket-id-or-slug>/evidences`, outside every repository, so it can never be committed into a pull request.
+
+The primary model is whatever the Claude Code session runs. Each subagent pins its own model and reasoning effort in its frontmatter. Under a CTO, Leads run at effort `high`. The agent names keep `xhigh` so that running sessions keep working.
+
+## Requirements
+
+- [Claude Code](https://code.claude.com/docs).
+- [GitHub CLI](https://cli.github.com/) (`gh`), for pull requests, `pr-watch.sh`, and `worktree-sweep.sh`.
+- herdr-core (`hc`), the runtime behind the Herdr app. Only `/cto` needs it; `orchestrated-development` works alone without it.
+
+## Installation model
+
+The installer creates links only for files owned by this repository:
+
+```text
+~/.claude/skills/orchestrated-development
+~/.claude/skills/cto
+~/.claude/skills/auto-intake
+~/.claude/skills/ste-explain
+~/.claude/agents/opus-xhigh-tdd-expert.md
+~/.claude/agents/opus-xhigh-implementer.md
+~/.claude/agents/opus-xhigh-evidence-verifier.md
+~/.claude/agents/sonnet-pr-writer.md
+~/.config/herdr-app/mods/cto-board     (only when Herdr is installed)
+```
+
+It does not link or replace the whole `~/.claude` directory, so authentication, history, settings, memory, other agents, and other skills stay as they are.
+
+See the Anthropic documentation for [skills](https://code.claude.com/docs/en/skills) and [subagents](https://code.claude.com/docs/en/sub-agents).
