@@ -30,9 +30,9 @@ flowchart LR
   lead --> tdd[tdd-expert] --> impl[implementer] --> verify[evidence-verifier] --> pr[pr-writer]
 ```
 
-The work has three levels, no more:
+Run `/jidoka` in a Herdr tab. That session becomes the CTO of the space. The work has three levels, no more:
 
-1. **CTO**: one session per Herdr space. It takes tickets, opens one Lead tab per ticket, keeps the queue and the status board, checks for conflicts between tickets, and relays each plan and blocker to you. It never reviews code.
+1. **CTO**: one session per Herdr space, started with `/jidoka`. It takes tickets, opens one Lead tab per ticket, keeps the queue and the status board, checks for conflicts between tickets, and relays each plan and blocker to you. It never reviews code.
 2. **Lead**: one session per ticket, in its own tab. It runs `orchestrated-development` and owns the ticket from plan to merged pull request.
 3. **Workers**: four subagents. The Lead calls them; they never get a tab.
 
@@ -50,7 +50,7 @@ Inside each Lead, `orchestrated-development` runs the line:
 
 Small mechanical changes can stay in the Lead when delegation would cost more than the work.
 
-After the pull request opens, the Lead waits with [`pr-watch.sh`](./skills/orchestrated-development/pr-watch.sh), a read-only script that uses no tokens while it waits and wakes the Lead only when the pull request changes. After the merge, the CTO runs [`worktree-sweep.sh`](./skills/cto/worktree-sweep.sh): it removes each worktree whose pull request is merged, and its local branch, and keeps any worktree with changes, unmerged commits, or a running process.
+After the pull request opens, the Lead waits with [`pr-watch.sh`](./skills/orchestrated-development/pr-watch.sh), a read-only script that uses no tokens while it waits and wakes the Lead only when the pull request changes. After the merge, the CTO runs [`worktree-sweep.sh`](./skills/jidoka/worktree-sweep.sh): it removes each worktree whose pull request is merged, and its local branch, and keeps any worktree with changes, unmerged commits, or a running process.
 
 ### Auto-intake (optional)
 
@@ -77,7 +77,7 @@ agents/
   opus-xhigh-evidence-verifier.md   runs the app, captures evidence, never edits source (latest Opus, effort xhigh)
   sonnet-pr-writer.md               branch, commit, push, pull request (Sonnet, effort medium)
 skills/
-  cto/                              one CTO per Herdr space, one Lead per ticket
+  jidoka/                           /jidoka: one CTO per Herdr space, one Lead per ticket
     SKILL.md
     worktree-sweep.sh
   orchestrated-development/         the line inside each Lead
@@ -101,7 +101,7 @@ The primary model is whatever the Claude Code session runs. Each subagent pins i
 
 - [Claude Code](https://code.claude.com/docs).
 - [GitHub CLI](https://cli.github.com/) (`gh`), for pull requests, `pr-watch.sh`, and `worktree-sweep.sh`.
-- herdr-core (`hc`), the runtime behind the Herdr app. Only `/cto` needs it; `orchestrated-development` works alone without it.
+- herdr-core (`hc`), the runtime behind the Herdr app. Only `/jidoka` needs it; `orchestrated-development` works alone without it.
 
 ## Installation model
 
@@ -109,7 +109,7 @@ The installer creates links only for files owned by this repository:
 
 ```text
 ~/.claude/skills/orchestrated-development
-~/.claude/skills/cto
+~/.claude/skills/jidoka
 ~/.claude/skills/auto-intake
 ~/.claude/skills/ste-explain
 ~/.claude/agents/opus-xhigh-tdd-expert.md

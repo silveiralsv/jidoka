@@ -1,9 +1,9 @@
 ---
-name: cto
-description: Run one long-lived CTO session per Herdr space. The CTO takes tickets from the user, opens one Lead tab per ticket (each Lead runs /orchestrated-development and owns its ticket), keeps a queue and a status board, checks for conflicts between tickets, relays each plan and blocker to the user, tells the user every 30 minutes whether it needs them, closes tabs when tickets finish, and removes the worktrees of merged pull requests. It never reads code deeply, reviews diffs, or runs apps. Needs herdr-core (`hc`, with `HC_TERMINAL_ID` set). Use when the user says "/cto", "start the CTO", "be the CTO of this space", "open a lead for this ticket", "status of the leads", "vira o CTO desse space", "inicia o CTO", "abre um lead para esse ticket", "status dos leads", or "quais leads estão rodando".
+name: jidoka
+description: Start the jidoka line. Run one long-lived CTO session per Herdr space. The CTO takes tickets from the user, opens one Lead tab per ticket (each Lead runs /orchestrated-development and owns its ticket), keeps a queue and a status board, checks for conflicts between tickets, relays each plan and blocker to the user, tells the user every 30 minutes whether it needs them, closes tabs when tickets finish, and removes the worktrees of merged pull requests. It never reads code deeply, reviews diffs, or runs apps. Needs herdr-core (`hc`, with `HC_TERMINAL_ID` set). Use when the user says "/jidoka", "start jidoka", "start the CTO", "be the CTO of this space", "open a lead for this ticket", "status of the leads", "vira o CTO desse space", "inicia o CTO", "abre um lead para esse ticket", "status dos leads", or "quais leads estão rodando".
 ---
 
-# CTO
+# Jidoka: the CTO session
 
 Coordinate the tickets of one Herdr space. Each ticket gets a Lead: a Claude
 session in its own Herdr tab that runs `/orchestrated-development`. The Lead
@@ -23,9 +23,9 @@ calls the workers (`opus-xhigh-tdd-expert`, `opus-xhigh-implementer`,
 
 ## Boot
 
-Run these steps on every `/cto`.
+Run these steps on every `/jidoka`.
 
-1. Run `test -n "${HC_TERMINAL_ID:-}"`. If it fails, say that `/cto` must
+1. Run `test -n "${HC_TERMINAL_ID:-}"`. If it fails, say that `/jidoka` must
    run in a Herdr tab, and stop.
 
 2. Read the space and the tab of this session:
@@ -365,7 +365,7 @@ Boot arms it. With the session scheduler (for example `CronCreate`), add a
 recurring job every 30 minutes with this prompt:
 `CTO check-in: follow the "Check-in" section of the cto skill.` List the jobs
 first (for example `CronList`). When this job already exists, do not add a
-second one. If the job expires, the next `/cto` arms it again.
+second one. If the job expires, the next `/jidoka` arms it again.
 
 When it fires:
 

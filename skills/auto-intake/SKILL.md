@@ -5,10 +5,10 @@ description: Let the CTO take tickets through the plan gate without the user. `/
 
 # Auto-intake
 
-This skill runs in a CTO session, next to the `cto` skill. If
-`$HC_TERMINAL_ID` has no `role=cto` label, say that `/cto` must run first, and
+This skill runs in a CTO session, next to the `jidoka` skill. If
+`$HC_TERMINAL_ID` has no `role=cto` label, say that `/jidoka` must run first, and
 stop. It changes one thing only: who approves the plan of the tickets it
-marks. All other `cto` rules apply. A CTO that never runs this skill works as
+marks. All other `jidoka` rules apply. A CTO that never runs this skill works as
 before.
 
 ## Start
@@ -31,7 +31,7 @@ before.
 Take only tickets assigned to the user. For an explicit ticket that already
 has a state file, tell the user and ask before you take it again.
 
-For each ticket, do the `cto` Triage, then gates A, B, 1 and 4. When they all
+For each ticket, do the `jidoka` Triage, then gates A, B, 1 and 4. When they all
 say yes, create the state file with `auto: true` in its frontmatter, add
 `Auto-intake: on` to the brief, and spawn the Lead as usual. The Lead answers
 gates 2, 3 and 5 in its plan.
@@ -95,7 +95,7 @@ apply them at each gate. A waiver covers only what the user names.
 
 1. Read `## Auto-intake gates` in the plan. Check gate A again, and gate 4
    against the plan's `3 blast radius` line and files.
-2. Any no: show the plan as the `cto` skill says, with the gate line on top.
+2. Any no: show the plan as the `jidoka` skill says, with the gate line on top.
 3. All yes: open the veto window. Tell the user, in the user's language,
    with the class and the decisions that the Lead took:
    `<TICKET>: auto mode em 10 min (<class>: <one line>). Decisões tomadas: <list | nenhuma>. Responda "STOP <TICKET>" para ver o plano antes.`
@@ -109,13 +109,13 @@ apply them at each gate. A waiver covers only what the user names.
 
 The Lead then works as usual until the pull request. The user approves the
 pull request. Never merge. A `BLOCKED` from a yellow ticket whose regression
-found a difference goes to the user as the `cto` skill says, with
+found a difference goes to the user as the `jidoka` skill says, with
 `auto-intake: the regression found a difference` on top.
 
 ## Rules
 
 - Only tickets assigned to the user. Unassigned tickets are out of scope.
 - The mark lives in the state file (`auto: true`), so it survives a CTO
-  restart. The watch does not: after `/cto`, run `/auto-intake --watch`
+  restart. The watch does not: after `/jidoka`, run `/auto-intake --watch`
   again if the user wants it.
 - When in doubt on a gate, the answer is no.

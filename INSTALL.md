@@ -23,6 +23,8 @@ https://github.com/silveiralsv/jidoka.git
 - If a destination is a link into a `claude-dotfiles` checkout (the former
   name of this workflow), replace it with the new link without a backup, and
   report it as migrated.
+- If `<CLAUDE_HOME>/skills/cto` is a link into this checkout or a
+  `claude-dotfiles` checkout, remove it: that skill is now `jidoka`.
 - If a destination exists and is any other file, directory, or link, explain
   the conflict and ask before moving it to a timestamped backup.
 - Never discard local repository changes. If an existing checkout is dirty,
@@ -53,8 +55,8 @@ directories so existing user content remains available.
 <CLAUDE_HOME>/skills/orchestrated-development
   -> <checkout>/skills/orchestrated-development
 
-<CLAUDE_HOME>/skills/cto
-  -> <checkout>/skills/cto
+<CLAUDE_HOME>/skills/jidoka
+  -> <checkout>/skills/jidoka
 
 <CLAUDE_HOME>/skills/auto-intake
   -> <checkout>/skills/auto-intake
@@ -77,7 +79,7 @@ directories so existing user content remains available.
 
 `<CLAUDE_HOME>` is `CLAUDE_CONFIG_DIR` when set, otherwise `~/.claude`.
 
-Optional: the `cto-board` Herdr mod, a live board pane for `/cto`. Create
+Optional: the `cto-board` Herdr mod, a live board pane for `/jidoka`. Create
 this link only when `<HERDR_HOME>` exists. Apply the same conflict rules.
 
 ```text
@@ -101,8 +103,8 @@ smallest platform-appropriate installation step.
 
 - GitHub CLI (`gh`): pull requests, `pr-watch.sh`, and `worktree-sweep.sh`
   need it.
-- herdr-core (`hc`): only the `cto` skill needs it. If it is missing, report
-  that `/cto` will not work until herdr-core is installed.
+- herdr-core (`hc`): only the `jidoka` skill needs it. If it is missing, report
+  that `/jidoka` will not work until herdr-core is installed.
 
 ## Validate
 
@@ -112,7 +114,7 @@ After installation:
 2. Parse all four subagent Markdown frontmatter blocks or otherwise confirm
    they are readable and declare a model: `opus` for the TDD expert, the
    implementer, and the verifier, `sonnet` for the pull-request writer.
-3. Confirm the `orchestrated-development`, `cto`, `auto-intake`, and
+3. Confirm the `orchestrated-development`, `jidoka`, `auto-intake`, and
    `ste-explain` skills each contain a readable `SKILL.md`.
 4. When the `cto-board` link exists and `herdr-app` is on `PATH` or at
    `~/.local/bin/herdr-app`, run `herdr-app check <HERDR_HOME>/mods/cto-board`
