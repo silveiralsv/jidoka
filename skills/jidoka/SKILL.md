@@ -190,9 +190,9 @@ updated: 2026-11-10T14:05:00-03:00
 - 2026-11-10T14:05 queued by the CTO
 ```
 
-`status` is one of `queued`, `planning`, `plan_ready`, `testing`,
-`implementing`, `verifying`, `publishing`, `pr_open`, `done`, `blocked`,
-`failed`, `cancelled`. `updated` is an ISO 8601 time. For a `plan-only`
+`status` is one of `queued`, `planning`, `designing`, `design_ready`,
+`plan_ready`, `testing`, `implementing`, `verifying`, `publishing`,
+`pr_open`, `promoting`, `done`, `blocked`, `failed`, `cancelled`. `updated` is an ISO 8601 time. For a `plan-only`
 ticket, set `worktree: none`. Without a ticket link, set `url: none`. The Lead sets `pr`
 to the pull request URL when it opens one. The `cto-board`
 pane shows the title and links the ticket id to `url`.
@@ -319,13 +319,24 @@ notification hook can push the item lines to the user's phone.
 - `PLAN_READY <plan.md>`: read the summary at the top of the plan (the
   sections before `## Technical plan`) and show it to the user in the
   user's language, with the same headings in the same order: the problem,
-  what the ticket asks, what we will do, decisions for you, and how we know
-  it works. Then give the `plan.md` path. Do not show the technical plan
+  what the ticket asks, what we will do, before and after, decisions for
+  you, and how we know it works. Then give the `plan.md` path. Do not show the technical plan
   unless the user asks. When a plan has no summary (an older Lead), write
   the problem and the ticket's request in one line each from the plan, and
   then the decisions. Relay the answer with `hc send <lead> "APPROVED"` or
   `hc send <lead> "CHANGES: <user's words>"`. For a `plan-only` ticket,
   `APPROVED` ends the work, and the Lead then sends `DONE`.
+- `DESIGN_READY <design-gate.md>`: a front-end ticket has a finish line and
+  a Paper design. Show the user, in the user's language: the finish line and
+  the obstacles from `goal.md`, the Paper page URL, the mode (`adjust` or
+  `new`), and the design decisions. Relay the answer with
+  `hc send <lead> "APPROVED"`, `hc send <lead> "CHANGES: <user's words>"`,
+  or, when the user asks for options, `hc send <lead> "OPTIONS"`. The design
+  gate is always the user's, also for a ticket with `auto: true`.
+- `PROMOTE <promote.md>`: the pull request is merged and the ticket has a
+  Paper draft. Ask the user whether to promote the draft to the official
+  pages, and which ones, or to keep it as the record. Relay
+  `hc send <lead> "PROMOTE: <pages>"` or `hc send <lead> "KEEP"`.
 - `BLOCKED <path>`: show the question to the user. Relay the answer with
   `hc send`.
 - `PR_OPEN <url>`: tell the user. The Lead stays open and watches the pull

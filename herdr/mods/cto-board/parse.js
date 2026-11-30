@@ -91,7 +91,7 @@ export const prUrl = (text) => (text ?? "").match(/https:\/\/github\.com\/[\w.-]
 
 export const STEPS = ["Plano", "Testes", "Implementa", "Verifica", "PR", "Fim"];
 // status: [current step, its label when not the step name]
-const STAGE = { planning: [0], plan_ready: [0, "Plano pronto"], testing: [1], implementing: [2], verifying: [3], publishing: [4], pr_open: [4, "PR aberto"], monitoring: [4, "Monitorando"], done: [5] };
+const STAGE = { planning: [0], designing: [0, "Design"], design_ready: [0, "Design pronto"], plan_ready: [0, "Plano pronto"], testing: [1], implementing: [2], verifying: [3], publishing: [4], pr_open: [4, "PR aberto"], monitoring: [4, "Monitorando"], promoting: [4, "Promover design"], done: [5] };
 
 // Each step as { name, state: "done" | "current" | "todo" | "off" }; "off" for statuses off the path.
 export function steps(status) {
