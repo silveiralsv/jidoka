@@ -7,8 +7,8 @@ import { v_flex, h_flex, TextView } from "gpui-base";
 import { spaces, terminals, props, theme, settings, run, hc, exec, home, readTextFile, watchFolder, openOverlay, closeOverlay, notify, playSound } from "herdr";
 import { parseState, mdPath, steps, ago, hhmm, LIST_STATES, splitStates } from "./parse.js";
 
-const ASK = { plan_ready: "plano pronto", blocked: "bloqueado" };
-const WAIT = { plan_ready: "esperando a sua aprovação do plano", blocked: "esperando a sua resposta" }; // "agora" without a live message
+const ASK = { design_ready: "design pronto", plan_ready: "plano pronto", promoting: "promover design?", blocked: "bloqueado" };
+const WAIT = { design_ready: "esperando a sua aprovação do design", plan_ready: "esperando a sua aprovação do plano", promoting: "esperando: promover o rascunho ou manter", blocked: "esperando a sua resposta" }; // "agora" without a live message
 const NO_LEAD = new Set(["queued", "done", "cancelled"]); // without a live Lead, anything else is an orphan
 const DAY = 86400000;
 
@@ -220,6 +220,8 @@ export default class CtoBoard extends View {
   needCard(t, { s, lead, why }, now) {
     const buttons = [];
     if (s.status === "plan_ready") buttons.push(button(t, `plan-${s.key}`, "Abrir plano", () => openFile(`${s.dir}/plan.md`, s.on)));
+    if (s.status === "design_ready") buttons.push(button(t, `design-${s.key}`, "Abrir design", () => openFile(`${s.dir}/design-gate.md`, s.on)));
+    if (s.status === "promoting") buttons.push(button(t, `promote-${s.key}`, "Abrir", () => openFile(`${s.dir}/promote.md`, s.on)));
     if (s.status === "blocked" && s.md) buttons.push(button(t, `md-${s.key}`, "Abrir", () => openFile(s.md, s.on)));
     if (lead) buttons.push(button(t, `go-${s.key}`, "Ir para a tab", () => run("agent.focus", { terminal: lead.address })));
     return card(t, `need-${s.key}`, t.blocked)
@@ -259,7 +261,7 @@ export default class CtoBoard extends View {
       .when(Boolean(msg), (el) => el.child(h_flex().gap(6).items_center().text_size(11.5)
         .child(div().flex_none().font_semibold().text_color(busy ? t.accent : t.dim).child("agora"))
         .child(div().flex_1().min_w(0).truncate().text_color(busy ? t.foreground : t.muted).child(msg))))
-      .child(h_flex().gap(3).children(path.map((x) => step(t, x, s.status === "plan_ready"))))
+      .child(h_flex().gap(3).children(path.map((x) => step(t, x, Boolean(ASK[s.status]) && s.status !== "blocked"))))
       .child(h_flex().gap(8).items_center().text_size(11.5)
         .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(s.last ? `${hhmm(s.last.at)} ${s.last.text}`.trim() : ""))
         .child(div().flex_none().text_color(t.dim).child(count(s.files, "arquivo", "arquivos"))));

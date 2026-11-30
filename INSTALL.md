@@ -64,6 +64,9 @@ directories so existing user content remains available.
 <CLAUDE_HOME>/skills/ste-explain
   -> <checkout>/skills/ste-explain
 
+<CLAUDE_HOME>/agents/opus-medium-paper-designer.md
+  -> <checkout>/agents/opus-medium-paper-designer.md
+
 <CLAUDE_HOME>/agents/opus-xhigh-tdd-expert.md
   -> <checkout>/agents/opus-xhigh-tdd-expert.md
 
@@ -103,6 +106,8 @@ smallest platform-appropriate installation step.
 
 - GitHub CLI (`gh`): pull requests, `pr-watch.sh`, and `worktree-sweep.sh`
   need it.
+- The Paper MCP server: only the design step of front-end tickets needs it.
+  If it is missing, report that the Lead will skip the design step.
 - herdr-core (`hc`): only the `jidoka` skill needs it. If it is missing, report
   that `/jidoka` will not work until herdr-core is installed.
 
@@ -111,9 +116,10 @@ smallest platform-appropriate installation step.
 After installation:
 
 1. Verify every link exists and resolves to the intended checkout source.
-2. Parse all four subagent Markdown frontmatter blocks or otherwise confirm
-   they are readable and declare a model: `opus` for the TDD expert, the
-   implementer, and the verifier, `sonnet` for the pull-request writer.
+2. Parse all five subagent Markdown frontmatter blocks or otherwise confirm
+   they are readable and declare a model: `opus` for the paper designer, the
+   TDD expert, the implementer, and the verifier, `sonnet` for the
+   pull-request writer.
 3. Confirm the `orchestrated-development`, `jidoka`, `auto-intake`, and
    `ste-explain` skills each contain a readable `SKILL.md`.
 4. When the `cto-board` link exists and `herdr-app` is on `PATH` or at

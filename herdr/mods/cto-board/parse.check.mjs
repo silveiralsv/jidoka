@@ -138,7 +138,10 @@ assert.equal(names("verifying"), "done:✓ Plano done:✓ Testes done:✓ Implem
 assert.equal(names("publishing"), "done:✓ Plano done:✓ Testes done:✓ Implementa done:✓ Verifica current:PR todo:Fim");
 assert.equal(names("pr_open"), "done:✓ Plano done:✓ Testes done:✓ Implementa done:✓ Verifica current:PR aberto todo:Fim");
 assert.equal(names("monitoring"), "done:✓ Plano done:✓ Testes done:✓ Implementa done:✓ Verifica current:Monitorando todo:Fim");
-assert.equal(names("done"), "done:✓ Plano done:✓ Testes done:✓ Implementa done:✓ Verifica done:✓ PR current:Fim");
+assert.equal(names("designing"), "current:Design todo:Testes todo:Implementa todo:Verifica todo:PR todo:Fim");
+assert.equal(names("design_ready"), "current:Design pronto todo:Testes todo:Implementa todo:Verifica todo:PR todo:Fim");
+assert.equal(names("promoting"), "done:✓ Plano done:✓ Testes done:✓ Implementa done:✓ Verifica current:Promover design todo:Fim");
+assert.equal(names("done"),"done:✓ Plano done:✓ Testes done:✓ Implementa done:✓ Verifica done:✓ PR current:Fim");
 for (const s of ["blocked", "failed", "queued", undefined]) assert.ok(steps(s).every((x) => x.state === "off"), String(s));
 
 // Another machine's state files: LIST_STATES run by sh, split back into home and files.

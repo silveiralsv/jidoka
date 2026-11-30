@@ -13,7 +13,8 @@ the evidence verifier runs them again at the end.
 ## Inputs the parent must supply
 
 - the ticket identifier or task slug;
-- the approved plan and its acceptance criteria;
+- the approved plan and its acceptance criteria (the `goal.md` finish line
+  when one exists), and the module boundaries of the plan;
 - the existing code the plan changes (files, functions, modules);
 - the new or changed behavior the plan asks for;
 - the current behavior the plan changes on purpose;

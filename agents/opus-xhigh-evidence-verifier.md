@@ -19,7 +19,11 @@ show: whether the changed behavior actually works when the application runs.
 - for a bug: the expected result, what happens instead, the trigger, and the
   environment (staging or localhost);
 - the approved change summary and which files changed (`verify` only);
-- the acceptance criteria to exercise;
+- the acceptance criteria to exercise: the `goal.md` path when one exists.
+  Exercise each item of `## Finish line`, and check that no item of
+  `## Obstacles` is crossed. Report each item as met or not met;
+- the `design/depois.png` path, when a Paper design exists. Capture the
+  same screen and report each visible difference from it;
 - how to reach the affected behavior (route, screen, command, endpoint);
 - any credentials, flags, seed data, or environment the scenario needs;
 - known pre-existing worktree changes;

@@ -8,7 +8,9 @@ description: Let the CTO take tickets through the plan gate without the user. `/
 This skill runs in a CTO session, next to the `jidoka` skill. If
 `$HC_TERMINAL_ID` has no `role=cto` label, say that `/jidoka` must run first, and
 stop. It changes one thing only: who approves the plan of the tickets it
-marks. All other `jidoka` rules apply. A CTO that never runs this skill works as
+marks. The design gate of a front-end ticket (`DESIGN_READY`) and the
+promote question after the merge (`PROMOTE`) stay with the user. All other
+`jidoka` rules apply. A CTO that never runs this skill works as
 before.
 
 ## Start

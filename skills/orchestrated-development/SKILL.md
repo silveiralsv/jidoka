@@ -1,6 +1,6 @@
 ---
 name: orchestrated-development
-description: Orchestrate non-trivial repository development through parent-led investigation and planning, failing tests first by the opus-xhigh-tdd-expert subagent, implementation by the opus-xhigh-implementer subagent, parent review, runtime verification with screenshot evidence by the opus-xhigh-evidence-verifier subagent, parent acceptance, and pull-request publication by the sonnet-pr-writer subagent. The primary model acts as architect, reviewer and approver; four subagent workers do the test-first, implementation, verification and publication work. Use for features, substantial fixes, maintenance, refactors, and tests — trigger on "orchestrated development", "delega a implementação", "roda com os subagentes sonnet", "implementa com o workflow orquestrado". Do not use for read-only analysis, diagnosis without requested fixes, or tiny mechanical changes.
+description: Orchestrate non-trivial repository development through parent-led investigation, a written finish line with obstacles, a Paper design for front-end work by the opus-medium-paper-designer subagent, planning, failing tests first by the opus-xhigh-tdd-expert subagent, implementation by the opus-xhigh-implementer subagent, parent review, runtime verification with screenshot evidence by the opus-xhigh-evidence-verifier subagent, parent acceptance, and pull-request publication by the sonnet-pr-writer subagent. The primary model acts as architect, reviewer and approver; five subagent workers do the design, test-first, implementation, verification and publication work. Use for features, substantial fixes, maintenance, refactors, and tests — trigger on "orchestrated development", "delega a implementação", "roda com os subagentes sonnet", "implementa com o workflow orquestrado". Do not use for read-only analysis, diagnosis without requested fixes, or tiny mechanical changes.
 ---
 
 # Orchestrated Development
@@ -32,6 +32,9 @@ planning, risk analysis, review of the actual diff, and final acceptance.
 
 Custom agents are:
 
+- `opus-medium-paper-designer` (latest Opus, effort medium; high in `new`
+  mode): draws the screens of a front-end ticket in Paper before any code,
+  on a new draft page. Never edits the repository or existing Paper pages.
 - `opus-xhigh-tdd-expert` (latest Opus, effort high): writes the unit tests
   before the implementation. It protects the existing code that the plan
   changes with tests that pass, and writes tests for the new behavior that
@@ -96,6 +99,18 @@ when relevant.
 
 Keep investigation focused and reuse context already established in the task.
 
+Gather the context yourself: the ticket, its comments, docs, code, logs, data,
+and the current screens. Do not ask the user for context, and do not open a
+loop of questions. When something is unclear, choose the most likely answer,
+write it as an assumption, and go on. The user corrects assumptions at the
+gate. Only two kinds of question go to the user, and only at a gate, in
+`## Decisions for you`: a product decision (UX, copy, policy, who may do
+what, cost) and an action that is hard to undo (a migration of existing
+rows, billing, auth of existing users, real emails, production config).
+
+Record what you find as before × after: the files, screens, and data as they
+are today, and as the ticket wants them.
+
 For a bug with a runnable surface, spawn `opus-xhigh-evidence-verifier` in
 `reproduce` mode before you write the plan. Give it the expected result, what
 happens instead, the trigger, the environment (staging or localhost), and how
@@ -104,12 +119,80 @@ the path a user takes, and never forces the symptom. Put its verdict and
 evidence path in the plan. When it says anything other than Reproduced, say so
 in `## The problem`.
 
+### 2a. Define the finish line
+
+Before any design or plan, write
+`~/claude-workflows/<ticket-id-or-slug>/goal.md`:
+
+```markdown
+design: none | adjust | new
+
+## Finish line
+
+- <acceptance criterion: functional or non-functional, observable>
+
+## Obstacles
+
+- <what we must not do: out of scope, forbidden approach, area not to touch>
+```
+
+- `## Finish line`: the acceptance criteria that say the ticket reached its
+  goal. Include the non-functional ones that matter (performance, security,
+  accessibility, compatibility). Each item must be checkable by a test or by
+  the evidence verifier.
+- `## Obstacles`: what the work must not do. Write them as clearly as the
+  finish line: they are part of the same technical agreement.
+- `design:` `none` when the ticket changes no screen (back end, scripts,
+  configuration). `adjust` when it changes a screen that exists. `new` when
+  the screen does not exist and the Paper file has nothing like it, or the
+  ticket asks for exploration. When in doubt between `adjust` and `new`,
+  choose `adjust`.
+
+The finish line is the stop condition for every loop below: the work is done
+when every item is met and no obstacle is crossed. The user approves
+`goal.md` at the first gate: the design gate when `design` is not `none`,
+otherwise the plan gate.
+
+### 2b. Design in Paper (front-end only)
+
+Skip this step when `goal.md` says `design: none`. Skip it also when this
+session has no Paper MCP tools (`mcp__paper__*` or `mcp__Paper__*`, deferred
+or loaded), and say so at the plan gate.
+
+Spawn the custom agent named exactly `opus-medium-paper-designer` via the
+Agent tool (`subagent_type: "opus-medium-paper-designer"`, no model
+override). In `new` mode, pass `effort: "high"` on the Agent call; in
+`adjust` mode, pass no effort. Provide the ticket identifier and title, the
+mode, the `goal.md` path, the repository name (the name of the repository,
+not of the worktree folder), and the screens in scope with where they live
+in the code.
+
+The designer works in the Paper file named like the repository (lowercase,
+spaces as hyphens), on a new page `Rascunho · <TICKET> · <title>`. It never
+changes existing pages. It writes `design.md` and exports the artboards to
+`~/claude-workflows/<ticket-id-or-slug>/design/`.
+
+Design gate. Show the user `goal.md` and the design: the Paper page URL from
+`design.md`, the mode, and the design decisions it lists. Wait for an
+answer. Do not write the plan before the user approves the design.
+
+- Approved: go to step 3. The approved `Depois` is part of the contract.
+- Changes: send the user's words to the same designer via SendMessage. It
+  iterates in Paper, never in code.
+- In `adjust` mode the user may ask for options: send that request to the
+  designer, which then draws them as in `new` mode.
+- In `new` mode the user picks an option, and the designer draws that one at
+  high fidelity. Show the result at the gate again.
+
 ### 3. Approve an implementation plan
 
 Before delegation, produce a concrete plan containing what is relevant:
 
-- desired outcome and acceptance criteria;
-- files or systems likely affected;
+- desired outcome, with the `goal.md` finish line and obstacles;
+- the approved design, when step 2b ran;
+- files or systems likely affected, as a file tree before × after;
+- module boundaries: the API module (the public contract other code calls)
+  and the implementation module behind it, and what each one owns;
 - required behavior and ownership boundaries;
 - API, state, data, protocol, or interface changes;
 - architectural and compatibility constraints;
@@ -118,10 +201,11 @@ Before delegation, produce a concrete plan containing what is relevant:
   to test first (step 4);
 - validation commands;
 - known pre-existing worktree changes;
+- assumptions you made instead of asking (step 2);
 - explicit exclusions.
 
 When the plan goes to the user (for a Lead, always), start it with a
-summary for the user, at most 20 lines, before the technical plan. The user
+summary for the user, at most 25 lines, before the technical plan. The user
 must see the problem and the ticket's request before any code detail. Use
 these headings, in this order:
 
@@ -132,10 +216,16 @@ these headings, in this order:
    proposes no solution, say so.
 3. `## What we will do`: two to five bullets. Then one line that compares
    them with the ticket: "Same as the ticket", or each difference and why.
-4. `## Decisions for you`: only the choices that the user must make, each
-   with your recommendation. Write "None" when there are none. Choices you
-   make alone go in the technical plan.
-5. `## How we know it works`: the acceptance criteria, two to four bullets.
+4. `## Before and after`: two to five bullets, each a screen, file, or
+   behavior as it is today and as it will be.
+5. `## Decisions for you`: only product decisions and actions that are hard
+   to undo (step 2), each with your recommendation. Write "None" when there
+   are none. Choices you make alone, and your assumptions, go in the
+   technical plan.
+6. `## How we know it works`: the finish line from `goal.md`, and one line
+   with its obstacles. When the user already approved `goal.md` at the
+   design gate, write only "goal.md, approved at the design gate" and the
+   changes since then.
 
 Then add `## Technical plan` with the items above.
 
@@ -147,17 +237,18 @@ context to implement without repeating broad investigation.
 Before any production code changes, spawn the custom agent named exactly
 `opus-xhigh-tdd-expert` via the Agent tool
 (`subagent_type: "opus-xhigh-tdd-expert"`, no model override). Provide the
-task or ticket identifier, the approved plan, the acceptance criteria, the
-existing code the plan changes, the new or changed behavior, the current
+task or ticket identifier, the approved plan, the `goal.md` path, the module
+boundaries from the plan, the existing code the plan changes, the new or changed behavior, the current
 behavior the plan changes on purpose, and the baseline worktree state.
 
 The worker writes only tests, in two phases:
 
 1. Safety net: unit tests for the current behavior of the existing code that
    the plan changes and keeps. They must pass against the current code.
-2. New behavior: unit tests for each acceptance criterion and each new or
-   changed behavior. They must fail now, because the behavior does not exist
-   yet.
+2. New behavior: unit tests for each finish-line item and each new or
+   changed behavior. Test through the API module (its public contract), not
+   through the implementation module. They must fail now, because the
+   behavior does not exist yet.
 
 It writes the commands and both test lists to
 `~/claude-workflows/<ticket-id-or-slug>/tdd.md`.
@@ -185,9 +276,9 @@ Say so explicitly, with the reason.
 
 Spawn the custom agent named exactly `opus-xhigh-implementer` via the Agent
 tool (`subagent_type: "opus-xhigh-implementer"`). Provide the task or ticket
-identifier, approved plan, acceptance criteria, relevant architectural
-context, baseline worktree state, excluded scope, validation expectations,
-and the `tdd.md` path from step 4.
+identifier, approved plan, the `goal.md` path, the `design.md` path when step
+2b ran, relevant architectural context, baseline worktree state, excluded
+scope, validation expectations, and the `tdd.md` path from step 4.
 
 The implementer makes the new tests pass and keeps the safety net passing. It
 never edits, skips, or deletes those tests. If a test looks wrong, it stops
@@ -225,6 +316,10 @@ and unrelated changes when relevant.
 Look for code that can be deleted, reused, or replaced by existing or native
 functionality.
 
+Check the diff against `goal.md`: no obstacle crossed, and the module
+boundaries of the plan kept (callers use the API module, never the
+implementation module behind it). A crossed obstacle is a finding.
+
 ### 7. Correct substantive findings
 
 Send precise corrective instructions to the same `opus-xhigh-implementer`
@@ -246,7 +341,8 @@ Once the diff is correct, spawn the custom agent named exactly
 implementer has finished first — the two must never run at the same time.
 
 Provide the ticket identifier or task slug, the change summary and changed
-files, the acceptance criteria to exercise, how to reach the affected behavior
+files, the `goal.md` path (the finish line to exercise and the obstacles to
+check), the `design/depois.png` path when step 2b ran, how to reach the affected behavior
 (route, screen, command, endpoint), and any flags, credentials, personas, or
 seed data the scenario needs. Reaching the changed behavior is the point;
 without a concrete entry point the worker verifies nothing.
@@ -332,8 +428,9 @@ genuinely complete.
 After final acceptance, spawn the custom agent named exactly
 `sonnet-pr-writer` via the Agent tool (`subagent_type: "sonnet-pr-writer"`,
 no model override). Provide the approved file scope, ticket or task
-identifier, implementation summary, validation results, the verification
-verdict and evidence directory, architectural decisions worth recording,
+identifier, implementation summary, a before × after of the change (screens
+or behavior, and the Paper draft page URL when step 2b ran), validation
+results, the verification verdict and evidence directory, architectural decisions worth recording,
 intended base branch, and known limitations or follow-ups.
 
 Do not reach this step without either a Verified verdict from
@@ -366,9 +463,10 @@ with these rules:
    it.
 2. Own the state file, and keep its `title` and `url`. Update `status` and
    `updated` at every phase change:
-   `planning` (steps 1–3), `plan_ready`, `testing` (step 4),
+   `planning` (steps 1–3), `designing` (step 2b), `design_ready`,
+   `plan_ready`, `testing` (step 4),
    `implementing` (steps 5–7), `verifying` (steps 8–9), `publishing`
-   (step 10), `pr_open`, `done`, and
+   (step 10), `pr_open`, `promoting` (rule 7), `done`, and
    `blocked` or `failed` when you report them. Record decisions in
    `## Decisions` and every file you change in `## Files touched`. The CTO
    uses that list to find conflicts between tickets. At every status change
@@ -377,7 +475,15 @@ with these rules:
    `- 2026-11-10T14:05:00-03:00 plan_ready: plan.md`. Take the time for
    this line and for `updated` from `date +%FT%T%z` when you write them;
    never estimate it. The CTO board shows these lines.
-3. Plan gate. After step 3, write the plan to
+3. Design gate. When step 2b ran, write the gate to
+   `~/claude-workflows/<TICKET>/design-gate.md`: the summary of `goal.md`
+   (finish line and obstacles), the Paper page URL, the mode, and the
+   design decisions. Set `design_ready`, send `DESIGN_READY`, and stop. On
+   `APPROVED`, go to step 3. On `CHANGES: <text>`, send the text to the
+   designer and send `DESIGN_READY` again. On `OPTIONS`, ask the designer for
+   options as in step 2b.
+
+   Plan gate. After step 3, write the plan to
    `~/claude-workflows/<TICKET>/plan.md`, with the summary for the user
    first (step 3), in the `/ste-explain` style when that skill is
    available. Set `plan_ready`, send `PLAN_READY`, and stop.
@@ -390,7 +496,8 @@ with these rules:
    hc send <CTO address> "<TICKET> <STATE> <path-or-url>"
    ```
 
-   `<STATE>` is `PLAN_READY`, `BLOCKED`, `PR_OPEN`, `DONE`, or `FAILED`. Put
+   `<STATE>` is `DESIGN_READY`, `PLAN_READY`, `BLOCKED`, `PR_OPEN`,
+   `PROMOTE`, `DONE`, or `FAILED`. Put
    long text in files under `~/claude-workflows/<TICKET>/`. When the user
    must make a decision, write the question to a file and send `BLOCKED`
    with its path. Do not ask in this tab.
@@ -419,7 +526,13 @@ with these rules:
 
    - `MERGED`: do the repository's post-merge steps (for example move the
      ticket). Stop every process that you started, so that the CTO can
-     remove the worktree. Set `done` and send `DONE <url>`.
+     remove the worktree. When step 2b ran, the draft is now a decision:
+     write `~/claude-workflows/<TICKET>/promote.md` with the draft page URL
+     and the official pages it could go to, set `promoting`, send
+     `PROMOTE <promote.md>`, and wait. On `PROMOTE: <pages>`, spawn the
+     designer in `promote` mode with those pages. On `KEEP`, leave the draft
+     as the record. Never promote before the merge, and never without the
+     user's answer. Then set `done` and send `DONE <url>`.
    - `CLOSED` without a merge: send `BLOCKED` with a file that says so.
    - `CI_FAILED <checks>`, or `REVIEW` with requested changes or comments:
      fix the cause through the workers when it is clear (the implementer for
