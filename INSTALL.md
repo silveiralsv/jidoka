@@ -108,6 +108,11 @@ smallest platform-appropriate installation step.
   need it.
 - The Paper MCP server: only the design step of front-end tickets needs it.
   If it is missing, report that the Lead will skip the design step.
+- `JIDOKA_VAULT` (optional): the root of an Obsidian vault. When it is set,
+  Leads write `goal.md` and `plan.md` there. Report whether it is set and
+  whether the folder exists. `JIDOKA_LANGUAGE` (optional): `en` (default) or
+  `pt-BR`, the language of their headings. Set both in the shell profile
+  that the Leads' terminals load, for example `~/.zshenv`.
 - herdr-core (`hc`): only the `jidoka` skill needs it. If it is missing, report
   that `/jidoka` will not work until herdr-core is installed.
 

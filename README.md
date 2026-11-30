@@ -38,20 +38,28 @@ Run `/jidoka` in a Herdr tab. That session becomes the CTO of the space. The wor
 
 Inside each Lead, `orchestrated-development` runs the line:
 
-1. The Lead gathers the context alone and investigates the repository. It does not ask you questions: doubts become written assumptions, and only product decisions or actions that are hard to undo come to you, at a gate. For a bug, `opus-xhigh-evidence-verifier` first reproduces it twice, without forcing the symptom.
-2. The Lead writes the finish line in `goal.md`: the acceptance criteria (functional and non-functional), the obstacles (what the work must not do), and the design mode (`none`, `adjust`, or `new`).
+1. **Understand, no code.** The Lead reads the ticket, its parent, comments, docs, and screens, alone. It does not ask you questions: doubts become written assumptions, and only product decisions or actions that are hard to undo come to you, at a gate. For a bug, `opus-xhigh-evidence-verifier` first reproduces it twice, without forcing the symptom.
+2. The Lead writes the finish line in `goal.md`: requirements (functional `RF`, non-functional `RNF`), acceptance criteria (`AC`, each with what is measured, the passing value, and who proves it), obstacles in three kinds (out of scope, forbidden approach, forbidden area), and the design mode (`none`, `adjust`, or `new`).
 3. For a front-end ticket, `opus-medium-paper-designer` draws the screen in Paper before any code, as a before × after on a new draft page (`Rascunho · <TICKET> · <title>`) of the Paper file named like the repository (lowercase, spaces as hyphens). Existing pages stay as they are. In `adjust` mode the current screen is the reference; only `new` mode draws three low-fidelity options.
 4. **Design gate** (front-end only). You approve `goal.md` and the design. Iteration happens in Paper, not in code.
-5. The Lead writes the plan: module boundaries (the API module and the implementation module behind it), the file tree before × after, and the tests.
+5. **Architect, with code.** The Lead reads the code and writes the plan: a summary for you (six items, the last one the finish line), then the technical plan `T1`–`T8` in a fixed order (files before × after, modules, contracts, tests per criterion, edges, assumptions, validation, risks). The code can refine the goal; a change to the goal is marked 🆕 and comes to you.
 6. **Plan gate.** You approve the plan.
-7. `opus-xhigh-tdd-expert` writes the unit tests first, through the API module: tests that pass for the existing code the plan changes, and tests that fail for each finish-line item.
+7. `opus-xhigh-tdd-expert` writes the unit tests first, through the API module: tests that pass for the existing code the plan changes, and tests that fail for each criterion, named by its `AC` id.
 8. `opus-xhigh-implementer` implements the plan until all those tests pass, without editing them, and builds the screen as the approved design shows it.
 9. The Lead reviews the actual diff: no obstacle crossed, module boundaries kept. It sends substantive fixes back to the same implementer.
-10. `opus-xhigh-evidence-verifier` runs both test groups, then runs the app locally, checks each finish-line item and obstacle, compares the screen with the design, and captures screenshot and log evidence. For a bug, it runs the scenario twice, and the bug must show in neither try.
+10. `opus-xhigh-evidence-verifier` runs both test groups, then runs the app locally, measures each criterion against its passing value, checks each obstacle, compares the screen with the design, and captures screenshot and log evidence. For a bug, it runs the scenario twice, and the bug must show in neither try.
 11. The Lead accepts the work against that evidence.
 12. `sonnet-pr-writer` creates the branch, commit, push, and pull request, with a before × after.
 13. **Pull-request gate.** You approve the pull request.
 14. **Promote** (front-end only, after the merge). You choose to copy the draft into the official Paper pages, or to keep it as the record of the decision.
+
+### Goal and plan in Obsidian
+
+With `JIDOKA_VAULT` set to an Obsidian vault, the Lead writes `goal.md` and `plan.md` there, in `<repo>/Tickets/<TICKET>-<title>/` (or `<repo>/Projects/<title>/` for a project or an epic), and links them from `~/claude-workflows/<TICKET>/`, so the agents read the same paths. Requirements and criteria link to each other, and the CTO board's "Abrir plano" and "Abrir goal" open the notes in Obsidian. `JIDOKA_LANGUAGE` (`en` by default, or `pt-BR`) sets the language of their headings. Without a vault, both are plain files, as before. Templates: [`templates/`](./skills/orchestrated-development/templates/).
+
+### Parents and children
+
+A Linear project, a Shortcut epic, or a large ticket split into children is a parent. The goal and the plan belong to the parent, written from its description. Its plan adds `B · Tickets`: each child, the criteria it closes, and its dependencies. When the parent has no tickets yet, the split comes as a proposal, and the Lead creates the tickets after your approval. You approve the parent once; each child then skips the plan gate and comes back to you only on a deviation (a new criterion, an obstacle to cross, a product decision, or a contract change between children). The pull-request gate stays for every child.
 
 Small mechanical changes can stay in the Lead when delegation would cost more than the work.
 
@@ -107,6 +115,7 @@ The primary model is whatever the Claude Code session runs. Each subagent pins i
 
 - [Claude Code](https://code.claude.com/docs).
 - The Paper MCP server, for front-end tickets. Without it, the Lead skips the design step.
+- Optional: an [Obsidian](https://obsidian.md) vault in `JIDOKA_VAULT`, to read goals and plans as linked notes.
 - [GitHub CLI](https://cli.github.com/) (`gh`), for pull requests, `pr-watch.sh`, and `worktree-sweep.sh`.
 - herdr-core (`hc`), the runtime behind the Herdr app. Only `/jidoka` needs it; `orchestrated-development` works alone without it.
 

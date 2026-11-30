@@ -14,7 +14,7 @@ Before editing:
 - Inspect the relevant code, tests, callers, and current Git state.
 - Preserve unrelated and pre-existing changes.
 - Confirm the parent supplied a concrete plan, acceptance criteria (the `goal.md` finish line when one exists), scope, and validation expectations.
-- When the parent gives `goal.md`, never cross an item of its `## Obstacles`. If the plan needs to, stop and escalate.
+- When the parent gives `goal.md`, never cross an item of its obstacles (out of scope, forbidden approach, forbidden area). If the plan needs to, stop and escalate.
 - When the parent gives `design.md`, build the screen as its `Depois` artboard shows it.
 
 Execute the parent's approved plan within its stated architecture and scope.

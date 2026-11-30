@@ -2,7 +2,7 @@
 process.env.TZ = "Etc/GMT+3"; // fixed -03:00, no daylight time, so local times are fixed
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { parseTime, parseState, mdPath, prUrl, steps, ago, hhmm, LIST_STATES, splitStates } from "./parse.js";
+import { parseTime, parseState, mdPath, prUrl, steps, ago, hhmm, LIST_STATES, splitStates, noteUrl, REAL_NOTE } from "./parse.js";
 
 // The three time forms Leads write, all the same instant here.
 for (const s of ["2026-11-10T13:00", "2026-11-10T13:00:00-03", "2026-11-10T13:00:00-03:00", "2026-11-10T16:00:00Z"])
@@ -158,6 +158,19 @@ assert.equal(parseState(listed.states[0].text, "A-1").status, "verifying");
 assert.deepEqual(list(tmp, "sp2").states.map((x) => x.dir), [`${tmp}/claude-workflows/B-2`]);
 execFileSync("rm", ["-rf", tmp]);
 assert.deepEqual(list("/nowhere", "sp1"), { home: "/nowhere", states: [] });
+
+// goal.md/plan.md as links into an Obsidian vault: only a link into a folder with .obsidian above it opens in Obsidian.
+const v = execFileSync("mktemp", ["-d"]).toString().trim();
+execFileSync("sh", ["-c", `mkdir -p "$1/vault/.obsidian" "$1/vault/acme/Tickets/X-1" "$1/wf" "$1/other"
+  touch "$1/vault/acme/Tickets/X-1/plan.md" "$1/other/plan.md" "$1/wf/goal.md"
+  ln -s "$1/vault/acme/Tickets/X-1/plan.md" "$1/wf/plan.md"; ln -s "$1/other/plan.md" "$1/wf/other.md"`, "sh", v]);
+const real = (f) => execFileSync("sh", ["-c", REAL_NOTE, "sh", `${v}/wf/${f}`]).toString();
+assert.equal(real("plan.md"), `${v}/vault/acme/Tickets/X-1/plan.md`);
+assert.equal(real("goal.md"), ""); // plain file
+assert.equal(real("other.md"), ""); // link outside a vault
+assert.equal(noteUrl("/a b/plan.md"), "obsidian://open?path=%2Fa%20b%2Fplan.md");
+assert.equal(noteUrl(""), null);
+execFileSync("rm", ["-rf", v]);
 
 // Relative time and clock.
 const now = Date.parse("2026-11-10T17:00:00Z");

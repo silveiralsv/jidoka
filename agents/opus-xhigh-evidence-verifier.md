@@ -20,8 +20,11 @@ show: whether the changed behavior actually works when the application runs.
   environment (staging or localhost);
 - the approved change summary and which files changed (`verify` only);
 - the acceptance criteria to exercise: the `goal.md` path when one exists.
-  Exercise each item of `## Finish line`, and check that no item of
-  `## Obstacles` is crossed. Report each item as met or not met;
+  Exercise each criterion (`AC1`, …) whose "proven by" names the Verifier,
+  measure its finish line, and compare with the passing value. Check that
+  no obstacle is crossed. Report each criterion by ID as met or not met,
+  with the measured value. For a child of a parent, only the criteria the
+  parent's `B · Tickets` row gives this ticket;
 - the `design/depois.png` path, when a Paper design exists. Capture the
   same screen and report each visible difference from it;
 - how to reach the affected behavior (route, screen, command, endpoint);
