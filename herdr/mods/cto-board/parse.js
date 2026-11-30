@@ -111,3 +111,9 @@ export function ago(date, now = Date.now()) {
 
 const pad = (n) => String(n).padStart(2, "0");
 export const hhmm = (d) => (d ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : "");
+
+// A note in an Obsidian vault opens in Obsidian. `real` is the target of the state folder's link
+// (empty when the file is a plain file): only a path inside a vault (a folder with .obsidian) qualifies.
+export const noteUrl = (real) => (real ? `obsidian://open?path=${encodeURIComponent(real)}` : null);
+// Prints the link target of $1 when it is a link into a folder that has .obsidian above it; else nothing.
+export const REAL_NOTE = 't=$(readlink "$1") || exit 0; d=$(dirname "$t"); while [ "$d" != / ]; do [ -d "$d/.obsidian" ] && { printf %s "$t"; exit 0; }; d=$(dirname "$d"); done; true';

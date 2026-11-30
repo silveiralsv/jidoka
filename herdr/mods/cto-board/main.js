@@ -5,7 +5,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, TextView } from "gpui-base";
 import { spaces, terminals, props, theme, settings, run, hc, exec, home, readTextFile, watchFolder, openOverlay, closeOverlay, notify, playSound } from "herdr";
-import { parseState, mdPath, steps, ago, hhmm, LIST_STATES, splitStates } from "./parse.js";
+import { parseState, mdPath, steps, ago, hhmm, LIST_STATES, splitStates, noteUrl, REAL_NOTE } from "./parse.js";
 
 const ASK = { design_ready: "design pronto", plan_ready: "plano pronto", promoting: "promover design?", blocked: "bloqueado" };
 const WAIT = { design_ready: "esperando a sua aprovação do design", plan_ready: "esperando a sua aprovação do plano", promoting: "esperando: promover o rascunho ou manter", blocked: "esperando a sua resposta" }; // "agora" without a live message
@@ -15,6 +15,11 @@ const DAY = 86400000;
 const mono = () => settings().font_family ?? "JetBrains Mono";
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const openFile = (file, on) => openOverlay({ mod: "cto-board", props: { file, on }, kind: "dialog", width: 0.6, height: 0.8 });
+// goal.md and plan.md may be links into the Obsidian vault: on this computer they open in Obsidian
+// (cx.open_url takes only http, so `open` hands over the obsidian:// URL). Otherwise, the plan view.
+// ponytail: macOS `open` only; add xdg-open when a Linux desktop runs the board.
+const openNote = (file, on) => (on ? Promise.resolve(null) : exec("sh", ["-c", REAL_NOTE, "sh", file], { timeout: 5000 }).then((r) => noteUrl(r.stdout.trim()), () => null))
+  .then((url) => (url ? exec("open", [url]) : openFile(file, on)));
 // A space of this window: on this computer its id is the bare id, on another machine "<machine>/<id>".
 const spaceOf = (id) => spaces().find((s) => s.id === id || s.id.endsWith(`/${id}`)) ?? null;
 const exists = (path, on) => readTextFile(path, { on }).then((x) => x !== null, () => false);
@@ -219,8 +224,10 @@ export default class CtoBoard extends View {
 
   needCard(t, { s, lead, why }, now) {
     const buttons = [];
-    if (s.status === "plan_ready") buttons.push(button(t, `plan-${s.key}`, "Abrir plano", () => openFile(`${s.dir}/plan.md`, s.on)));
-    if (s.status === "design_ready") buttons.push(button(t, `design-${s.key}`, "Abrir design", () => openFile(`${s.dir}/design-gate.md`, s.on)));
+    if (s.status === "plan_ready") buttons.push(button(t, `plan-${s.key}`, "Abrir plano", () => openNote(`${s.dir}/plan.md`, s.on)),
+      button(t, `goal-${s.key}`, "Abrir goal", () => openNote(`${s.dir}/goal.md`, s.on)));
+    if (s.status === "design_ready") buttons.push(button(t, `design-${s.key}`, "Abrir design", () => openFile(`${s.dir}/design-gate.md`, s.on)),
+      button(t, `goal-${s.key}`, "Abrir goal", () => openNote(`${s.dir}/goal.md`, s.on)));
     if (s.status === "promoting") buttons.push(button(t, `promote-${s.key}`, "Abrir", () => openFile(`${s.dir}/promote.md`, s.on)));
     if (s.status === "blocked" && s.md) buttons.push(button(t, `md-${s.key}`, "Abrir", () => openFile(s.md, s.on)));
     if (lead) buttons.push(button(t, `go-${s.key}`, "Ir para a tab", () => run("agent.focus", { terminal: lead.address })));

@@ -13,8 +13,10 @@ the evidence verifier runs them again at the end.
 ## Inputs the parent must supply
 
 - the ticket identifier or task slug;
-- the approved plan and its acceptance criteria (the `goal.md` finish line
-  when one exists), and the module boundaries of the plan;
+- the approved plan and its acceptance criteria (the `goal.md` path when
+  one exists: write a test for each criterion whose "proven by" names TDD,
+  and put its ID in the test name, for example `AC3: denies a removed
+  permission`), and the module boundaries of the plan;
 - the existing code the plan changes (files, functions, modules);
 - the new or changed behavior the plan asks for;
 - the current behavior the plan changes on purpose;

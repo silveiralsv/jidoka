@@ -148,12 +148,29 @@ For each request, decide:
   `lead-<slug>`: 1–32 characters of `a-z 0-9 - _`, unique among live
   terminals.
 - **Type**: `feature`, `bug`, or `plan-only`.
+- **Parent**: the ticket's Linear project, Shortcut epic, or parent ticket,
+  or `none`. A request for the project or epic itself is a parent ticket of
+  type `plan-only`; its id is the project or epic id (`P-APO-300`).
 - **Repo**: the absolute path of the main checkout, for example
   `~/code/shop`. Infer it from the ticket and the user's existing checkouts,
   or ask.
 - **Worktree**: for `feature` and `bug`, the sibling folder `<repo>-<slug>`,
   for example `~/code/shop-eng-482`. You create it when you spawn the Lead. A
   `plan-only` ticket gets no worktree.
+
+Parent check: for a ticket with a parent, look for the parent's
+`plan.md` (the parent's workflow folder in `~/claude-workflows/`, which
+links to the vault).
+
+- No parent plan and no live Lead on the parent: spawn the parent first, as a
+  `plan-only` Lead, and keep the child `queued`.
+- A parent plan that is not `status: approved`: keep the child `queued`
+  until it is.
+- An approved parent plan: spawn the child with `Parent: <path to the
+  parent's plan.md>` in the brief. It skips the plan gate.
+
+Only one Lead writes a parent's plan: never spawn a second Lead for the same
+parent.
 
 Conflict check: read `## Files touched` in the state file of each live Lead
 on the same repo. If it overlaps the area of the new ticket, tell the user and
@@ -237,6 +254,9 @@ pane shows the title and links the ticket id to `url`.
    You start in the main checkout. Do not edit files there.
    ```
 
+   Add `Parent: <path to the parent's plan.md>` after `Worktree:` for a
+   child of an approved parent.
+
    Add `Auto-intake: on` or `Auto-intake: verify <url>` after `Worktree:`
    only when the `auto-intake` skill tells you to.
 
@@ -316,11 +336,14 @@ notification hook can push the item lines to the user's phone.
 - `PLAN_READY <plan.md>` of a ticket whose state file has `auto: true`:
   follow the `auto-intake` skill (load it first if it is not loaded). It
   approves the plan itself or sends it to the user.
-- `PLAN_READY <plan.md>`: read the summary at the top of the plan (the
-  sections before `## Technical plan`) and show it to the user in the
-  user's language, with the same headings in the same order: the problem,
-  what the ticket asks, what we will do, before and after, decisions for
-  you, and how we know it works. Then give the `plan.md` path. Do not show the technical plan
+- `PLAN_READY <plan.md>`: read the summary at the top of the plan (part
+  `A`, before `B · Tickets` and `C · Technical plan`) and show it to the
+  user in the user's language, with the same items in the same order: the
+  problem, what the ticket asks, what we will do, before and after,
+  decisions for you, the finish line, and the goal changes when there are
+  any. For a parent, add one line per row of `B · Tickets`. For a child's
+  deviation, show only the new callout under `Deviations`. Then give the
+  `plan.md` path, and say that the board opens it in Obsidian. Do not show the technical plan
   unless the user asks. When a plan has no summary (an older Lead), write
   the problem and the ticket's request in one line each from the plan, and
   then the decisions. Relay the answer with `hc send <lead> "APPROVED"` or
@@ -350,6 +373,9 @@ notification hook can push the item lines to the user's phone.
     `hc send <lead> "PR <url> is not merged. Set pr_open and keep watching it until it merges."`
     and tell the user.
   - `CLOSED` without a merge: ask the user to close the Lead or to keep it.
+  - A parent Lead's `DONE <plan.md>`: the parent plan is approved and its
+    children exist. Start each child whose parent plan is now approved, as
+    the queue allows, in the order of `B · Tickets` and its dependencies.
 - `FAILED <path>`: show why. Ask the user to retry or cancel.
 
 When hc tells you a Lead is `blocked` (a permission prompt), has an `error`,

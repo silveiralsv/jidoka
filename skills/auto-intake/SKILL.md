@@ -121,3 +121,6 @@ found a difference goes to the user as the `jidoka` skill says, with
   restart. The watch does not: after `/jidoka`, run `/auto-intake --watch`
   again if the user wants it.
 - When in doubt on a gate, the answer is no.
+- A child of an approved parent skips the plan gate already, so auto mode
+  adds nothing to it. A parent's plan (with its ticket split) and a child's
+  deviation always go to the user: never auto-approve them.

@@ -89,27 +89,21 @@ Before changing anything:
 - When no task was supplied, select work only from clear repository evidence.
   Ask the user when the choice would materially change scope.
 
-### 2. Investigate
+### 2. Understand (no code)
 
-Perform proportionate investigation of the affected architecture, ownership,
-existing patterns, reusable code, callers, dependencies, data flow, tests,
-integration boundaries, failure modes, and edge cases. Consider security,
-authorization, data integrity, compatibility, concurrency, and performance
-when relevant.
+Find out what the work asks before you read any code. Read the ticket, its
+comments, and its parent when it has one (step "Parents and children"), the
+docs, logs, data, and the current screens. Do not read source code in this
+step: the goal says what and how it is proven, never how it is built. The
+code belongs to step 3.
 
-Keep investigation focused and reuse context already established in the task.
-
-Gather the context yourself: the ticket, its comments, docs, code, logs, data,
-and the current screens. Do not ask the user for context, and do not open a
+Gather the context yourself. Do not ask the user for context, and do not open a
 loop of questions. When something is unclear, choose the most likely answer,
 write it as an assumption, and go on. The user corrects assumptions at the
 gate. Only two kinds of question go to the user, and only at a gate, in
-`## Decisions for you`: a product decision (UX, copy, policy, who may do
+`5. Decisions for you`: a product decision (UX, copy, policy, who may do
 what, cost) and an action that is hard to undo (a migration of existing
 rows, billing, auth of existing users, real emails, production config).
-
-Record what you find as before × after: the files, screens, and data as they
-are today, and as the ticket wants them.
 
 For a bug with a runnable surface, spawn `opus-xhigh-evidence-verifier` in
 `reproduce` mode before you write the plan. Give it the expected result, what
@@ -117,41 +111,111 @@ happens instead, the trigger, the environment (staging or localhost), and how
 to reach it. It tries twice, with the state reset between the tries, through
 the path a user takes, and never forces the symptom. Put its verdict and
 evidence path in the plan. When it says anything other than Reproduced, say so
-in `## The problem`.
+in `1. The problem`.
 
 ### 2a. Define the finish line
 
-Before any design or plan, write
-`~/claude-workflows/<ticket-id-or-slug>/goal.md`:
+Before any design or plan, write `goal.md` from the template
+`templates/goal.<language>.md` in this skill's base directory (see "Where
+goal and plan live" for the path and the language). It has three parts:
 
-```markdown
-design: none | adjust | new
+- `01 Requirements`: what the work asks. Functional (`RF1`, `RF2`, …) and
+  non-functional (`RNF1`, …: performance, security, accessibility,
+  compatibility). Each one ends with a block id (`^rf1`) so other notes link
+  to it. No proof here.
+- `02 Acceptance criteria`: a table. Each criterion (`AC1`, …) links the
+  requirement it proves, says given / when / then, and has a **finish line**:
+  what is measured, the value that passes, and who proves it (TDD, Verifier,
+  or Review). A criterion without a value or an owner is not finished: give
+  it one, or put the missing value in `5. Decisions for you` when only the
+  user can give it. Every requirement has at least one criterion.
+- `03 Obstacles`: three callouts. **Out of scope**: valid requests that are
+  not this work. **Forbidden approach**: how not to solve it, and why.
+  **Forbidden area**: paths or modules the diff must not touch.
 
-## Finish line
-
-- <acceptance criterion: functional or non-functional, observable>
-
-## Obstacles
-
-- <what we must not do: out of scope, forbidden approach, area not to touch>
-```
-
-- `## Finish line`: the acceptance criteria that say the ticket reached its
-  goal. Include the non-functional ones that matter (performance, security,
-  accessibility, compatibility). Each item must be checkable by a test or by
-  the evidence verifier.
-- `## Obstacles`: what the work must not do. Write them as clearly as the
-  finish line: they are part of the same technical agreement.
-- `design:` `none` when the ticket changes no screen (back end, scripts,
-  configuration). `adjust` when it changes a screen that exists. `new` when
-  the screen does not exist and the Paper file has nothing like it, or the
-  ticket asks for exploration. When in doubt between `adjust` and `new`,
-  choose `adjust`.
+Fill the frontmatter: `url` is the ticket, project, or epic URL, and the
+title links to it. `design:` is `none` when the work changes no screen (back
+end, scripts, configuration), `adjust` when it changes a screen that exists,
+and `new` when the screen does not exist and the Paper file has nothing like
+it, or the ticket asks for exploration. When in doubt, choose `adjust`.
 
 The finish line is the stop condition for every loop below: the work is done
-when every item is met and no obstacle is crossed. The user approves
-`goal.md` at the first gate: the design gate when `design` is not `none`,
-otherwise the plan gate.
+when every criterion has its proof at the passing value and no obstacle is
+crossed. The user approves `goal.md` at the first gate: the design gate when
+`design` is not `none`, otherwise the plan gate.
+
+#### Refine stays in the plan, change goes back to the goal
+
+The code read in step 3 can only refine the goal, never change it quietly.
+
+- Refine: detail what the goal already says (the list behind "every email
+  type", the files behind "no SendGrid code"). It goes in the plan.
+- Change: something the description did not foresee (a new requirement, a
+  new obstacle, a criterion that cannot hold). Add it to `goal.md` marked
+  🆕, list it under `Goal changes` in the plan, and the user approves it at
+  the plan gate.
+
+### Where goal and plan live
+
+Two environment variables decide this:
+
+- `JIDOKA_LANGUAGE`: the language of the headings and fixed text of
+  `goal.md` and `plan.md`. `en` (default) or `pt-BR`. Pick the template with
+  the same suffix. IDs (`RF`, `RNF`, `AC`, `T1`) never change, so agents find
+  sections by ID in either language.
+- `JIDOKA_VAULT`: the root of an Obsidian vault. When it is unset, or the
+  folder does not exist on this machine, write both files in
+  `~/claude-workflows/<ticket-id-or-slug>/`, as plain files.
+
+When the vault exists, write the real files in the vault and link them from
+the workflow folder, so every agent keeps reading the same path:
+
+```sh
+note="$JIDOKA_VAULT/<repo>/<folder>"   # see below
+mkdir -p "$note" ~/claude-workflows/<TICKET>
+ln -sf "$note/goal.md" ~/claude-workflows/<TICKET>/goal.md
+ln -sf "$note/plan.md" ~/claude-workflows/<TICKET>/plan.md
+```
+
+- `<repo>`: the repository name, lowercase, spaces as hyphens (the same rule
+  as the Paper file). For work across repositories, the one with most of the
+  work.
+- `<folder>`: `Tickets/<TICKET>-<slug>` for a single ticket or a parent
+  ticket; `Projects/<slug>` (`Projetos/<slug>` in `pt-BR`) for a project or
+  an epic. `<slug>`: the title, lowercase, without accents, spaces and
+  slashes as hyphens.
+- Link each file, never the folder: Obsidian and its git sync handle a
+  linked folder badly.
+- Only `goal.md` and `plan.md` go to the vault. `state.md`, `tdd.md`,
+  evidence, and design exports stay in `~/claude-workflows`.
+- Write only in that folder. Never touch other folders of the vault or its
+  `.obsidian/`.
+
+Write for Obsidian: frontmatter properties, tables, callouts, and links
+(`[[goal#^rf1|RF1]]`, `[[goal#02 Acceptance criteria|AC1]]`). In a table,
+escape the pipe of a link as `\|`.
+
+### Parents and children
+
+A parent is a Linear project, a Shortcut epic, or a large ticket split into
+child tickets. The goal and the plan belong to the parent, not to each child.
+
+- Detect it in step 2: the ticket's `project` (Linear), `epic` (Shortcut), or
+  parent ticket. A ticket with none of them is a single ticket, and owns its
+  goal and plan.
+- The parent's goal comes from the parent's description (project overview,
+  epic description, parent ticket). Never from its first child.
+- The parent's plan adds `B · Tickets`: one row per child, with the criteria
+  it closes, its repository, what it depends on, and its status. A parent
+  without children gets the split as a proposal: rows `P1`, `P2`, … with
+  status "proposed". The split comes from the code, so it is written in
+  step 3.
+- The user approves the parent's goal, plan, and split once. Then each child
+  skips the plan gate (rule 11 of "Running as a Lead") and returns to the
+  user only on a deviation: a new criterion, an obstacle it must cross, a
+  product decision, or a change in a contract between two children.
+- Only one Lead writes a parent's plan. Other children of that parent wait
+  until it is approved.
 
 ### 2b. Design in Paper (front-end only)
 
@@ -184,50 +248,59 @@ answer. Do not write the plan before the user approves the design.
 - In `new` mode the user picks an option, and the designer draws that one at
   high fidelity. Show the result at the gate again.
 
-### 3. Approve an implementation plan
+### 3. Architect and approve a plan
 
-Before delegation, produce a concrete plan containing what is relevant:
+Now read the code. Perform proportionate investigation of the affected
+architecture, ownership, existing patterns, reusable code, callers,
+dependencies, data flow, tests, integration boundaries, failure modes, and
+edge cases. Consider security, authorization, data integrity, compatibility,
+concurrency, and performance when relevant. Keep it focused, and reuse
+context already established in the task. Record what you find as before ×
+after. When the code changes the goal, follow "Refine stays in the plan,
+change goes back to the goal".
 
-- desired outcome, with the `goal.md` finish line and obstacles;
-- the approved design, when step 2b ran;
-- files or systems likely affected, as a file tree before × after;
-- module boundaries: the API module (the public contract other code calls)
-  and the implementation module behind it, and what each one owns;
-- required behavior and ownership boundaries;
-- API, state, data, protocol, or interface changes;
-- architectural and compatibility constraints;
-- edge cases and failure handling;
-- tests: the existing code that needs a safety net, and the new behavior
-  to test first (step 4);
-- validation commands;
-- known pre-existing worktree changes;
-- assumptions you made instead of asking (step 2);
-- explicit exclusions.
+Write `plan.md` from `templates/plan.<language>.md`, next to `goal.md`.
+Every section is present, in this order; an empty one says "Nothing".
 
-When the plan goes to the user (for a Lead, always), start it with a
-summary for the user, at most 25 lines, before the technical plan. The user
-must see the problem and the ticket's request before any code detail. Use
-these headings, in this order:
+**A · Summary for you**, at most 25 lines before the tables, in product
+words. The user must see the problem and the request before any code detail.
 
-1. `## The problem`: two to four sentences. What is wrong or missing today,
-   for whom, and the effect. Use product words, not code.
-2. `## What the ticket asks`: who opened the ticket, and what that person
-   asks for or proposes, close to their words, as bullets. When the ticket
-   proposes no solution, say so.
-3. `## What we will do`: two to five bullets. Then one line that compares
-   them with the ticket: "Same as the ticket", or each difference and why.
-4. `## Before and after`: two to five bullets, each a screen, file, or
-   behavior as it is today and as it will be.
-5. `## Decisions for you`: only product decisions and actions that are hard
-   to undo (step 2), each with your recommendation. Write "None" when there
-   are none. Choices you make alone, and your assumptions, go in the
-   technical plan.
-6. `## How we know it works`: the finish line from `goal.md`, and one line
-   with its obstacles. When the user already approved `goal.md` at the
-   design gate, write only "goal.md, approved at the design gate" and the
-   changes since then.
+1. The problem: two to four sentences. What is wrong or missing today, for
+   whom, and the effect.
+2. What the ticket asks: who wrote it, and what that person asks for or
+   proposes, close to their words, as bullets. When it proposes no solution,
+   say so.
+3. What we will do: two to five bullets, then one line: "Same as the
+   ticket", or each difference and why.
+4. Before and after: a table of screens, files, or behaviors, today and
+   after.
+5. Decisions for you: only product decisions and actions that are hard to
+   undo (step 2), one callout each, with your recommendation. "None" when
+   there are none. Choices you make alone go in `T6`.
+6. Finish line: a short table of the criteria that matter most, each linked
+   to its AC and requirement in `goal.md`, then one callout with the
+   obstacles. When the user already approved `goal.md` at the design gate,
+   write "goal.md, approved at the design gate" and the changes since then.
 
-Then add `## Technical plan` with the items above.
+Add `Goal changes` after item 6 only when the code changed the goal.
+
+**B · Tickets**: only for a parent (see "Parents and children").
+
+**C · Technical plan**, always these eight sections:
+
+- `T1` Files before × after: a file tree.
+- `T2` Modules: the API module (the public contract other code calls) and
+  the implementation module behind it, and what each one owns.
+- `T3` Contracts: API, state, data, protocol, or interface changes.
+- `T4` Tests, per criterion: the existing code that needs a safety net, and
+  the new tests (step 4), each naming the AC it proves.
+- `T5` Edges and failures.
+- `T6` Assumptions: what you chose instead of asking (step 2).
+- `T7` Validation: the commands.
+- `T8` Risks and worktree: known pre-existing changes, what can break.
+
+A list the goal points to (an inventory behind "every email type") goes in
+the section it belongs to, or under its own heading after `T6`.
 
 The primary agent owns all architectural decisions. Give the worker enough
 context to implement without repeating broad investigation.
@@ -245,8 +318,9 @@ The worker writes only tests, in two phases:
 
 1. Safety net: unit tests for the current behavior of the existing code that
    the plan changes and keeps. They must pass against the current code.
-2. New behavior: unit tests for each finish-line item and each new or
-   changed behavior. Test through the API module (its public contract), not
+2. New behavior: unit tests for each acceptance criterion that `goal.md`
+   gives to TDD, named with its ID (`AC3: …`), and each new or changed
+   behavior. Test through the API module (its public contract), not
    through the implementation module. They must fail now, because the
    behavior does not exist yet.
 
@@ -341,8 +415,8 @@ Once the diff is correct, spawn the custom agent named exactly
 implementer has finished first — the two must never run at the same time.
 
 Provide the ticket identifier or task slug, the change summary and changed
-files, the `goal.md` path (the finish line to exercise and the obstacles to
-check), the `design/depois.png` path when step 2b ran, how to reach the affected behavior
+files, the `goal.md` path (the criteria it proves, by ID, and the obstacles
+to check), the `design/depois.png` path when step 2b ran, how to reach the affected behavior
 (route, screen, command, endpoint), and any flags, credentials, personas, or
 seed data the scenario needs. Reaching the changed behavior is the point;
 without a concrete entry point the worker verifies nothing.
@@ -410,7 +484,8 @@ delegation. Announce it when it happens.
 
 ### 9. Perform final acceptance
 
-Confirm requirements and acceptance criteria, architectural consistency,
+Confirm every acceptance criterion in `goal.md` has its proof at the passing
+value, then confirm architectural consistency,
 scope, tests, highest-signal checks, and error handling. Confirm applicable
 security, authorization, integrity, compatibility, concurrency, migration,
 and performance concerns are resolved.
@@ -483,13 +558,16 @@ with these rules:
    designer and send `DESIGN_READY` again. On `OPTIONS`, ask the designer for
    options as in step 2b.
 
-   Plan gate. After step 3, write the plan to
-   `~/claude-workflows/<TICKET>/plan.md`, with the summary for the user
-   first (step 3), in the `/ste-explain` style when that skill is
-   available. Set `plan_ready`, send `PLAN_READY`, and stop.
-   Do not start step 4 before an `APPROVED` message. On
-   `CHANGES: <text>`, revise the plan and send `PLAN_READY` again. For a
-   plan-only ticket, `APPROVED` ends the work: set `done` and send `DONE`.
+   Plan gate. After step 3, write `plan.md` (see "Where goal and plan
+   live"; `~/claude-workflows/<TICKET>/plan.md` is the file or its link), in
+   the `/ste-explain` style when that skill is available. Set `plan_ready`
+   in the state file and in the plan's frontmatter, send `PLAN_READY`, and
+   stop. Do not start step 4 before an `APPROVED` message. The user may edit
+   `goal.md` or `plan.md` in Obsidian before answering: read both files
+   again after every answer. On `CHANGES: <text>`, revise and send
+   `PLAN_READY` again. On `APPROVED`, set `status: approved` and
+   `approved: <date +%FT%T%z>` in both files' frontmatter. For a plan-only
+   ticket, `APPROVED` ends the work: set `done` and send `DONE`.
 4. Report to the CTO with one line:
 
    ```sh
@@ -556,8 +634,8 @@ with these rules:
    the pull request remains. Set `pr_open`, skip steps 1–10 and the plan gate,
    and go to rule 7.
 10. If the brief says `Auto-intake: on`, the CTO may approve the plan without
-    the user. Add `## Auto-intake gates` to the plan, after
-    `## How we know it works` and before `## Technical plan`, with one line
+    the user. Add an `Auto-intake gates` section to the plan, after
+    `6. Finish line` (and `Goal changes`) and before `C · Technical plan`, with one line
     for each gate: `yes`, `no`, or `n/a`, and the evidence. When in doubt,
     write `no`.
     - `2 reproduces:` bugs only; features write `n/a`. `yes` only when the
@@ -570,7 +648,7 @@ with these rules:
       it, or a `git grep` of the callers that the regression set covers. Do
       not try to prove the change itself, which does not exist yet. `red`
       means `no`.
-    - `5 no product decisions:` `yes` when `## Decisions for you` has no
+    - `5 no product decisions:` `yes` when `5. Decisions for you` has no
       product decision: UX, copy, policy, who may do what, cost, or a
       question for someone outside the team. Settle technical choices
       yourself, and write the reason in `## Decisions`. Following the
@@ -589,6 +667,29 @@ with these rules:
     the code with it. Write the result (confirmed, insufficient, or
     inconclusive) to `~/claude-workflows/<TICKET>/verify.md`. Never open a pull request. Set
     `done` and send `DONE <verify.md>`.
+11. Parents and children (see "Parents and children").
+    - Parent Lead: the brief names a project, an epic, or a parent ticket,
+      and the Lead is plan-only. Write the parent's goal and plan, with
+      `B · Tickets`, and stop at the plan gate. On `APPROVED`, when the rows
+      are proposals, create the child tickets in the tracker (the Linear or
+      Shortcut MCP; the `linear-ticket-writer` agent when it exists), in the
+      parent, with their blocked-by relations. The user's `APPROVED` covers
+      exactly the rows in the plan: never create a ticket that is not in it.
+      Replace each proposal id with the ticket link, set `done`, and send
+      `DONE <plan.md>`.
+    - Child Lead: the brief says `Parent: <path to the parent's plan.md>`.
+      Link the parent's `goal.md` and `plan.md` into
+      `~/claude-workflows/<TICKET>/` and use them; write no goal or plan of
+      your own. Your row in `B · Tickets` says which criteria you close. When
+      the parent's plan has `status: approved`, skip the plan gate: set your
+      row to your status, and go to step 4. Steps 4–10 and the PR gate run as
+      usual.
+    - Deviation: when the child must leave the approved plan (a new
+      criterion, an obstacle to cross, a product decision, a contract
+      change with another child), stop. Write it as a callout under
+      `Deviations` in the parent's plan, mark the change 🆕 in the parent's
+      `goal.md` when it changes the goal, set `plan_ready`, and send
+      `PLAN_READY <parent plan.md>`. On `APPROVED`, go on.
 
 ## Parent-owned decisions
 
