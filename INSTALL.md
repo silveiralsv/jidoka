@@ -137,3 +137,35 @@ After installation:
 
 Do not create a commit, push, or pull request in this repository unless the
 user separately asks for publication.
+
+## Dashboard (optional)
+
+The dashboard in `dashboard/` is not linked into the Claude Code home. Run it
+from the checkout only when the user asks for it. It needs Node.js 20 or later
+and pnpm.
+
+```sh
+cd <checkout>/dashboard
+pnpm install
+pnpm build
+pnpm start   # http://127.0.0.1:4400, loopback only
+```
+
+`pnpm dev` runs the same app in development mode. `pnpm test` runs its unit
+tests.
+
+Environment variables, all optional, read when a page loads:
+
+- `JIDOKA_WORKFLOWS`: the folder of the state files (default
+  `~/claude-workflows`).
+- `JIDOKA_VAULT`: the Obsidian vault of goals and plans. Without it, the Plans
+  tab shows a notice.
+- `JIDOKA_CLAUDE_HOMES`: comma-separated Claude Code config folders to read
+  transcripts from (default: every `~/.claude*` folder with a `projects/`
+  folder).
+- `JIDOKA_LANGUAGE`: `en` (default) or `pt-BR`, the language before the user
+  picks one in the header.
+
+The dashboard uses `hc` and `gh` when they exist. Without `hc`, it names each
+CTO after its repository. Without `gh` or its login, the PRs tab shows a notice.
+

@@ -81,6 +81,12 @@ Any no sends the plan to you as usual. You still approve every pull request.
 
 The [`cto-board`](./herdr/mods/cto-board/main.js) Herdr mod opens beside the CTO chat and shows the board live: what needs you, each Lead's stage, the queue, and recent activity from the state files. It is read-only.
 
+### Dashboard (optional)
+
+[`dashboard/`](./dashboard) is a local web app for all CTOs at once: auto-intake × plans that stopped for you, why they stopped, the plans in the vault (they open in Obsidian), your open pull requests with CI and review, the token usage and its list-price cost per agent, CTO, skill, model and ticket, and the merged `## Log` of every `state.md`. It is in English and Brazilian Portuguese, and it refreshes itself every 10 seconds.
+
+It only reads: the `state.md` files, the vault, `hc`, `gh`, and the Claude Code transcripts in `~/.claude*/projects`. It never calls a model or the Anthropic API, it writes nothing, and it listens only on `127.0.0.1:4400`. The cost is an estimate at list price, not your bill. See [INSTALL.md](./INSTALL.md#dashboard-optional) to run it.
+
 ## Contents
 
 ```text
@@ -104,6 +110,7 @@ skills/
 herdr/
   mods/
     cto-board/                      live board pane for the CTO
+dashboard/                          local web dashboard of all CTOs (Next.js, read-only)
 INSTALL.md
 ```
 
