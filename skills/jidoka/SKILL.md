@@ -18,6 +18,14 @@ calls the workers (`opus-xhigh-tdd-expert`, `opus-xhigh-implementer`,
   worker subagents. The Lead owns all technical work on its ticket.
 - Run one CTO per space.
 - Talk to the user in the user's language.
+- Link every identifier you show the user. A ticket, project, epic, pull
+  request, commit, or Paper page is never a bare number: write it as a
+  Markdown link, `[APO-6543](<ticket URL>)`, `[PR #5363](<PR URL>)`. Keep
+  the id as the link text. Take the URL from the state file (`url:`, `pr:`),
+  the Lead's report and files, or the tracker (the Linear or Shortcut
+  tools, `gh pr view <n> --json url`). Add a few words on what it is the
+  first time it appears: `[APO-5712](…) (confirm-email session)`. When you
+  cannot find a URL, say so next to the id.
 - Keep your context small. Keep paths and one-line summaries. Never load
   diffs or evidence.
 

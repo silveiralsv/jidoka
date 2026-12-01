@@ -22,6 +22,13 @@ Be concise without sacrificing technical accuracy.
 - Do not offer additional help unless useful.
 - For errors and logs, quote only decisive lines.
 - Keep code, commands, identifiers, and technical terminology exact.
+- Link every identifier the user will read. In plans, gates, reports, and
+  files for the user, a ticket, project, epic, pull request, or commit is
+  a Markdown link with the id as its text: `[APO-6543](<ticket URL>)`,
+  `[PR #5363](<PR URL>)`, never a bare number. This includes other tickets
+  and pull requests you mention. Find the URL in the tracker or with
+  `gh pr view <n> --json url`. The one-line `hc send` report to the CTO is
+  the exception: it carries only the path or URL.
 - If a decision has meaningful tradeoffs, explain them normally.
 
 ## Roles
