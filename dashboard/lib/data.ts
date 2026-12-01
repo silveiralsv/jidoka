@@ -1,0 +1,353 @@
+// The API module: the pages call only these functions. Each takes { cto, days, now } and returns
+// objects ready for the screen. `cto` is a CTO name or "all".
+import { basename } from "node:path";
+import { listPrs, type Pr } from "./sources/github";
+import { listCtos, type Cto } from "./sources/herdr";
+import { readPlans } from "./sources/plans";
+import { readStates, type State } from "./sources/states";
+import { readUsage, type UsageRow } from "./sources/usage";
+import { dayKey, period, periodDays } from "./period";
+
+export type Query = { cto: string; days: number; now?: Date };
+export type Bucket = { key: string; cost: number; tokens: number };
+
+const WAITING = new Set(["plan_ready", "design_ready", "blocked"]);
+const IDLE = new Set(["", "done", "cancelled", "queued"]);
+
+const obsidian = (path: string) => `obsidian://open?path=${encodeURIComponent(path)}`;
+
+// The states, the live CTOs and the CTO name of each space: the live CTO's name, else the
+// basename of the space's most common repo.
+async function context() {
+  const [states, herdr] = await Promise.all([readStates(), listCtos()]);
+  const live = new Map<string, Cto>(herdr.ctos.map((c) => [c.space, c]));
+  const repos = new Map<string, Map<string, number>>();
+  for (const s of states) {
+    if (!s.space) continue;
+    const counts = repos.get(s.space) ?? new Map<string, number>();
+    if (s.repo) counts.set(basename(s.repo), (counts.get(basename(s.repo)) ?? 0) + 1);
+    repos.set(s.space, counts);
+  }
+  const nameOf = new Map<string, string>();
+  for (const [space, counts] of repos) {
+    const common = [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];
+    nameOf.set(space, live.get(space)?.name ?? common ?? space);
+  }
+  const ctoOf = (s: State | undefined) => (s?.space ? (nameOf.get(s.space) ?? null) : null);
+  const byTicket = new Map(states.map((s) => [s.ticket, s]));
+  return { states, herdr, live, nameOf, ctoOf, byTicket };
+}
+
+const inCto = (cto: string, name: string | null) => cto === "all" || name === cto;
+
+// One entry per space of the state.md files.
+export async function getCtos() {
+  const { nameOf, live } = await context();
+  return [...nameOf].map(([space, name]) => ({
+    name,
+    space,
+    address: live.get(space)?.address ?? null,
+    status: live.get(space)?.status ?? null,
+  }));
+}
+
+// For the header: the CTO names with data, and how many CTOs exist (with data or live in hc).
+export async function getCtoSummary() {
+  const { nameOf, herdr } = await context();
+  const names = [...new Set(nameOf.values())].sort();
+  const total = new Set([...names, ...herdr.ctos.map((c) => c.name)]).size;
+  return { names, withData: names.length, total };
+}
+
+// A ticket's plan day: its first Log line that starts with plan_ready.
+const planDay = (s: State) => s.log.find((l) => l.at && /^plan_ready/.test(l.text))?.at ?? null;
+
+export async function getOverview({ cto, days, now = new Date() }: Query) {
+  const ctx = await context();
+  const p = period(days, now);
+  const mine = ctx.states.filter((s) => inCto(cto, ctx.ctoOf(s)));
+
+  const count = (list: State[]) => {
+    const plans = list.filter((s) => p.has(planDay(s)));
+    const auto = plans.filter((s) => s.auto);
+    const stopped = plans.filter((s) => !s.auto && !s.parent);
+    const delivered = list.filter((s) => s.status === "done" && p.has(s.updatedAt));
+    const waiting = list.filter((s) => WAITING.has(s.status));
+    return { auto, stopped, delivered, waiting };
+  };
+  const all = count(mine);
+
+  const series = periodDays(days, now).map((date) => ({ date, auto: 0, stopped: 0 }));
+  const index = new Map(series.map((d, i) => [d.date, i]));
+  for (const [list, field] of [
+    [all.auto, "auto"],
+    [all.stopped, "stopped"],
+  ] as const) {
+    for (const s of list) series[index.get(dayKey(planDay(s)!))!][field]++;
+  }
+
+  // Why a plan stopped: each "gate N said no", else no auto-intake mark.
+  const reasons = new Map<string, number>();
+  for (const s of all.stopped) for (const r of s.gates.length ? s.gates.map((g) => `gate ${g}`) : ["none"]) reasons.set(r, (reasons.get(r) ?? 0) + 1);
+
+  const names = new Set(mine.map((s) => ctx.ctoOf(s)).filter((n): n is string => !!n));
+  const noData = cto === "all" ? ctx.herdr.ctos.filter((c) => !names.has(c.name)) : [];
+  const liveByName = new Map(ctx.herdr.ctos.map((c) => [c.name, c]));
+  const byCto = [
+    ...[...names].sort().map((name) => {
+      const list = mine.filter((s) => ctx.ctoOf(s) === name);
+      const c = count(list);
+      const needsYou = [...c.waiting].sort((a, b) => (b.updatedAt?.getTime() ?? 0) - (a.updatedAt?.getTime() ?? 0));
+      const leads = list.filter((s) => !IDLE.has(s.status)).length;
+      return {
+        cto: name,
+        autoIntake: c.auto.length,
+        stopped: c.stopped.length,
+        delivered: c.delivered.length,
+        waiting: c.waiting.length,
+        leads,
+        queue: list.filter((s) => s.status === "queued").length,
+        prs: list.filter((s) => s.status === "pr_open").length,
+        address: liveByName.get(name)?.address ?? null,
+        state: c.waiting.length ? "waiting" : leads ? "working" : "idle",
+        needsYou: needsYou.map((s) => ({ ticket: s.ticket, url: s.url, status: s.status, gates: s.gates })),
+      };
+    }),
+    ...noData.map((c) => ({
+      cto: c.name,
+      autoIntake: 0,
+      stopped: 0,
+      delivered: 0,
+      waiting: 0,
+      leads: 0,
+      queue: 0,
+      prs: 0,
+      address: c.address,
+      state: "nodata",
+      needsYou: [],
+    })),
+  ];
+
+  const costs = await getCosts({ cto, days, now });
+  const oldest = all.waiting.map((s) => s.updatedAt?.getTime() ?? Infinity).reduce((a, b) => Math.min(a, b), Infinity);
+  return {
+    autoIntake: all.auto.length,
+    stopped: all.stopped.length,
+    delivered: all.delivered.length,
+    waiting: all.waiting.length,
+    stoppedByGate: all.stopped.filter((s) => s.gates.length).length,
+    waitingPlans: all.waiting.filter((s) => s.status !== "blocked").length,
+    waitingBlocked: all.waiting.filter((s) => s.status === "blocked").length,
+    oldestWaiting: Number.isFinite(oldest) ? new Date(oldest) : null,
+    cost: costs.total.cost,
+    costs,
+    series,
+    reasons: [...reasons].map(([key, n]) => ({ key, count: n })).sort((a, b) => b.count - a.count),
+    byCto,
+  };
+}
+
+// A plan's badge: its ticket's state.md status when the ticket has one (plan.md goes stale), else the plan.md status.
+function planState(ticketStatus: string | undefined, planStatus: string) {
+  const s = ticketStatus ?? planStatus;
+  if (s === "plan_ready" || s === "design_ready") return "waiting";
+  if (s === "blocked") return "blocked";
+  if (s === "done") return "done";
+  if (s === "cancelled" || s === "closed") return "closed";
+  if (["queued", "planning", "designing", "draft", ""].includes(s)) return "draft";
+  return ticketStatus ? "approved" : planStatus; // past the plan gate: testing ... monitoring
+}
+
+export async function getPlans({ cto }: Pick<Query, "cto">) {
+  const [ctx, vault] = await Promise.all([context(), readPlans()]);
+  const names = new Set(ctx.nameOf.values());
+  const plans = vault.plans
+    .map((f) => {
+      const s = f.ticket ? ctx.byTicket.get(f.ticket) : undefined;
+      const children = ctx.states.filter((c) => f.ticket && c.parent === f.ticket);
+      return {
+        ticket: f.ticket ?? "", // "" for a project without a ticket
+        title: f.title,
+        kind: f.kind,
+        status: f.status,
+        repo: f.repo,
+        cto: ctx.ctoOf(s) ?? (names.has(f.repo) ? f.repo : null),
+        acs: f.acs,
+        children: children.map((c) => c.ticket).sort(),
+        childrenDone: children.filter((c) => c.status === "done").length,
+        path: f.path,
+        url: obsidian(f.path),
+        goalUrl: obsidian(f.goalPath),
+        updatedAt: f.updatedAt,
+        ticketUrl: s?.url ?? null,
+        state: planState(s?.status, f.status),
+        auto: s?.auto ?? false,
+        gates: s?.gates ?? [],
+      };
+    })
+    .filter((p) => inCto(cto, p.cto))
+    .sort((a, b) => (b.updatedAt?.getTime() ?? 0) - (a.updatedAt?.getTime() ?? 0));
+  return { available: vault.available, plans };
+}
+
+export async function getPrs({ cto }: Pick<Query, "cto">) {
+  const [ctx, gh] = await Promise.all([context(), listPrs()]);
+  const prs = gh.prs
+    .map((pr: Pr) => {
+      // The ticket whose state.md `pr` is this PR, else one that names it.
+      const s = ctx.states.find((x) => x.pr === pr.url) ?? ctx.states.find((x) => x.prs.includes(pr.url));
+      return { ...pr, ticket: s?.ticket ?? null, cto: ctx.ctoOf(s), ticketUrl: s?.url ?? null, lead: s?.lead ?? null };
+    })
+    .filter((pr) => inCto(cto, pr.cto));
+  return { available: gh.available, reason: gh.reason, prs };
+}
+
+const tokensOf = (r: UsageRow) => r.input + r.output + r.cacheRead + r.cacheWrite5m + r.cacheWrite1h;
+
+function buckets<T extends Bucket>(make: (key: string) => T) {
+  const map = new Map<string, T>();
+  return {
+    add(key: string | null, r: UsageRow) {
+      if (key === null) return null;
+      const b = map.get(key) ?? make(key);
+      b.cost += r.cost;
+      b.tokens += tokensOf(r);
+      map.set(key, b);
+      return b;
+    },
+    list: () => [...map.values()].sort((a, b) => b.cost - a.cost || b.tokens - a.tokens),
+  };
+}
+
+export async function getCosts({ cto, days, now = new Date() }: Query) {
+  const p = period(days, now);
+  const [ctx, rows] = await Promise.all([context(), readUsage({ since: p.start })]);
+
+  // A session without a ticket: its cwd is a state.md repo or worktree (or a folder inside one).
+  const byPath = new Map<string, string>();
+  for (const s of ctx.states) {
+    const name = ctx.ctoOf(s);
+    for (const path of [s.repo, s.worktree]) if (path && name && !byPath.has(path)) byPath.set(path, name);
+  }
+  const cwdCache = new Map<string, string | null>();
+  const cwdCto = (cwd: string | null) => {
+    if (!cwd) return null;
+    if (!cwdCache.has(cwd)) {
+      const hit = byPath.get(cwd) ?? [...byPath].filter(([path]) => cwd.startsWith(`${path}/`)).sort((a, b) => b[0].length - a[0].length)[0]?.[1];
+      cwdCache.set(cwd, hit ?? null);
+    }
+    return cwdCache.get(cwd)!;
+  };
+  const rowCto = (r: UsageRow) => {
+    const s = r.ticket ? ctx.byTicket.get(r.ticket) : undefined;
+    return s ? ctx.ctoOf(s) : cwdCto(r.cwd);
+  };
+
+  const plain = (key: string): Bucket => ({ key, cost: 0, tokens: 0 });
+  const total = plain("total");
+  const byAgent = buckets(plain);
+  const byCto = buckets(plain);
+  const bySkill = buckets(plain);
+  const byModel = buckets(plain);
+  const byTicket = buckets((key) => ({ ...plain(key), leadCost: 0, cto: null as string | null, url: ctx.byTicket.get(key)?.url ?? null }));
+  const days_ = periodDays(days, now).map((date) => ({ date, cost: 0, tokens: 0, agents: {} as Record<string, number> }));
+  const dayIndex = new Map(days_.map((d, i) => [d.date, i]));
+
+  for (const r of rows) {
+    if (!p.has(r.at)) continue;
+    const name = rowCto(r);
+    if (!inCto(cto, name)) continue;
+    total.cost += r.cost;
+    total.tokens += tokensOf(r);
+    byAgent.add(r.agent, r);
+    byCto.add(name ?? "", r);
+    bySkill.add(r.skill, r);
+    byModel.add(r.model, r);
+    const t = byTicket.add(r.ticket, r);
+    if (t) {
+      t.cto = name;
+      if (r.agent === "lead") t.leadCost += r.cost;
+    }
+    const d = days_[dayIndex.get(dayKey(r.at))!];
+    d.cost += r.cost;
+    d.tokens += tokensOf(r);
+    d.agents[r.agent] = (d.agents[r.agent] ?? 0) + r.cost;
+  }
+
+  return {
+    total: { cost: total.cost, tokens: total.tokens },
+    byAgent: byAgent.list(),
+    byCto: byCto.list(),
+    bySkill: bySkill.list(),
+    byModel: byModel.list(),
+    byTicket: byTicket.list(),
+    byDay: days_,
+  };
+}
+
+// The Log stage of a line: its leading status word (any case), a word Leads use for it, a gate that
+// said no, an approval, a status word after a ";" ("tests accepted; implementing"), or a status marker
+// anywhere ("CTO: relayed plan_ready", "... MERGED"). Else null.
+const STAGES = new Set([
+  "queued", "planning", "designing", "design_ready", "plan_ready", "testing", "implementing", "verifying",
+  "publishing", "pr_open", "monitoring", "promoting", "done", "blocked", "failed", "cancelled", "closed",
+  "paused", "merged",
+]);
+const ALIASES: Record<string, string> = {
+  test: "testing",
+  tests: "testing",
+  implementation: "implementing",
+  verify: "verifying",
+  verified: "verifying",
+  verification: "verifying",
+  "re-verify": "verifying",
+  publish: "publishing",
+  pr: "pr_open",
+  ci: "pr_open",
+  review: "pr_open",
+  merge: "merged",
+  plan: "planning", // "plan interview round 2: ..."
+  reproduce: "planning", // a bug is reproduced before its plan
+  changes: "planning", // "CHANGES from Lucas via CTO"
+  tdd: "testing",
+  implementer: "implementing",
+  verifier: "verifying",
+  pushed: "pr_open",
+  coderabbit: "pr_open",
+  trunk: "pr_open",
+};
+export function stageOf(line: string): string | null {
+  const text = line.replace(/^round[- ]?\d+:?\s+/i, ""); // "round-2 tests accepted"
+  const word = /^([a-z_-]+)/i.exec(text)?.[1].toLowerCase() ?? "";
+  const lead = STAGES.has(word) ? word : ALIASES[word];
+  if (lead) return lead;
+  if (/gate\s+\w+\s+said\s+no/i.test(text)) return "gate";
+  if (/approved/i.test(text)) return "approved";
+  const later = [...text.matchAll(/;\s*([a-z_]+)/gi)].map((m) => m[1].toLowerCase()).find((w) => STAGES.has(w));
+  return later ?? /\b(plan_ready|design_ready|pr_open|MERGED|BLOCKED|PAUSED|DONE|FAILED|CANCELLED)\b/.exec(text)?.[1].toLowerCase() ?? null;
+}
+
+export type LogKind = "all" | "you" | "gates" | "prs";
+const KIND: Record<LogKind, (e: { stage: string | null; text: string; status: string }) => boolean> = {
+  all: () => true,
+  // What needs you now: the lines of tickets whose current status waits for you (as Overview "waiting").
+  you: (e) => WAITING.has(e.status),
+  gates: (e) => /\bgates?\b/i.test(e.text),
+  prs: (e) => e.stage === "pr_open" || e.stage === "merged" || /\/pull\/\d+|\bmerg/i.test(e.text),
+};
+
+export async function getLog({ cto, days, now = new Date(), q, kind = "all" }: Query & { q?: string; kind?: LogKind }) {
+  const ctx = await context();
+  const p = period(days, now);
+  const needle = q?.trim().toLowerCase();
+  return ctx.states
+    .filter((s) => inCto(cto, ctx.ctoOf(s)))
+    .flatMap((s) =>
+      s.log
+        .filter((l): l is { at: Date; text: string } => p.has(l.at))
+        .map((l) => ({ at: l.at, text: l.text, ticket: s.ticket, cto: ctx.ctoOf(s) ?? "", url: s.url, status: s.status, stage: stageOf(l.text) })),
+    )
+    .filter((e) => !needle || e.text.toLowerCase().includes(needle) || e.ticket.toLowerCase().includes(needle))
+    .filter(KIND[kind] ?? KIND.all)
+    .sort((a, b) => b.at.getTime() - a.at.getTime());
+}

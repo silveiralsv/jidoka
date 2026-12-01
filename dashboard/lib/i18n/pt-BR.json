@@ -1,0 +1,283 @@
+{
+  "meta": {
+    "description": "Dashboard dos CTOs do Jidoka"
+  },
+  "common": {
+    "days": "{n} dias",
+    "live": "ao vivo",
+    "empty": "Nada aqui neste período."
+  },
+  "nav": {
+    "overview": "Visão geral",
+    "plans": "Planos",
+    "prs": "PRs",
+    "costs": "Custos",
+    "log": "Log"
+  },
+  "header": {
+    "allCtos": "Todos os CTOs",
+    "ctosWithData": "{n} de {total} CTOs com dados",
+    "lastDays": "Últimos {n} dias",
+    "language": "Idioma",
+    "lang": {
+      "en": "EN",
+      "pt-BR": "PT-BR"
+    }
+  },
+  "agents": {
+    "lead": "Lead",
+    "cto": "CTO",
+    "other": "sessões sem Jidoka"
+  },
+  "overview": {
+    "range": "{from} a {to}",
+    "kpi": {
+      "auto": {
+        "label": "Auto-intake",
+        "title": "Planos aprovados pelo CTO",
+        "sub": "depois da janela de veto"
+      },
+      "stopped": {
+        "label": "Pararam para você",
+        "title": "{gate} por gate, {none} sem a marca",
+        "sub": "você aprovou o plano"
+      },
+      "delivered": {
+        "label": "Entregues",
+        "title": "Tickets feitos em {n} dias",
+        "sub": "por CTO na tabela abaixo"
+      },
+      "waiting": {
+        "label": "Esperando você agora",
+        "title": "{plans} planos, {blocked} blockers",
+        "oldest": "mais antigo {ago}",
+        "none": "nada esperando"
+      },
+      "cost": {
+        "label": "Custo estimado",
+        "title": "{cost} por ticket, em média",
+        "sub": "preço de lista, não é a fatura"
+      }
+    },
+    "plansChart": {
+      "title": "Planos por dia",
+      "description": "auto-intake × parou para você · {range}",
+      "auto": "Auto-intake",
+      "stopped": "Parou para você"
+    },
+    "reasons": {
+      "title": "Por que parou para você",
+      "description": "{n} planos · um ticket pode ter 2 motivos",
+      "empty": "Nenhum plano parou neste período.",
+      "none": "Sem auto-intake",
+      "gate": "Gate {gate}",
+      "gate4": "Gate 4 = área de risco",
+      "gate4Detail": "login, sessão, rotas api-v1 em uso, SSM novo"
+    },
+    "costChart": {
+      "title": "Custo por agente",
+      "description": "{cost} em {n} dias · {tokens} tokens · estimativa a preço de lista, dos transcripts locais",
+      "details": "Ver detalhes em Custos →",
+      "rest": "outros, CTO incluído"
+    },
+    "byCto": {
+      "title": "Por CTO",
+      "description": "um CTO por space do Herdr · clique numa linha para selecionar o CTO",
+      "cto": "CTO",
+      "status": "Status",
+      "auto": "Auto-intake",
+      "leads": "Leads",
+      "queue": "Fila",
+      "prs": "PRs",
+      "delivered": "Entregues",
+      "needsYou": "Precisa de você",
+      "thisMac": "este Mac",
+      "otherMac": "outro Mac",
+      "notLive": "sem terminal vivo",
+      "state": {
+        "working": "trabalhando",
+        "waiting": "esperando você",
+        "idle": "parado",
+        "nodata": "sem dados"
+      },
+      "noDataHint": "sem state.md neste Mac",
+      "blocker": "blocker",
+      "plan": "plano",
+      "planGate": "plano · gate {gate}"
+    }
+  },
+  "plans": {
+    "search": "Buscar por ticket ou título…",
+    "filter": {
+      "all": "Todos",
+      "waiting": "Esperando você",
+      "approved": "Aprovados",
+      "parents": "Pais"
+    },
+    "source": "lido de",
+    "noVault": {
+      "title": "Sem vault",
+      "description": "Defina JIDOKA_VAULT com a pasta do vault do Obsidian para ver os planos."
+    },
+    "autoIntake": "auto-intake",
+    "status": {
+      "approved": "aprovado",
+      "draft": "rascunho",
+      "closed": "fechado",
+      "done": "feito",
+      "waiting": "esperando você",
+      "blocked": "blocker"
+    },
+    "kind": {
+      "ticket": "ticket",
+      "parent-ticket": "ticket pai",
+      "project": "projeto"
+    },
+    "children": "filhos · {done} feitos",
+    "gate": "gate {gate}: disse não",
+    "updated": "atualizado {when}",
+    "open": "Abrir no Obsidian ↗",
+    "ac": "AC",
+    "goal": "goal.md"
+  },
+  "prs": {
+    "allRepos": "Todos os repositórios",
+    "filter": {
+      "all": "Todas",
+      "red": "CI vermelho",
+      "ready": "Prontas para merge"
+    },
+    "via": "via",
+    "noGh": {
+      "title": "GitHub CLI não encontrado",
+      "description": "Instale o gh para ver as suas PRs."
+    },
+    "noLogin": {
+      "title": "gh sem login ou com erro",
+      "description": "Rode gh auth login num terminal e espere um minuto."
+    },
+    "col": {
+      "pr": "PR",
+      "title": "Título",
+      "repo": "Repositório",
+      "ticket": "Ticket",
+      "ci": "CI",
+      "review": "Revisão",
+      "with": "Com quem",
+      "updated": "Atualizada"
+    },
+    "draft": "rascunho",
+    "review": {
+      "approved": "aprovada",
+      "changes": "pede mudanças",
+      "waiting": "aguardando"
+    },
+    "outside": "fora do Jidoka",
+    "count": "{n} de {total} PRs",
+    "ci": {
+      "failing": "{n} falhando",
+      "ok": "{n} ok",
+      "pending": "{n} rodando"
+    }
+  },
+  "costs": {
+    "noCto": "sem CTO",
+    "tokens": "tokens",
+    "usd": "US$",
+    "alert": {
+      "title": "Estimativa a preço de lista, não é a fatura",
+      "description": "Lido dos transcripts em ~/.claude*/projects ({homes} contas). Cada resposta traz o modelo, os tokens e o agente que a gerou. Na assinatura Max ou Ultra, o valor mostra o uso, não o que você paga."
+    },
+    "kpi": {
+      "total": {
+        "label": "Custo total",
+        "title": "{tokens} tokens · {perDay} por dia",
+        "peak": "pico: {cost} em {day}"
+      },
+      "ticket": {
+        "label": "Por ticket",
+        "badge": "média",
+        "title": "{n} tickets com Lead",
+        "sub": "{pct} do custo tem ticket"
+      },
+      "subagents": {
+        "label": "Subagentes",
+        "badge": "do total",
+        "title": "{agent} sozinho: {pct}",
+        "sub": "o maior gasto da linha"
+      },
+      "model": {
+        "label": "Modelo",
+        "only": "um só modelo no período",
+        "sub": "preços em lib/pricing.ts"
+      }
+    },
+    "byAgent": {
+      "title": "Por agente",
+      "description": "quem gastou, em {n} dias · do campo attributionAgent",
+      "foot": "Valores em US$, tokens ao lado.",
+      "footMore": "Valores em US$, tokens ao lado. Mais {n} agentes somam {cost}."
+    },
+    "byCto": {
+      "title": "Por CTO",
+      "description": "o space do ticket, senão o repositório da sessão",
+      "rest": "outros, sem CTO"
+    },
+    "tickets": {
+      "title": "Tickets mais caros",
+      "description": "Lead + subagentes do ticket · a sessão do Lead diz o ticket no brief",
+      "ticket": "Ticket",
+      "cto": "CTO",
+      "split": "Lead · subagentes",
+      "splitHint": "verde: Lead · laranja: subagentes"
+    },
+    "bySkill": {
+      "title": "Por skill",
+      "description": "do campo attributionSkill · cobre {pct} do custo",
+      "foot": "O resto ({cost}) não marca skill: o Lead carrega a skill uma vez e o custo das voltas seguintes fica sem marca."
+    }
+  },
+  "log": {
+    "live": "Ao vivo",
+    "search": "Filtrar por ticket ou texto…",
+    "filter": {
+      "all": "Tudo",
+      "you": "Precisa de você",
+      "gates": "Gates",
+      "prs": "PRs e merges"
+    },
+    "source": "das linhas",
+    "sourceEnd": "dos state.md",
+    "col": {
+      "time": "Hora",
+      "cto": "CTO",
+      "ticket": "Ticket",
+      "stage": "Etapa",
+      "event": "Evento"
+    },
+    "stage": {
+      "queued": "na fila",
+      "planning": "planejando",
+      "designing": "desenhando",
+      "design_ready": "design pronto",
+      "plan_ready": "plano pronto",
+      "testing": "testes",
+      "implementing": "implementando",
+      "verifying": "verificando",
+      "publishing": "publicando",
+      "pr_open": "PR aberta",
+      "monitoring": "monitorando",
+      "promoting": "promovendo",
+      "done": "feito",
+      "blocked": "blocker",
+      "cancelled": "cancelado",
+      "paused": "pausado",
+      "merged": "merged",
+      "gate": "gate",
+      "approved": "aprovado",
+      "failed": "falhou",
+      "closed": "fechado"
+    },
+    "more": "Mostrando {n} de {total} linhas; use o filtro para reduzir."
+  }
+}

@@ -1,0 +1,205 @@
+import { InfoIcon } from "lucide-react";
+import { DonutChart, type Series } from "@/components/charts";
+import { KpiCard } from "@/components/kpi-card";
+import { TicketLink } from "@/components/ticket-link";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { getCosts } from "@/lib/data";
+import { getI18n } from "@/lib/i18n/server";
+import { REST_COLOR, SERIES_COLORS, agentLabel, ctoLabel } from "@/lib/labels";
+import { claudeHomes } from "@/lib/paths";
+import { modelName } from "@/lib/pricing";
+import { readQuery, type SearchParams } from "@/lib/query";
+
+const ROLES = new Set(["lead", "cto", "other"]);
+
+export default async function CostsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
+  const query = readQuery(await searchParams);
+  const now = new Date();
+  const [{ t, fmt }, c] = await Promise.all([getI18n(), getCosts({ ...query, now })]);
+  const total = c.total.cost;
+  const share = (v: number) => fmt.percent(total ? v / total : 0);
+
+  const peak = c.byDay.reduce((a, b) => (b.cost > a.cost ? b : a), c.byDay[0]);
+  const ticketCost = c.byTicket.reduce((n, b) => n + b.cost, 0);
+  const subagents = c.byAgent.filter((b) => !ROLES.has(b.key));
+  const subagentCost = subagents.reduce((n, b) => n + b.cost, 0);
+  const [model, model2, model3] = c.byModel;
+
+  const agents = c.byAgent.slice(0, 9);
+  const moreAgents = c.byAgent.slice(9);
+  const maxAgent = agents[0]?.cost || 1;
+  const agentColor = (i: number) => SERIES_COLORS[i] ?? (i === 4 ? "var(--chart-5)" : REST_COLOR);
+
+  const ctos = c.byCto.filter((b) => b.key).slice(0, 3);
+  const otherCto = c.byCto.filter((b) => !ctos.includes(b));
+  const donut: (Series & { total: number; tokens: number })[] = [
+    ...ctos.map((b, i) => ({ key: b.key, label: b.key, color: SERIES_COLORS[i], total: b.cost, tokens: b.tokens })),
+    ...(otherCto.length
+      ? [{ key: "rest", label: t("costs.byCto.rest"), color: REST_COLOR, total: otherCto.reduce((n, b) => n + b.cost, 0), tokens: otherCto.reduce((n, b) => n + b.tokens, 0) }]
+      : []),
+  ];
+
+  const skills = c.bySkill.slice(0, 6);
+  const skillCost = c.bySkill.reduce((n, b) => n + b.cost, 0);
+
+  return (
+    <>
+      <Alert className="px-6 py-4">
+        <InfoIcon />
+        <AlertTitle>{t("costs.alert.title")}</AlertTitle>
+        <AlertDescription>{t("costs.alert.description", { homes: claudeHomes().length })}</AlertDescription>
+      </Alert>
+
+      <section className="flex flex-wrap gap-4 *:min-w-64">
+        <KpiCard
+          label={t("costs.kpi.total.label")}
+          value={fmt.currency(total)}
+          badge={t("common.days", { n: query.days })}
+          title={t("costs.kpi.total.title", { perDay: fmt.currency(total / query.days), tokens: fmt.tokens(c.total.tokens) })}
+          sub={peak && peak.cost > 0 ? t("costs.kpi.total.peak", { cost: fmt.currency(peak.cost), day: fmt.day(peak.date) }) : t("common.empty")}
+        />
+        <KpiCard
+          label={t("costs.kpi.ticket.label")}
+          value={fmt.currency(c.byTicket.length ? ticketCost / c.byTicket.length : 0)}
+          badge={t("costs.kpi.ticket.badge")}
+          title={t("costs.kpi.ticket.title", { n: c.byTicket.length })}
+          sub={t("costs.kpi.ticket.sub", { pct: share(ticketCost) })}
+        />
+        <KpiCard
+          label={t("costs.kpi.subagents.label")}
+          value={share(subagentCost)}
+          badge={t("costs.kpi.subagents.badge")}
+          title={subagents[0] ? t("costs.kpi.subagents.title", { agent: agentLabel(subagents[0].key, t), pct: share(subagents[0].cost) }) : t("common.empty")}
+          sub={t("costs.kpi.subagents.sub")}
+        />
+        <KpiCard
+          label={t("costs.kpi.model.label")}
+          value={model ? share(model.cost) : "—"}
+          badge={model ? modelName(model.key) : "—"}
+          title={model2 ? `${modelName(model2.key)}: ${fmt.currency(model2.cost)}` : t("costs.kpi.model.only")}
+          sub={model3 ? `${modelName(model3.key)}: ${fmt.currency(model3.cost)} · ${fmt.tokens(model3.tokens)} ${t("costs.tokens")}` : t("costs.kpi.model.sub")}
+        />
+      </section>
+
+      <section className="flex flex-col gap-4 lg:flex-row">
+        <Card className="min-w-0 flex-1">
+          <CardHeader>
+            <CardTitle>{t("costs.byAgent.title")}</CardTitle>
+            <CardDescription>{t("costs.byAgent.description", { n: query.days })}</CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-2.5">
+            {agents.length === 0 && <p className="text-sm text-muted-foreground">{t("common.empty")}</p>}
+            {agents.map((b, i) => (
+              <div key={b.key} className="flex items-center gap-3">
+                <span className="w-[150px] shrink-0 truncate font-mono text-xs">{agentLabel(b.key, t)}</span>
+                <div className="flex grow basis-0">
+                  <div className="h-7 min-w-2 rounded-sm" style={{ width: `${Math.max(1, Math.round((b.cost / maxAgent) * 100))}%`, backgroundColor: agentColor(i) }} />
+                </div>
+                <span className="w-16 shrink-0 text-right font-mono text-xs text-muted-foreground">{fmt.tokens(b.tokens)}</span>
+                <span className="w-[72px] shrink-0 text-right font-mono text-[13px]">{fmt.money(b.cost)}</span>
+              </div>
+            ))}
+            <p className="mt-2 border-t pt-3 text-[13px] text-muted-foreground">
+              {moreAgents.length
+                ? t("costs.byAgent.footMore", { n: moreAgents.length, cost: fmt.currency(moreAgents.reduce((n, b) => n + b.cost, 0)) })
+                : t("costs.byAgent.foot")}
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card className="lg:w-[440px] lg:shrink-0">
+          <CardHeader>
+            <CardTitle>{t("costs.byCto.title")}</CardTitle>
+            <CardDescription>{t("costs.byCto.description")}</CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-5">
+            <DonutChart data={donut} center={fmt.currency(total)} caption={t("common.days", { n: query.days })} />
+            <div className="flex flex-col gap-2.5">
+              {donut.map((s) => (
+                <div key={s.key} className="flex items-center gap-2">
+                  <span className="size-2.5 shrink-0 rounded-[2px]" style={{ backgroundColor: s.color }} />
+                  <span className="grow basis-0 truncate text-sm">{s.key === "rest" ? s.label : ctoLabel(s.key, t)}</span>
+                  <span className="font-mono text-xs text-muted-foreground">{fmt.tokens(s.tokens)}</span>
+                  <span className="w-16 text-right font-mono text-[13px]">{fmt.money(s.total)}</span>
+                  <span className="w-10 shrink-0 text-right text-sm text-muted-foreground">{share(s.total)}</span>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      </section>
+
+      <section className="flex flex-col gap-4 lg:flex-row">
+        <Card className="min-w-0 flex-1">
+          <CardHeader>
+            <CardTitle>{t("costs.tickets.title")}</CardTitle>
+            <CardDescription>{t("costs.tickets.description")}</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="overflow-hidden rounded-lg border">
+              <Table>
+                <TableHeader className="bg-muted/60">
+                  <TableRow className="h-10 hover:bg-transparent">
+                    <TableHead className="pl-3">{t("costs.tickets.ticket")}</TableHead>
+                    <TableHead>{t("costs.tickets.cto")}</TableHead>
+                    <TableHead>{t("costs.tickets.split")}</TableHead>
+                    <TableHead className="text-right">{t("costs.tokens")}</TableHead>
+                    <TableHead className="pr-3 text-right">{t("costs.usd")}</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {c.byTicket.length === 0 && (
+                    <TableRow>
+                      <TableCell colSpan={5} className="p-3 text-muted-foreground">
+                        {t("common.empty")}
+                      </TableCell>
+                    </TableRow>
+                  )}
+                  {c.byTicket.slice(0, 8).map((b) => (
+                    <TableRow key={b.key} className="h-11">
+                      <TableCell className="pl-3">
+                        <TicketLink id={b.key} url={b.url} />
+                      </TableCell>
+                      <TableCell className="text-sm">{b.cto ?? "—"}</TableCell>
+                      <TableCell>
+                        <div className="flex h-1.5 w-[200px] overflow-hidden rounded-full bg-chart-1" title={t("costs.tickets.splitHint")}>
+                          <div className="h-1.5 bg-chart-2" style={{ width: `${b.cost ? Math.round((b.leadCost / b.cost) * 100) : 0}%` }} />
+                        </div>
+                      </TableCell>
+                      <TableCell className="text-right font-mono text-xs text-muted-foreground">{fmt.tokens(b.tokens)}</TableCell>
+                      <TableCell className="pr-3 text-right font-mono text-sm">{fmt.money(b.cost)}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="lg:w-[440px] lg:shrink-0">
+          <CardHeader>
+            <CardTitle>{t("costs.bySkill.title")}</CardTitle>
+            <CardDescription>{t("costs.bySkill.description", { pct: share(skillCost) })}</CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-1 flex-col justify-between gap-4">
+            <div className="flex flex-col">
+              {skills.length === 0 && <p className="text-sm text-muted-foreground">{t("common.empty")}</p>}
+              {skills.map((b) => (
+                <div key={b.key} className="flex items-center justify-between gap-2 border-b py-2.5 last:border-b-0">
+                  <span className="truncate font-mono text-xs">{b.key}</span>
+                  <span className="flex items-center gap-3">
+                    <span className="font-mono text-xs text-muted-foreground">{fmt.tokens(b.tokens)}</span>
+                    <span className="w-14 text-right font-mono text-sm">{fmt.money(b.cost)}</span>
+                  </span>
+                </div>
+              ))}
+            </div>
+            <p className="border-t pt-3 text-[13px] text-muted-foreground">{t("costs.bySkill.foot", { cost: fmt.currency(total - skillCost) })}</p>
+          </CardContent>
+        </Card>
+      </section>
+    </>
+  );
+}
