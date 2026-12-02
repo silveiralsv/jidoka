@@ -469,18 +469,24 @@ updated: 2026-12-02T10:23:00-03:00
 
 ## Precisa de você
 
-- 2026-12-02T10:23:00-03:00 · deploy · Approve complete-deployment-approval of notification-service 0.0.35 in CircleCI · <link>
+- 2026-12-02T10:23:00-03:00 · a1 · deploy · Remove SendGrid (APO-6557): approve complete-deployment-approval of notification-service 0.0.35 in CircleCI · https://app.circleci.com/pipelines/github/edvisor-io/notification-service
+  - Por quê: the release carries #219 (the email-type tag on every send); production waits for this approval.
+  - Recomendação: approve; the checks of 4a passed.
+  - Depois da resposta: I watch the deploy and open the production check of 4a.
 
 ## Log
 
-- 2026-12-02T10:23:00-03:00 needs_you: approve deploy notification-service 0.0.35 (CircleCI)
-- 2026-12-02T10:41:00-03:00 answered: deploy approved by the user
+- 2026-12-02T10:23:00-03:00 needs_you a1: approve deploy notification-service 0.0.35 (CircleCI)
+- 2026-12-02T10:41:00-03:00 answered a1: deploy approved by the user
 ```
 
 - The section title follows `JIDOKA_LANGUAGE`: `## Precisa de você` in
   `pt-BR`, `## Needs you` in `en`.
-- One bullet per open item: `<time> · <kind> · <what the user must do> ·
-  <where>`. `<kind>` is one word: `deploy`, `decision`, `question`,
+- One bullet per open item: `<time> · <id> · <kind> · <what the user must
+  do> · <where>`. `<id>` is `a<N>`: the highest number already used in this
+  file (items and Log) plus one. Never reuse an id, also after the item is
+  answered: the dashboard links the Log lines and the replies by it.
+  `<kind>` is one word: `deploy`, `decision`, `question`,
   `permission`, `review`, or `other`. `<where>` is a link, a path, or a tab,
   and may be left out.
 - When the item has a link (a CircleCI job, a pull request, a ticket, a
@@ -490,15 +496,30 @@ updated: 2026-12-02T10:23:00-03:00
 - `<what the user must do>` names the ticket or the project it belongs to,
   as its id (`APO-6557`) or its name, so the user knows the context without
   opening this tab.
-- A message that starts with `Re: ` and then the text of an item of this
-  file (`Re: <kind> · <what the user must do>: <answer>`) comes from the
-  dashboard. It is the user's answer to that item: act on it as if the user
-  typed it here.
-- `status` is `blocked` while the section has an item, and `idle` when it is
-  empty. Never `done`: the file stays.
-- Add a Log line `needs_you: <what>` when you add an item, and
-  `answered: <what the user said or did>` when you remove one. Take the time
-  from `date +%FT%T%z`.
+- Under each item, three indented lines that tell the user why, so they can
+  answer from the dashboard without reading this chat. In `pt-BR`:
+  `Por quê:` (what happened and why it needs the user), `Recomendação:`
+  (what you recommend, or "nenhuma"), and `Depois da resposta:` (what you do
+  next). In `en`: `Why:`, `Recommendation:`, `After your answer:`. One or
+  two sentences each, with the ids and numbers that matter.
+- A message that starts with `Re: a<N> · ` comes from the dashboard. It is
+  the user's answer to item `a<N>`: act on it as if the user typed it here.
+  An older message without the id (`Re: <kind> · <what>: <answer>`) is an
+  answer to the item with that text.
+- `status` is `blocked` while `## Precisa de você` has an item, and `idle`
+  when it is empty. Never `done`: the file stays.
+- Add a Log line `needs_you <id>: <what>` when you add an item, and
+  `answered <id>: <what the user said or did>` when the user answers it, with
+  the item's id. Take the time from `date +%FT%T%z`.
+- When the user answers an item, move it, with its three lines, from
+  `## Precisa de você` to `## Respondidos` (`## Answered` in `en`), below the
+  open items and above `## Log`, and add a fourth line `Resposta: <time> ·
+  <what the user said or did>` (`Answer:` in `en`). The dashboard shows the
+  answered item from there. Keep the last 20 answered items; remove older
+  ones (the Log keeps their lines).
+- An open item without an id or without the three lines (older format):
+  rewrite it in this format at the next check-in, with a new id, and add its
+  `needs_you <id>:` Log line.
 - Write only this file and the state files you create at intake. The Leads
   own their own state files.
 
