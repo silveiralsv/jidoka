@@ -23,7 +23,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <I18nProvider locale={locale}>
           <AutoRefresh>
             <Header ctos={summary.names} withData={summary.withData} total={summary.total} />
-            <main className="mx-auto flex w-full max-w-[1440px] flex-col gap-6 p-6">{children}</main>
+            <main className="mx-auto flex w-full max-w-[1440px] flex-col gap-3 p-4 md:gap-6 md:p-6">{children}</main>
           </AutoRefresh>
         </I18nProvider>
       </body>

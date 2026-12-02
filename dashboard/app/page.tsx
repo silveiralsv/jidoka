@@ -41,9 +41,22 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
 
   const maxReason = Math.max(1, ...o.reasons.map((r) => r.count));
 
+  const waitingTitle = t("overview.kpi.waiting.title", { plans: o.waitingPlans, blocked: o.waitingBlocked });
+  const waitingSub = o.oldestWaiting ? t("overview.kpi.waiting.oldest", { ago: fmt.ago(o.oldestWaiting, now) }) : t("overview.kpi.waiting.none");
+
   return (
     <>
-      <section className="flex flex-wrap gap-4 *:min-w-56">
+      <div className="flex items-center gap-3 rounded-xl border border-l-[3px] border-l-destructive px-4 py-3.5 shadow-xs md:hidden">
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="text-[13px] leading-4 text-muted-foreground">{t("overview.kpi.waiting.label")}</span>
+          <span className="text-[15px] leading-[18px] font-semibold">
+            {waitingTitle} · {waitingSub}
+          </span>
+        </div>
+        <span className="text-2xl leading-[30px] font-semibold tracking-tight">{fmt.number(o.waiting)}</span>
+      </div>
+
+      <section className="grid grid-cols-2 gap-3 md:flex md:flex-wrap md:gap-4 md:*:min-w-56">
         <KpiCard
           label={t("overview.kpi.auto.label")}
           value={fmt.number(o.autoIntake)}
@@ -66,13 +79,15 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
           badge={t("common.days", { n: query.days })}
           title={t("overview.kpi.delivered.title", { n: query.days })}
           sub={t("overview.kpi.delivered.sub")}
+          mobileBadge={false}
         />
         <KpiCard
           label={t("overview.kpi.waiting.label")}
           value={fmt.number(o.waiting)}
           badge={t("common.live")}
-          title={t("overview.kpi.waiting.title", { plans: o.waitingPlans, blocked: o.waitingBlocked })}
-          sub={o.oldestWaiting ? t("overview.kpi.waiting.oldest", { ago: fmt.ago(o.oldestWaiting, now) }) : t("overview.kpi.waiting.none")}
+          title={waitingTitle}
+          sub={waitingSub}
+          className="hidden md:flex"
         />
         <KpiCard
           label={t("overview.kpi.cost.label")}
@@ -80,15 +95,16 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
           badge={t("common.days", { n: query.days })}
           title={t("overview.kpi.cost.title", { cost: fmt.currency(perTicket) })}
           sub={t("overview.kpi.cost.sub")}
+          mobileBadge={false}
         />
       </section>
 
-      <section className="flex flex-col gap-4 lg:flex-row">
+      <section className="flex flex-col gap-3 md:gap-4 lg:flex-row">
         <Card className="min-w-0 flex-1">
-          <CardHeader>
+          <CardHeader className="max-md:has-data-[slot=card-action]:grid-cols-1">
             <CardTitle>{t("overview.plansChart.title")}</CardTitle>
             <CardDescription>{t("overview.plansChart.description", { range })}</CardDescription>
-            <CardAction>
+            <CardAction className="hidden md:block">
               <QuerySegments
                 param="days"
                 value={String(query.days)}
@@ -111,7 +127,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
         <Card className="lg:w-[400px] lg:shrink-0">
           <CardHeader>
             <CardTitle>{t("overview.reasons.title")}</CardTitle>
-            <CardDescription>{t("overview.reasons.description", { n: o.stopped })}</CardDescription>
+            <CardDescription className="hidden md:block">{t("overview.reasons.description", { n: o.stopped })}</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-1 flex-col justify-between gap-6">
             <div className="flex flex-col gap-2.5">
@@ -122,7 +138,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
                 return pct >= 0.3 ? (
                   <div key={r.key} className="flex items-center gap-2">
                     <div
-                      className="flex h-8 items-center justify-between rounded-sm bg-destructive px-2.5 text-xs font-medium text-background"
+                      className="flex h-7 items-center justify-between rounded-sm bg-destructive px-2.5 text-xs font-medium text-background max-md:min-w-fit md:h-8"
                       style={{ width: `${Math.round(pct * 100)}%` }}
                     >
                       {label}
@@ -132,14 +148,14 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
                   </div>
                 ) : (
                   <div key={r.key} className="flex items-center gap-2">
-                    <div className="h-8 w-1.5 shrink-0 rounded-sm bg-destructive" />
+                    <div className="h-7 w-1.5 shrink-0 rounded-sm bg-destructive md:h-8" />
                     <span className="text-xs text-muted-foreground">{label}</span>
                     <span className="font-mono text-xs font-medium">{r.count}</span>
                   </div>
                 );
               })}
             </div>
-            <div className="flex flex-col gap-1 border-t pt-4">
+            <div className="hidden flex-col gap-1 border-t pt-4 md:flex">
               <span className="text-sm font-medium">{t("overview.reasons.gate4")}</span>
               <span className="text-sm text-muted-foreground">{t("overview.reasons.gate4Detail")}</span>
             </div>
@@ -154,7 +170,10 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
             {t("overview.costChart.description", { cost: fmt.currency(o.cost), n: query.days, tokens: fmt.tokens(o.costs.total.tokens) })}
           </CardDescription>
           <CardAction>
-            <Link href={href("/costs", query)} prefetch={false} className={buttonVariants({ variant: "outline", className: "h-8 shadow-xs" })}>
+            <Link href={href("/costs", query)} prefetch={false} className="flex h-9 items-center text-[13px] font-medium text-auto md:hidden">
+              {t("nav.costs")} →
+            </Link>
+            <Link href={href("/costs", query)} prefetch={false} className={buttonVariants({ variant: "outline", className: "h-8 shadow-xs max-md:hidden" })}>
               {t("overview.costChart.details")}
             </Link>
           </CardAction>
@@ -170,6 +189,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
           <CardDescription>{t("overview.byCto.description")}</CardDescription>
         </CardHeader>
         <CardContent>
+          <ByCtoList rows={o.byCto} query={query} t={t} />
           <ByCtoTable rows={o.byCto} query={query} t={t} />
         </CardContent>
       </Card>
@@ -181,10 +201,85 @@ type Row = Awaited<ReturnType<typeof getOverview>>["byCto"][number];
 
 const STATE_DOT: Record<string, string> = { working: "bg-warning", waiting: "bg-destructive", idle: "bg-success" };
 
-function ByCtoTable({ rows, query, t }: { rows: Row[]; query: { cto: string; days: number }; t: (k: string, v?: Vars) => string }) {
+type T = (k: string, v?: Vars) => string;
+
+// What the first ticket that needs you waits for.
+const needsYouReason = (first: Row["needsYou"][number], t: T) =>
+  first.status === "blocked"
+    ? t("overview.byCto.blocker")
+    : first.gates.length
+      ? t("overview.byCto.planGate", { gate: first.gates.join(", ") })
+      : t("overview.byCto.plan");
+
+function StateBadge({ row, t }: { row: Row; t: T }) {
+  return row.state === "nodata" ? (
+    <Badge variant="secondary">{t("overview.byCto.state.nodata")}</Badge>
+  ) : (
+    <Badge variant="outline" className="gap-1.5">
+      <span className={cn("size-1.5 rounded-full", STATE_DOT[row.state])} />
+      {t(`overview.byCto.state.${row.state}`)}
+    </Badge>
+  );
+}
+
+// Below md: one card per CTO; a tap selects that CTO, like a table row.
+function ByCtoList({ rows, query, t }: { rows: Row[]; query: { cto: string; days: number }; t: T }) {
+  return (
+    <div className="flex flex-col md:hidden">
+      {rows.length === 0 && <p className="border-t py-3 text-sm text-muted-foreground">{t("common.empty")}</p>}
+      {rows.map((r) => {
+        const noData = r.state === "nodata";
+        const plans = r.autoIntake + r.stopped;
+        const first = r.needsYou[0];
+        const pct = plans ? Math.round((r.autoIntake / plans) * 100) : 0;
+        const select = href("/", { ...query, cto: r.cto });
+        return (
+          <RowLink key={r.cto} href={noData ? null : select} className="flex flex-col gap-2 border-t py-3">
+            <div className="flex items-center justify-between gap-2">
+              {noData ? (
+                <span className="min-w-0 truncate text-base font-medium">{r.cto}</span>
+              ) : (
+                <Link href={select} prefetch={false} className="min-w-0 truncate text-base font-medium">
+                  {r.cto}
+                </Link>
+              )}
+              <StateBadge row={r} t={t} />
+            </div>
+            {!noData && (
+              <>
+                <div className="flex items-center gap-2">
+                  <div className="flex h-1.5 min-w-0 flex-1 overflow-hidden rounded-[3px] bg-destructive-muted">
+                    <div className="bg-auto" style={{ width: `${pct}%` }} />
+                  </div>
+                  <span className="font-mono text-xs">{plans ? `${pct}%` : "—"}</span>
+                </div>
+                <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
+                  <span className="shrink-0">
+                    {r.leads} {t("overview.byCto.leads")} · {r.queue} {t("overview.byCto.queue")} · {r.prs} {t("overview.byCto.prs")}
+                  </span>
+                  <span className="min-w-0 truncate">
+                    {first ? (
+                      <>
+                        <TicketLink id={first.ticket} url={first.url} /> {needsYouReason(first, t)}
+                      </>
+                    ) : (
+                      "—"
+                    )}
+                  </span>
+                </div>
+              </>
+            )}
+          </RowLink>
+        );
+      })}
+    </div>
+  );
+}
+
+function ByCtoTable({ rows, query, t }: { rows: Row[]; query: { cto: string; days: number }; t: T }) {
   const num = "w-[70px] shrink-0 text-right font-mono text-base";
   return (
-    <div className="overflow-x-auto rounded-lg border">
+    <div className="hidden overflow-x-auto rounded-lg border md:block">
       <div className="min-w-[1100px]">
         <div className="flex h-10 items-center gap-3 border-b bg-muted/60 px-3 text-sm text-muted-foreground">
           <span className="w-[200px] shrink-0">{t("overview.byCto.cto")}</span>
@@ -220,14 +315,7 @@ function ByCtoTable({ rows, query, t }: { rows: Row[]; query: { cto: string; day
                 </span>
               </div>
               <div className="w-[140px] shrink-0">
-                {noData ? (
-                  <Badge variant="secondary">{t("overview.byCto.state.nodata")}</Badge>
-                ) : (
-                  <Badge variant="outline" className="gap-1.5">
-                    <span className={cn("size-1.5 rounded-full", STATE_DOT[r.state])} />
-                    {t(`overview.byCto.state.${r.state}`)}
-                  </Badge>
-                )}
+                <StateBadge row={r} t={t} />
               </div>
               <div className="flex w-[220px] shrink-0 items-center gap-2.5">
                 {noData || !plans ? (
@@ -254,13 +342,7 @@ function ByCtoTable({ rows, query, t }: { rows: Row[]; query: { cto: string; day
                   <>
                     <Badge className="bg-destructive text-background">{r.needsYou.length}</Badge>
                     <TicketLink id={first.ticket} url={first.url} />
-                    <span className="text-base text-muted-foreground">
-                      {first.status === "blocked"
-                        ? t("overview.byCto.blocker")
-                        : first.gates.length
-                          ? t("overview.byCto.planGate", { gate: first.gates.join(", ") })
-                          : t("overview.byCto.plan")}
-                    </span>
+                    <span className="text-base text-muted-foreground">{needsYouReason(first, t)}</span>
                   </>
                 ) : (
                   <span className="text-base text-muted-foreground">—</span>

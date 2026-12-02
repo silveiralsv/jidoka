@@ -22,7 +22,7 @@ export function LiveSwitch() {
   const { live, setLive } = useContext(Live);
   const { t } = useI18n();
   return (
-    <label className="flex items-center gap-2 text-sm font-medium">
+    <label className="flex min-h-9 items-center gap-2 text-sm font-medium md:min-h-0">
       <Switch checked={live} onCheckedChange={setLive} />
       {t("log.live")}
     </label>

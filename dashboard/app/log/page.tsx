@@ -27,6 +27,8 @@ const STAGE_STYLE: Record<string, string> = {
   approved: "bg-secondary text-secondary-foreground",
 };
 
+const isAlert = (stage: string | null | undefined) => stage === "blocked" || stage === "paused" || stage === "failed";
+
 // A Log line with each GitHub PR URL shown as a #number link.
 function Event({ text }: { text: string }) {
   const parts = text.split(/(https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+)/g);
@@ -59,12 +61,21 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
     const label = t(`log.stage.${key}`);
     return label.startsWith("log.stage.") ? key : label;
   };
+  const stageBadge = (key: string | null | undefined) =>
+    key ? (
+      <Badge variant={STAGE_STYLE[key] ? "secondary" : "outline"} className={STAGE_STYLE[key]}>
+        {stage(key)}
+      </Badge>
+    ) : (
+      <span className="text-muted-foreground">—</span>
+    );
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <QuerySearch value={query.q} placeholder={t("log.search")} />
+      {/* Below md: search on its own row, then the chips with the live switch at the end. */}
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 md:flex md:flex-wrap md:justify-between">
+        <div className="contents md:flex md:flex-wrap md:items-center md:gap-3">
+          <QuerySearch value={query.q} placeholder={t("log.search")} className="col-span-2" />
           <QuerySegments
             param="kind"
             value={kind}
@@ -74,13 +85,32 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
         </div>
         <div className="flex items-center gap-2 text-[13px] text-muted-foreground">
           <LiveSwitch />
-          <span>
+          <span className="hidden md:inline">
             · {t("log.source")} <code className="font-mono text-foreground">## Log</code> {t("log.sourceEnd")}
           </span>
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-xl border shadow-xs">
+      <div className="flex flex-col overflow-hidden rounded-xl border shadow-xs md:hidden">
+        {shown.length === 0 && <p className="p-4 text-muted-foreground">{t("common.empty")}</p>}
+        {shown.map((e, i) => (
+          <div key={`${e.ticket}-${e.at.getTime()}-${i}`} className={cn("flex flex-col gap-1.5 border-b px-4 py-3 last:border-b-0", isAlert(e.stage) && "bg-destructive/6")}>
+            <div className="flex items-center gap-2">
+              <span className="shrink-0 font-mono text-xs text-muted-foreground">{fmt.when(e.at, now)}</span>
+              <span className="min-w-0 flex-1 truncate">
+                <TicketLink id={e.ticket} url={e.url} />
+              </span>
+              {stageBadge(e.stage)}
+            </div>
+            <p className="text-sm leading-normal wrap-anywhere">
+              <Event text={e.text} />
+            </p>
+            <span className="truncate text-xs text-muted-foreground">{e.cto || "—"}</span>
+          </div>
+        ))}
+      </div>
+
+      <div className="hidden overflow-hidden rounded-xl border shadow-xs md:block">
         <Table>
           <TableHeader className="bg-muted/60">
             <TableRow className="h-10 hover:bg-transparent">
@@ -102,22 +132,14 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
             {shown.map((e, i) => (
               <TableRow
                 key={`${e.ticket}-${e.at.getTime()}-${i}`}
-                className={cn("h-12", (e.stage === "blocked" || e.stage === "paused" || e.stage === "failed") && "bg-destructive/6 hover:bg-destructive/10")}
+                className={cn("h-12", isAlert(e.stage) && "bg-destructive/6 hover:bg-destructive/10")}
               >
                 <TableCell className="pl-4 font-mono text-[13px] text-muted-foreground">{fmt.when(e.at, now)}</TableCell>
                 <TableCell>{e.cto || "—"}</TableCell>
                 <TableCell>
                   <TicketLink id={e.ticket} url={e.url} />
                 </TableCell>
-                <TableCell>
-                  {e.stage ? (
-                    <Badge variant={STAGE_STYLE[e.stage] ? "secondary" : "outline"} className={STAGE_STYLE[e.stage]}>
-                      {stage(e.stage)}
-                    </Badge>
-                  ) : (
-                    <span className="text-muted-foreground">—</span>
-                  )}
-                </TableCell>
+                <TableCell>{stageBadge(e.stage)}</TableCell>
                 <TableCell className="max-w-0 truncate" title={e.text}>
                   <Event text={e.text} />
                 </TableCell>
