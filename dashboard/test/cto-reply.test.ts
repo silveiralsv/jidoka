@@ -439,6 +439,13 @@ describe("AC4: getAsk", () => {
       },
       herdr: { msg: "monthly spend limit", state: "error" },
       conversation: extractConversation(SCREEN),
+      // CTO-ASK-ID: an item without id and without the three lines.
+      status: "open",
+      why: null,
+      recommendation: null,
+      after: null,
+      answer: null,
+      thread: null,
     });
     // The conversation is read from the CTO's own terminal.
     expect(calls.filter((c) => c[1] === "read").map((c) => c[2])).toEqual(["t13t"]);

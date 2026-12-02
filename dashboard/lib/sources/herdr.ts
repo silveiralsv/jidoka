@@ -39,7 +39,7 @@ const ctos = memo(30_000, async (): Promise<{ available: boolean; ctos: Cto[] }>
 export const listCtos = () => ctos.get();
 
 // The terminal's screen with `lines` lines of history above it, as plain text.
-export const readScreen = (address: string, lines = 60) => run(hc(), ["read", address, "--lines", String(lines)]);
+export const readScreen = (address: string, lines = 150) => run(hc(), ["read", address, "--lines", String(lines)]);
 
 // Pastes `text` into the terminal and presses Enter. No flags: never --force, so a CTO waiting on a
 // permission dialog makes the send fail instead of answering the dialog.

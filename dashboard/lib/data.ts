@@ -1,7 +1,7 @@
 // The API module: the pages call only these functions. Each takes { cto, days, now } and returns
 // objects ready for the screen. `cto` is a CTO name or "all".
 import { basename } from "node:path";
-import { extractConversation } from "./conversation";
+import { extractConversation, forAsk } from "./conversation";
 import { listPrs, type Pr } from "./sources/github";
 import { listCtos, readScreen, type Cto } from "./sources/herdr";
 import { readPlans } from "./sources/plans";
@@ -44,13 +44,38 @@ async function context() {
 
 const inCto = (cto: string, name: string | null) => cto === "all" || name === cto;
 
-// A CTO ask by its ref, "<asks file ticket>:<index into the file's open items>" ("CTO-olympus:0"); null when none.
+// A CTO ask item by its ref: "<asks file ticket>:<id>" ("CTO-olympus:a3"), or "<asks file ticket>:<index into the
+// file's open items>" ("CTO-olympus:0") for an item without id. An open item first (an id written twice: the first
+// one), else an answered item with that id (`answered: true`). Null when none.
 export async function findAsk(ref: string) {
-  const m = /^(.+):(\d+)$/.exec(ref);
+  const m = /^(.+):(a\d+|\d+)$/.exec(ref);
   if (!m) return null;
   const file = (await readStates()).find((s) => s.type === "cto" && s.ticket === m[1]);
-  const item = file?.asks[Number(m[2])];
-  return file && item ? { file, item } : null;
+  if (!file) return null;
+  const byId = m[2].startsWith("a");
+  const open = byId ? file.asks.find((i) => i.id === m[2]) : file.asks[Number(m[2])];
+  if (open) return { file, item: open, answered: false };
+  const done = byId ? file.answered.find((i) => i.id === m[2]) : undefined;
+  return done ? { file, item: done, answered: true } : null;
+}
+
+// The ref of an asks file's open item n: by its id, else by its position.
+const refOf = (s: State, n: number) => `${s.ticket}:${s.asks[n].id ?? n}`;
+
+// The Log lines of an asks file with an id: "needs_you a3: <text>" and "answered a3: <text>".
+const LOG_ID = /^(needs_you|answered) (a\d+):\s*(.*)$/;
+type Said = { at: Date | null; text: string };
+// An asks file's ids in its Log: the first needs_you and the first answered line of each.
+function logIds(s: State) {
+  const ids = new Map<string, { needs?: Said; answered?: Said }>();
+  for (const l of s.log) {
+    const m = LOG_ID.exec(l.text);
+    if (!m) continue;
+    const e = ids.get(m[2]) ?? {};
+    e[m[1] === "needs_you" ? "needs" : "answered"] ??= { at: l.at, text: m[3] };
+    ids.set(m[2], e);
+  }
+  return ids;
 }
 
 // An ask item "<kind> · <what> · <where>"; with 2 parts there is no <where>.
@@ -63,28 +88,62 @@ export function splitAsk(item: string): { kind: string; text: string; where?: st
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-// The ask panel: the ask, its links (the <where> URL; the url, PR and parent project of the first ticket the
-// text cites), the CTO's Herdr status and the talk on its screen (`hc read`).
+// An answered ask whose item the CTO no longer keeps: an id whose needs_you and answered lines are both in the Log of
+// its asks file. A needs_you line has no kind and no link: its whole text is the ask.
+function logOnlyAsk(files: State[], ref: string) {
+  const m = /^(.+):(a\d+)$/.exec(ref);
+  const file = m ? files.find((s) => s.ticket === m[1]) : undefined;
+  const said = m && file ? logIds(file).get(m[2]) : undefined;
+  if (!m || !file || !said?.needs || !said.answered) return null;
+  return { file, id: m[2], item: null, answered: true, kind: "", text: said.needs.text, where: undefined, at: said.needs.at, answer: said.answered };
+}
+
+// The ask panel: the ask (open, or answered with its answer), its why, its links (the <where> URL; the url, PR and
+// parent project of the first ticket the text cites), the CTO's Herdr status, the talk on its screen (`hc read`) and
+// the talk about it.
 export async function getAsk({ ref }: { ref: string }) {
   const [found, ctx] = await Promise.all([findAsk(ref), context()]);
-  if (!found) return null;
-  const { kind, text, where } = splitAsk(found.item.text);
+  // An answered item's answer: its "Resposta:" line, else the answered line of its id in the Log.
+  const answerOf = (file: State, item: State["asks"][number]) => item.answer ?? (item.id ? logIds(file).get(item.id)?.answered : null) ?? null;
+  const a = found
+    ? {
+        file: found.file,
+        id: found.item.id,
+        item: found.item,
+        answered: found.answered,
+        ...splitAsk(found.item.text),
+        at: found.item.at,
+        answer: found.answered ? answerOf(found.file, found.item) : null,
+      }
+    : logOnlyAsk(ctx.asks, ref);
+  if (!a) return null;
+  const { kind, text, where } = a;
   const url = where && /^https?:\/\//.test(where) ? where : undefined;
   const ticket = ctx.states.find((s) => new RegExp(`\\b${escape(s.ticket)}\\b`).test(text));
   const parent = ticket?.parent ? ctx.byTicket.get(ticket.parent) : undefined;
+  // One key per URL: a <where> that is also the cited ticket's PR stays once, as pr.
   const links = Object.fromEntries(
-    Object.entries({ where: url, ticket: ticket?.url, pr: ticket?.pr, project: parent?.url }).filter(([, v]) => v),
+    Object.entries({ pr: ticket?.pr, ticket: ticket?.url, project: parent?.url, where: url }).filter(
+      ([, v], i, all) => v && all.findIndex(([, w]) => w === v) === i,
+    ),
   ) as { where?: string; ticket?: string; pr?: string; project?: string };
-  const live = found.file.space ? ctx.live.get(found.file.space) : undefined;
+  const live = a.file.space ? ctx.live.get(a.file.space) : undefined;
   const conversation = live ? await readScreen(live.address).then(extractConversation, () => []) : [];
   return {
     ref,
-    cto: ctx.ctoOf(found.file),
+    cto: ctx.ctoOf(a.file),
     ctoAddress: live?.address ?? null,
-    ask: { kind, text, at: found.item.at, ...(url ? { url } : {}) },
+    ask: { kind, text, at: a.at, ...(url ? { url } : {}) },
     links,
     herdr: { msg: live?.msg ?? null, state: live?.status ?? null },
     conversation,
+    status: (a.answered ? "answered" : "open") as "open" | "answered",
+    why: a.item?.why ?? null,
+    recommendation: a.item?.recommendation ?? null,
+    after: a.item?.after ?? null,
+    answer: a.answer,
+    // The talk about this ask only; null for an item without id (the panel shows the whole conversation).
+    thread: a.id ? forAsk(conversation, a.id) : null,
   };
 }
 
@@ -128,7 +187,7 @@ export async function getOverview({ cto, days, now = new Date() }: Query) {
   const asks = ctx.asks
     .filter((a) => a.status === "blocked" && inCto(cto, ctx.ctoOf(a)))
     .flatMap((a) =>
-      a.asks.map((i, n) => ({ cto: ctx.ctoOf(a), at: i.at ?? a.updatedAt, ticket: a.ticket, url: a.url, status: a.status, text: i.text, ref: `${a.ticket}:${n}` })),
+      a.asks.map((i, n) => ({ cto: ctx.ctoOf(a), at: i.at ?? a.updatedAt, ticket: a.ticket, url: a.url, status: a.status, text: i.text, ref: refOf(a, n) })),
     )
     .sort((a, b) => (a.at?.getTime() ?? 0) - (b.at?.getTime() ?? 0));
 
@@ -394,10 +453,11 @@ export function stageOf(line: string): string | null {
 }
 
 export type LogKind = "all" | "you" | "gates" | "prs";
-const KIND: Record<LogKind, (e: { stage: string | null; text: string; status: string }) => boolean> = {
+const KIND: Record<LogKind, (e: { stage: string | null; text: string; status: string; ask: AskState }, s: State) => boolean> = {
   all: () => true,
-  // What needs you now: the lines of tickets (and CTO asks files) whose current status waits for you (as Overview "waiting").
-  you: (e) => WAITING.has(e.status),
+  // What needs you now: from a CTO asks file, its open asks; from a ticket, every line while its status waits for you
+  // (as Overview "waiting").
+  you: (e, s) => (s.type === "cto" ? e.ask === "open" : WAITING.has(e.status)),
   gates: (e) => /\bgates?\b/i.test(e.text),
   prs: (e) => e.stage === "pr_open" || e.stage === "merged" || /\/pull\/\d+|\bmerg/i.test(e.text),
 };
@@ -405,35 +465,63 @@ const KIND: Record<LogKind, (e: { stage: string | null; text: string; status: st
 // Lowercase words of 3+ characters.
 const words = (s: string) => new Set((s.toLowerCase().match(/[a-z0-9\u00e0-\u00ff]+/g) ?? []).filter((w) => w.length >= 3));
 
-// The ask a CTO asks file's needs_you line is about: the open item written at the same time. Else null.
+// The state of an asks file's Log line. A needs_you line is "open" while its ask is open, "answered" once its item is
+// under the answered section or the Log has the answered line of its id, else "history" (no link). An answered line
+// with an id opens the same ask.
+type AskState = "open" | "answered" | "history" | null;
+type RowAsk = { id: string | null; ask: AskState; ref: string | null; answer: Said | null };
+const NONE: RowAsk = { id: null, ask: null, ref: null, answer: null };
+function askOf(s: State, ids: ReturnType<typeof logIds>, line: { at: Date; text: string }, stage: string | null): RowAsk {
+  if (s.type !== "cto") return NONE;
+  const m = LOG_ID.exec(line.text);
+  if (m) {
+    const [, verb, id] = m;
+    const said = ids.get(id);
+    const done = s.answered.find((i) => i.id === id);
+    const ref = `${s.ticket}:${id}`;
+    if (verb === "answered") return { id, ask: null, ref: said?.needs || done ? ref : null, answer: null };
+    if (s.asks.some((i) => i.id === id)) return { id, ask: "open", ref, answer: null };
+    // The answer: the answered item's "Resposta:" line, else the answered line of the Log.
+    const answer = done?.answer ?? said?.answered ?? null;
+    if (done || answer) return { id, ask: "answered", ref, answer };
+    return { id, ask: "history", ref: null, answer: null };
+  }
+  if (stage !== "needs_you") return NONE;
+  const n = oldAsk(s, line);
+  return n === null ? { ...NONE, ask: "history" } : { ...NONE, ask: "open", ref: refOf(s, n) };
+}
+
+// The open item without id that an older needs_you line (no id) is about: the item written at the same time. Else null.
 // ponytail: a CTO often writes several items in one second; among those, the item that shares the most words with
-// the line wins, and a line that shares fewer than 2 words with all of them gets no link. Upgrade: an id per item.
-function askRef(s: State, line: { at: Date; text: string }, stage: string | null) {
-  if (stage !== "needs_you") return null;
-  const same = s.asks.flatMap((i, n) => (i.at?.getTime() === line.at.getTime() ? [{ n, text: i.text }] : []));
-  if (same.length <= 1) return same.length ? `${s.ticket}:${same[0].n}` : null;
+// the line wins, and a line that shares fewer than 2 words with all of them gets no link. Only for items without id:
+// an item with an id is matched by its id, never by words.
+function oldAsk(s: State, line: { at: Date; text: string }) {
+  const same = s.asks.flatMap((i, n) => (!i.id && i.at?.getTime() === line.at.getTime() ? [{ n, text: i.text }] : []));
+  if (same.length <= 1) return same.length ? same[0].n : null;
   const mine = words(line.text.replace(/^needs_you:\s*/i, ""));
   const best = same
     .map((c) => ({ n: c.n, shared: [...words(c.text)].filter((w) => mine.has(w)).length }))
     .sort((a, b) => b.shared - a.shared)[0];
-  return best.shared >= 2 ? `${s.ticket}:${best.n}` : null;
+  return best.shared >= 2 ? best.n : null;
 }
 
 export async function getLog({ cto, days, now = new Date(), q, kind = "all" }: Query & { q?: string; kind?: LogKind }) {
   const ctx = await context();
   const p = period(days, now);
   const needle = q?.trim().toLowerCase();
+  const keep = KIND[kind] ?? KIND.all;
   return [...ctx.states, ...ctx.asks]
     .filter((s) => inCto(cto, ctx.ctoOf(s)))
-    .flatMap((s) =>
-      s.log
+    .flatMap((s) => {
+      const ids = logIds(s);
+      return s.log
         .filter((l): l is { at: Date; text: string } => p.has(l.at))
         .map((l) => {
           const stage = stageOf(l.text);
-          return { at: l.at, text: l.text, ticket: s.ticket, cto: ctx.ctoOf(s) ?? "", url: s.url, status: s.status, stage, ref: askRef(s, l, stage) };
-        }),
-    )
+          return { at: l.at, text: l.text, ticket: s.ticket, cto: ctx.ctoOf(s) ?? "", url: s.url, status: s.status, stage, ...askOf(s, ids, l, stage) };
+        })
+        .filter((e) => keep(e, s));
+    })
     .filter((e) => !needle || e.text.toLowerCase().includes(needle) || e.ticket.toLowerCase().includes(needle))
-    .filter(KIND[kind] ?? KIND.all)
     .sort((a, b) => b.at.getTime() - a.at.getTime());
 }

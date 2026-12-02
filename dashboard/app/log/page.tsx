@@ -32,7 +32,10 @@ const STAGE_STYLE: Record<string, string> = {
   answered: "bg-secondary text-secondary-foreground",
 };
 
-const isAlert = (stage: string | null | undefined) => stage === "blocked" || stage === "paused" || stage === "failed";
+type Row = Awaited<ReturnType<typeof getLog>>[number];
+
+// A red row: a blocker, a pause, a failure, or an open CTO ask.
+const isAlert = (e: Row) => e.stage === "blocked" || e.stage === "paused" || e.stage === "failed" || e.ask === "open";
 
 // A Log line with each GitHub PR URL shown as a #number link.
 function Event({ text }: { text: string }) {
@@ -52,14 +55,21 @@ function Event({ text }: { text: string }) {
   );
 }
 
-// A CTO ask's needs_you line opens the ask panel (as plain text: no link inside a link); other lines show PR links.
-function Line({ text, ask }: { text: string; ask: string | null }) {
-  return ask ? (
+// A CTO ask's line opens the ask panel (as plain text: no link inside a link); other lines show PR links. A needs_you
+// line of an answered ask has the answer as a second, muted line; an old one (history) is muted.
+function Line({ e, ask, truncate }: { e: Row; ask: string | null; truncate?: boolean }) {
+  const text = ask ? (
     <Link href={ask} scroll={false} prefetch={false} className="hover:underline">
-      {text}
+      {e.text}
     </Link>
   ) : (
-    <Event text={text} />
+    <Event text={e.text} />
+  );
+  return (
+    <>
+      <span className={cn("block", truncate && "truncate", e.ask === "history" && "text-muted-foreground")}>{text}</span>
+      {e.answer && <span className={cn("block text-[13px] leading-4 text-muted-foreground", truncate && "truncate")}>{e.answer.text}</span>}
+    </>
   );
 }
 
@@ -79,14 +89,30 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
     const label = t(`log.stage.${key}`);
     return label.startsWith("log.stage.") ? key : label;
   };
-  const stageBadge = (key: string | null | undefined) =>
-    key ? (
+  // A CTO ask's needs_you line shows the state of its ask; every other line, its stage.
+  const stageBadge = (e: Row) => {
+    if (e.ask === "open") return <Badge className="bg-destructive text-background">{t("log.ask.open")}</Badge>;
+    if (e.ask === "answered")
+      return (
+        <Badge variant="secondary" className="bg-muted text-muted-foreground">
+          {e.answer?.at ? t("log.ask.answered", { time: fmt.time(e.answer.at) }) : t("log.stage.answered")}
+        </Badge>
+      );
+    if (e.ask === "history")
+      return (
+        <Badge variant="outline" className="text-muted-foreground">
+          {t("log.ask.history")}
+        </Badge>
+      );
+    const key = e.stage;
+    return key ? (
       <Badge variant={STAGE_STYLE[key] ? "secondary" : "outline"} className={STAGE_STYLE[key]}>
         {stage(key)}
       </Badge>
     ) : (
       <span className="text-muted-foreground">—</span>
     );
+  };
 
   return (
     <>
@@ -112,17 +138,17 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
       <div className="flex flex-col overflow-hidden rounded-xl border shadow-xs md:hidden">
         {shown.length === 0 && <p className="p-4 text-muted-foreground">{t("common.empty")}</p>}
         {shown.map((e, i) => (
-          <div key={`${e.ticket}-${e.at.getTime()}-${i}`} className={cn("flex flex-col gap-1.5 border-b px-4 py-3 last:border-b-0", isAlert(e.stage) && "bg-destructive/6")}>
+          <div key={`${e.ticket}-${e.at.getTime()}-${i}`} className={cn("flex flex-col gap-1.5 border-b px-4 py-3 last:border-b-0", isAlert(e) && "bg-destructive/6")}>
             <div className="flex items-center gap-2">
               <span className="shrink-0 font-mono text-xs text-muted-foreground">{fmt.when(e.at, now)}</span>
               <span className="min-w-0 flex-1 truncate">
                 <TicketLink id={e.ticket} url={e.url} />
               </span>
-              {stageBadge(e.stage)}
+              {stageBadge(e)}
             </div>
-            <p className="text-sm leading-normal wrap-anywhere">
-              <Line text={e.text} ask={openAsk(e.ref)} />
-            </p>
+            <div className="flex flex-col gap-0.5 text-sm leading-normal wrap-anywhere">
+              <Line e={e} ask={openAsk(e.ref)} />
+            </div>
             <span className="truncate text-xs text-muted-foreground">{e.cto || "—"}</span>
           </div>
         ))}
@@ -135,7 +161,7 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
               <TableHead className="w-36 pl-4">{t("log.col.time")}</TableHead>
               <TableHead className="w-40">{t("log.col.cto")}</TableHead>
               <TableHead className="w-44">{t("log.col.ticket")}</TableHead>
-              <TableHead className="w-32">{t("log.col.stage")}</TableHead>
+              <TableHead className="w-36">{t("log.col.stage")}</TableHead>
               <TableHead>{t("log.col.event")}</TableHead>
             </TableRow>
           </TableHeader>
@@ -150,16 +176,16 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
             {shown.map((e, i) => (
               <TableRow
                 key={`${e.ticket}-${e.at.getTime()}-${i}`}
-                className={cn("h-12", isAlert(e.stage) && "bg-destructive/6 hover:bg-destructive/10")}
+                className={cn("h-12", isAlert(e) && "bg-destructive/6 hover:bg-destructive/10")}
               >
                 <TableCell className="pl-4 font-mono text-[13px] text-muted-foreground">{fmt.when(e.at, now)}</TableCell>
                 <TableCell>{e.cto || "—"}</TableCell>
                 <TableCell>
                   <TicketLink id={e.ticket} url={e.url} />
                 </TableCell>
-                <TableCell>{stageBadge(e.stage)}</TableCell>
-                <TableCell className="max-w-0 truncate" title={e.text}>
-                  <Line text={e.text} ask={openAsk(e.ref)} />
+                <TableCell>{stageBadge(e)}</TableCell>
+                <TableCell className="max-w-0" title={e.answer ? `${e.text}\n${e.answer.text}` : e.text}>
+                  <Line e={e} ask={openAsk(e.ref)} truncate />
                 </TableCell>
               </TableRow>
             ))}

@@ -11,7 +11,7 @@ export async function setLanguage(value: string) {
 }
 
 // Sends the user's answer to the CTO of an ask (`hc send`). The CTO and its address come from `ref` on the
-// server; `at` and `ask` (what the panel showed) refuse a ref whose ask changed. One server log line per call,
+// server; `at` and `ask` (what the panel showed) refuse a positional ref whose ask changed. One server log line per call,
 // with the length of the text, never the text.
 export async function sendToCto(input: { ref: string; at: string | null; ask: string; text: string }) {
   const h = Object.fromEntries(await headers());
@@ -21,7 +21,7 @@ export async function sendToCto(input: { ref: string; at: string | null; ask: st
   const line = {
     at: new Date().toISOString(),
     login: h["tailscale-user-login"] ?? (canSend(h) ? "local" : "none"), // no login: a local request, or none
-    cto: ref.replace(/:\d+$/, ""),
+    cto: ref.replace(/:a?\d+$/, ""),
     ref,
     chars: text.trim().length,
     result: "ok" in result ? "ok" : result.error,
