@@ -49,7 +49,7 @@
       },
       "waiting": {
         "label": "Waiting for you now",
-        "title": "{plans} plans, {blocked} blockers",
+        "title": "{plans} plans, {blocked} blockers, {asks} CTO asks",
         "oldest": "oldest {ago}",
         "none": "nothing waiting"
       },
@@ -103,7 +103,8 @@
       "noDataHint": "no state.md on this Mac",
       "blocker": "blocker",
       "plan": "plan",
-      "planGate": "plan · gate {gate}"
+      "planGate": "plan · gate {gate}",
+      "open": "open"
     }
   },
   "plans": {
@@ -276,7 +277,9 @@
       "gate": "gate",
       "approved": "approved",
       "failed": "failed",
-      "closed": "closed"
+      "closed": "closed",
+      "needs_you": "needs you",
+      "answered": "answered"
     },
     "more": "Showing {n} of {total} lines; use the filter to narrow them."
   }
