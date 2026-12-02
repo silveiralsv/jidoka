@@ -281,7 +281,12 @@
       "needs_you": "precisa de você",
       "answered": "respondido"
     },
-    "more": "Mostrando {n} de {total} linhas; use o filtro para reduzir."
+    "more": "Mostrando {n} de {total} linhas; use o filtro para reduzir.",
+    "ask": {
+      "open": "aberto",
+      "answered": "respondido {time}",
+      "history": "histórico"
+    }
   },
   "ask": {
     "title": "Pedido do CTO",
@@ -299,9 +304,6 @@
       "ticket": "Ticket",
       "pr": "PR"
     },
-    "context": "Contexto",
-    "herdr": "Status no Herdr",
-    "project": "Projeto",
     "conversation": "Conversa com o CTO",
     "fromTab": "da aba {address}",
     "noConversation": "Nada da conversa na tela do CTO, ou o hc read falhou.",
@@ -334,6 +336,16 @@
     },
     "position": "{n} de {total}",
     "where": "Onde: {where}",
-    "viaHc": "você · via hc send"
+    "viaHc": "você · via hc send",
+    "why": "Por quê",
+    "recommendation": "Recomendação",
+    "after": "Depois da resposta",
+    "ctoNow": "O CTO agora: {msg}",
+    "thread": "Conversa sobre este pedido",
+    "noThread": "Ainda sem conversa sobre este pedido na tela da aba",
+    "showTab": "Ver a aba do CTO",
+    "answeredAt": "Respondido às {time}:",
+    "answeredNoTime": "Respondido:",
+    "answeredFooter": "Este pedido já foi respondido"
   }
 }

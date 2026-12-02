@@ -92,14 +92,13 @@ describe("CTO asks", () => {
     expect((await getOverview({ ...q, cto: "olympus" })).waiting).toBe(3);
     expect((await getOverview({ ...q, cto: "affinity-platform" })).waiting).toBe(1);
 
-    // "Needs you" in the Log: the lines of every file that waits for you, the asks files included.
+    // "Needs you" in the Log: the lines of every file that waits for you; from the asks files, only the
+    // needs_you lines of open items (CTO-ASK-ID: the answered line and the old needs_you line are left out).
     const you = await getLog({ ...q, kind: "you" });
     expect([...new Set(you.map((e: { ticket: string }) => e.ticket))].sort()).toEqual(["APO-9101", "CTO-affinity-platform", "CTO-olympus"]);
     expect(you.filter((e: { ticket: string }) => e.ticket === "CTO-olympus").map((e: { text: string }) => e.text)).toEqual([
       "needs_you: merge order of APO-9101 and APO-9102",
       "needs_you: approve deploy notification-service 0.0.35 (CircleCI)",
-      "answered: credentials sent by Lucas",
-      "needs_you: staging credentials for APO-9102",
     ]);
     expect(you.find((e: { ticket: string }) => e.ticket === "CTO-olympus")).toMatchObject({ cto: "olympus" });
     expect(you.filter((e: { ticket: string }) => e.ticket === "CTO-affinity-platform").map((e: { text: string }) => e.text)).toEqual([

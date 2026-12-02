@@ -37,3 +37,17 @@ export function extractConversation(screen: string, opts: { since?: string } = {
   const last = entries.findLastIndex((e) => e.role === "you" && e.text.startsWith(since));
   return last < 0 ? [] : entries.slice(last + 1);
 }
+
+// The talk about one ask: the user's "Re: <id> · ..." messages, each with at most the first 2 CTO entries after it
+// (later CTO talk before the next user message is about other work). Other user messages (other ids, hc messages
+// from Leads) and their answers are left out.
+export function forAsk(entries: Entry[], id: string): Entry[] {
+  let mine = false;
+  let answers = 0;
+  return entries.filter((e) => {
+    if (e.role === "cto") return mine && ++answers <= 2;
+    mine = e.text.startsWith(`Re: ${id} ·`);
+    answers = 0;
+    return mine;
+  });
+}

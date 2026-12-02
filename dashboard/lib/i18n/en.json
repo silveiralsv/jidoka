@@ -281,7 +281,12 @@
       "needs_you": "needs you",
       "answered": "answered"
     },
-    "more": "Showing {n} of {total} lines; use the filter to narrow them."
+    "more": "Showing {n} of {total} lines; use the filter to narrow them.",
+    "ask": {
+      "open": "open",
+      "answered": "answered {time}",
+      "history": "history"
+    }
   },
   "ask": {
     "title": "CTO ask",
@@ -299,9 +304,6 @@
       "ticket": "Ticket",
       "pr": "PR"
     },
-    "context": "Context",
-    "herdr": "Herdr status",
-    "project": "Project",
     "conversation": "Conversation with the CTO",
     "fromTab": "from tab {address}",
     "noConversation": "Nothing of the conversation on the CTO's screen, or hc read failed.",
@@ -334,6 +336,16 @@
     },
     "position": "{n} of {total}",
     "where": "Where: {where}",
-    "viaHc": "you · via hc send"
+    "viaHc": "you · via hc send",
+    "why": "Why",
+    "recommendation": "Recommendation",
+    "after": "After your answer",
+    "ctoNow": "The CTO now: {msg}",
+    "thread": "Conversation about this ask",
+    "noThread": "No conversation about this ask on the tab’s screen yet",
+    "showTab": "See the CTO tab",
+    "answeredAt": "Answered at {time}:",
+    "answeredNoTime": "Answered:",
+    "answeredFooter": "This ask was already answered"
   }
 }

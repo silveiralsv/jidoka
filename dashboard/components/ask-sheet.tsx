@@ -1,7 +1,8 @@
 "use client";
-// The side panel of a CTO ask (full screen below md): the ask, its links, the CTO's context and the
-// conversation on its screen, and the reply box. Closing it removes ?ask from the URL.
-import { XIcon } from "lucide-react";
+// The side panel of a CTO ask (full screen below md): the ask, its links, its why, what the CTO is doing, the
+// conversation about it (the whole CTO tab behind a button), and the reply box; an answered ask shows its answer
+// instead of the reply box. Closing it removes ?ask from the URL.
+import { CheckIcon, ChevronRightIcon, XIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useRef, useState, useTransition } from "react";
 import { sendToCto } from "@/app/actions";
@@ -27,8 +28,6 @@ const site = (url: string) => {
   const host = /^https?:\/\/([^/:?#]+)/.exec(url)?.[1] ?? url;
   return SITES[host.split(".").at(-2) ?? ""] ?? host.replace(/^www\./, "");
 };
-// A project URL's last path part, without Linear's id suffix.
-const slug = (url: string) => (/([^/?#]+)\/?(?:[?#].*)?$/.exec(url)?.[1] ?? url).replace(/-[0-9a-f]{8,}$/, "");
 // Whitespace-free text: the screen wraps long lines.
 const flat = (s: string) => s.replace(/\s+/g, "");
 // The text after `prefix`, compared without whitespace; null when the text does not start with it.
@@ -42,7 +41,11 @@ function after(text: string, prefix: string) {
   }
   return text.slice(i).trim();
 }
-// The conversation entries the panel shows: the last ones.
+// The text after the last ": " of a reply.
+// ponytail: an answered ask's item is gone, so a reply to it ("Re: <id> · <kind> · <what>: <answer>") loses its prefix
+// at the last ": ", and an answer with ": " in it loses its start. Upgrade: the item text in the answered Log line.
+const lastColon = (text: string) => /^[\s\S]*:\s+([\s\S]+)$/.exec(text)?.[1].trim() ?? null;
+// The conversation entries of the whole CTO tab the panel shows: the last ones.
 const LAST = 8;
 
 // A translated text whose {name} placeholders become the given nodes.
@@ -97,6 +100,7 @@ function AskBody({ askRef, ask, item, canSend, login }: { askRef: string; ask: A
   // The text just sent, shown until the screen shows one more echo of it than when it was sent.
   const [pending, setPending] = useState<{ text: string; at: Date; seen: number } | null>(null);
   const [sending, startSending] = useTransition();
+  const [tab, setTab] = useState(false); // the whole CTO tab is shown below the conversation about this ask
   const box = useRef<HTMLTextAreaElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const atEnd = useRef(false); // the body is scrolled to (near) its end
@@ -126,14 +130,36 @@ function AskBody({ askRef, ask, item, canSend, login }: { askRef: string; ask: A
       }
     });
 
+  // The ask's own link (its <where>, or the PR it is) is the main button, first.
   const { where } = ask.links;
   const links = [
-    ...(where ? [{ href: where, long: t("ask.links.where", { site: site(where) }), short: site(where), main: true }] : []),
+    ...(where ? [{ href: where, long: t("ask.links.where", { site: site(where) }), short: site(where) }] : []),
     ...(["project", "ticket", "pr"] as const).flatMap((k) => {
       const href = ask.links[k];
-      return href ? [{ href, long: t(`ask.links.${k}`), short: t(`ask.linksShort.${k}`), main: false }] : [];
+      return href ? [{ href, long: t(`ask.links.${k}`), short: t(`ask.linksShort.${k}`) }] : [];
     }),
-  ];
+  ]
+    .map((l) => ({ ...l, main: l.href === ask.ask.url }))
+    .sort((a, b) => Number(b.main) - Number(a.main));
+
+  const id = /:(a\d+)$/.exec(askRef)?.[1];
+  // A reply to this ask shows only its answer: the text after the item's prefix, or, for a reply with this ask's id
+  // whose item text changed or is gone (answered), after its last ": ". Null for any other message.
+  const answerOf = (text: string) =>
+    (item ? after(text, item.prefix) : null) ?? (id && text.startsWith(`Re: ${id} ·`) ? lastColon(text) : null);
+  const talk = (entries: Ask["conversation"]) =>
+    entries.map((e, i) => {
+      if (e.role === "cto")
+        return (
+          <div key={i} className="rounded-lg bg-muted px-3.5 py-3 font-mono text-xs leading-[18px] whitespace-pre-wrap text-neutral-800 wrap-anywhere">
+            {e.text}
+          </div>
+        );
+      const answer = answerOf(e.text);
+      return answer === null ? <Mine key={i} text={e.text} /> : <Mine key={i} text={answer} caption={t("ask.viaHc")} />;
+    });
+  const answered = ask.status === "answered";
+  const why = (["why", "recommendation", "after"] as const).filter((k) => ask[k]);
 
   const label = "text-xs leading-tight font-semibold tracking-[0.04em] text-muted-foreground uppercase";
   return (
@@ -141,9 +167,13 @@ function AskBody({ askRef, ask, item, canSend, login }: { askRef: string; ask: A
       <div className="flex flex-col gap-2.5 border-b px-4 pt-5 pb-4 md:px-6">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Badge className="bg-destructive text-background">{t("log.stage.needs_you")}</Badge>
+            {answered ? (
+              <Badge className="bg-muted text-muted-foreground">{t("log.stage.answered")}</Badge>
+            ) : (
+              <Badge className="bg-destructive text-background">{t("log.stage.needs_you")}</Badge>
+            )}
             {ask.ask.kind && <Badge variant="outline">{ask.ask.kind}</Badge>}
-            {item && <span className="text-[13px] leading-4 text-muted-foreground">{t("ask.position", { n: item.n, total: item.total })}</span>}
+            {item && !answered && <span className="text-[13px] leading-4 text-muted-foreground">{t("ask.position", { n: item.n, total: item.total })}</span>}
           </div>
           <Close t={t} />
         </div>
@@ -159,7 +189,7 @@ function AskBody({ askRef, ask, item, canSend, login }: { askRef: string; ask: A
           ) : (
             t("ask.notLive")
           )}
-          {ask.ask.at && ` · ${t("ask.requested", { time: fmt.time(ask.ask.at) })} · ${fmt.ago(ask.ask.at)}`}
+          {ask.ask.at && ` · ${t("ask.requested", { time: fmt.time(ask.ask.at) })}${answered ? "" : ` · ${fmt.ago(ask.ask.at)}`}`}
         </p>
         {links.length > 0 && (
           <div className="flex flex-wrap gap-2">
@@ -169,7 +199,8 @@ function AskBody({ askRef, ask, item, canSend, login }: { askRef: string; ask: A
                 href={l.href}
                 target="_blank"
                 rel="noreferrer"
-                className={buttonVariants({ variant: l.main ? "default" : "outline", className: "h-9 px-3 text-[13px] md:h-8" })}
+                // cn: buttonVariants alone keeps the base border-transparent next to the outline's border-border.
+                className={cn(buttonVariants({ variant: l.main ? "default" : "outline" }), "h-9 px-3 text-[13px] md:h-8")}
               >
                 <span className="md:hidden">{l.short} ↗</span>
                 <span className="max-md:hidden">{l.long} ↗</span>
@@ -185,52 +216,48 @@ function AskBody({ askRef, ask, item, canSend, login }: { askRef: string; ask: A
           const el = e.currentTarget;
           atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
         }}
-        className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 py-5 md:px-6"
+        className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-4 py-4 md:px-6"
       >
-        <section className="flex flex-col gap-2">
-          <h3 className={label}>{t("ask.context")}</h3>
-          <div className="flex flex-col rounded-lg border text-[13px] leading-4">
-            <div className="flex justify-between gap-3 border-b px-3.5 py-2.5 max-md:flex-col max-md:gap-1">
-              <span className="shrink-0 text-muted-foreground">{t("ask.herdr")}</span>
-              <span className="md:text-right">
-                {ask.herdr.msg}
-                {ask.herdr.msg && ask.herdr.state && " · "}
-                {ask.herdr.state && <span className="font-mono text-muted-foreground">{ask.herdr.state}</span>}
-                {!ask.herdr.msg && !ask.herdr.state && "—"}
-              </span>
-            </div>
-            <div className="flex justify-between gap-3 px-3.5 py-2.5">
-              <span className="shrink-0 text-muted-foreground">{t("ask.project")}</span>
-              {ask.links.project ? (
-                <a href={ask.links.project} target="_blank" rel="noreferrer" className="min-w-0 truncate font-mono text-auto underline underline-offset-2">
-                  {slug(ask.links.project)}
-                </a>
-              ) : (
-                <span>—</span>
-              )}
-            </div>
+        {ask.answer && (
+          <div className="flex items-start gap-2.5 rounded-lg border px-3.5 py-3 text-sm leading-5">
+            <CheckIcon className="mt-0.5 size-4 shrink-0 text-success" aria-hidden />
+            <p className="wrap-anywhere">
+              <span className="font-semibold">{ask.answer.at ? t("ask.answeredAt", { time: fmt.time(ask.answer.at) }) : t("ask.answeredNoTime")}</span>{" "}
+              {ask.answer.text}
+            </p>
           </div>
-        </section>
+        )}
+
+        {why.length > 0 && (
+          <div className="flex flex-col gap-2.5 rounded-lg bg-muted px-4 py-3.5">
+            {why.map((k) => (
+              <div key={k} className="flex flex-col gap-1">
+                <h3 className={label}>{t(`ask.${k}`)}</h3>
+                <p className={cn("text-[15px] leading-[22px] wrap-anywhere", k === "recommendation" && "font-semibold")}>{ask[k]}</p>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {ask.herdr.msg && <p className="text-xs leading-tight text-muted-foreground wrap-anywhere">{t("ask.ctoNow", { msg: ask.herdr.msg })}</p>}
 
         <section className="flex flex-col gap-2">
           <h3 className={label}>
-            {t("ask.conversation")}
-            {ask.ctoAddress && ` · ${t("ask.fromTab", { address: ask.ctoAddress })}`}
+            {ask.thread ? (
+              t("ask.thread")
+            ) : (
+              <>
+                {t("ask.conversation")}
+                {ask.ctoAddress && ` · ${t("ask.fromTab", { address: ask.ctoAddress })}`}
+              </>
+            )}
           </h3>
-          {ask.conversation.length === 0 && !shown && (
-            <p className="text-[13px] text-muted-foreground">{ask.ctoAddress ? t("ask.noConversation") : t("ask.noCto")}</p>
+          {(ask.thread ?? ask.conversation).length === 0 && !shown && (
+            <p className="text-[13px] text-muted-foreground">
+              {!ask.ctoAddress ? t("ask.noCto") : ask.thread ? t("ask.noThread") : t("ask.noConversation")}
+            </p>
           )}
-          {ask.conversation.slice(-LAST).map((e, i) => {
-            if (e.role === "cto")
-              return (
-                <div key={i} className="rounded-lg bg-muted px-3.5 py-3 font-mono text-xs leading-[18px] whitespace-pre-wrap text-neutral-800 wrap-anywhere">
-                  {e.text}
-                </div>
-              );
-            // A reply to this ask shows only its answer.
-            const answer = item ? after(e.text, item.prefix) : null;
-            return answer === null ? <Mine key={i} text={e.text} /> : <Mine key={i} text={answer} caption={t("ask.viaHc")} />;
-          })}
+          {talk(ask.thread ?? ask.conversation.slice(-LAST))}
           {shown && <Mine text={shown.text} caption={t("ask.sent", { time: fmt.time(shown.at) })} />}
           {ask.herdr.state === "working" && (
             <div className="flex items-center gap-2 rounded-xl border border-dashed px-3 py-2 text-[13px] leading-4 text-muted-foreground">
@@ -243,11 +270,29 @@ function AskBody({ askRef, ask, item, canSend, login }: { askRef: string; ask: A
               </span>
             </div>
           )}
+          {ask.thread && ask.ctoAddress && (
+            <Button variant="ghost" aria-expanded={tab} onClick={() => setTab(!tab)} className="self-start text-[13px] leading-4">
+              {t("ask.showTab")}
+              <ChevronRightIcon className={cn("size-3.5 text-muted-foreground transition-transform", tab && "rotate-90")} aria-hidden />
+            </Button>
+          )}
         </section>
+
+        {ask.thread && ask.ctoAddress && tab && (
+          <section className="flex flex-col gap-2">
+            <h3 className={label}>
+              {t("ask.conversation")} · {t("ask.fromTab", { address: ask.ctoAddress })}
+            </h3>
+            {ask.conversation.length === 0 && <p className="text-[13px] text-muted-foreground">{t("ask.noConversation")}</p>}
+            {talk(ask.conversation.slice(-LAST))}
+          </section>
+        )}
       </div>
 
       <div className="flex flex-col gap-2.5 border-t bg-primary-foreground px-4 pt-4 pb-5 md:px-6">
-        {canSend ? (
+        {answered ? (
+          <p className="text-center text-[13px] leading-4 text-muted-foreground">{t("ask.answeredFooter")}</p>
+        ) : canSend ? (
           <form
             className="contents"
             onSubmit={(e) => {

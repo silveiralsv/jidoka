@@ -6,7 +6,17 @@ import { expandHome, workflowsRoot } from "../paths";
 
 export type LogLine = { at: Date | null; text: string };
 
-export type Ask = { at: Date | null; text: string };
+// `id`: "a3" when the item has one (the field after its time); `why`, `recommendation`, `after`: its sub-bullets;
+// `answer`: the "Resposta:" / "Answer:" sub-bullet of an answered item, "<time> · <text>".
+export type Ask = {
+  at: Date | null;
+  text: string;
+  id: string | null;
+  why: string | null;
+  recommendation: string | null;
+  after: string | null;
+  answer: { at: Date | null; text: string } | null;
+};
 
 export type State = {
   ticket: string;
@@ -26,29 +36,56 @@ export type State = {
   updatedAt: Date | null;
   log: LogLine[];
   asks: Ask[]; // a CTO asks file's open items; [] for a ticket
+  answered: Ask[]; // a CTO asks file's answered items (the last ones the CTO keeps); [] for a ticket
 };
 
 type Raw = Record<string, string | undefined> & { pr: string | null; updatedAt: Date | null; log: LogLine[]; url: string | null; title: string | null };
 const parseState = parseStateJs as unknown as (text: string, ticket: string) => Raw;
 const parseTime = parseTimeJs as unknown as (s: string) => Date | null;
 
-// The open items of a CTO asks file: the bullets under "## Precisa de você" (pt-BR) or "## Needs you" (en).
-// "<time> · deploy · approve ... · <link>" -> { at: <time>, text: "deploy · approve ... · <link>" }.
-const ASKS = new Set(["Precisa de você", "Needs you"]);
-function openAsks(text: string): Ask[] {
-  const asks: Ask[] = [];
-  let open = false;
+// The items of a CTO asks file: the top-level bullets under "## Precisa de você" / "## Needs you" (open) and
+// "## Respondidos" / "## Answered" (answered). "<time> · a3 · deploy · approve ... · <link>" ->
+// { at: <time>, id: "a3", text: "deploy · approve ... · <link>" }; the id may be missing (older items). Its indented
+// sub-bullets "Por quê:" / "Why:", "Recomendação:" / "Recommendation:", "Depois da resposta:" / "After your answer:"
+// and, on an answered item, "Resposta:" / "Answer:" fill why, recommendation, after and answer.
+const SECTIONS: Record<string, "asks" | "answered"> = { "Precisa de você": "asks", "Needs you": "asks", Respondidos: "answered", Answered: "answered" };
+const SUB: Record<string, "why" | "recommendation" | "after" | "answer"> = {
+  "Por quê": "why",
+  Why: "why",
+  Recomendação: "recommendation",
+  Recommendation: "recommendation",
+  "Depois da resposta": "after",
+  "After your answer": "after",
+  Resposta: "answer",
+  Answer: "answer",
+};
+// "<time> · <text>" -> { at, text }; without a time, the whole text.
+function timed(b: string) {
+  const m = /^(\S+)\s+·\s+(.*)$/.exec(b);
+  const at = m ? parseTime(m[1]) : null;
+  return { at, text: m && at ? m[2] : b };
+}
+function asksOf(text: string) {
+  const items = { asks: [] as Ask[], answered: [] as Ask[] };
+  let list: Ask[] | null = null;
   for (const l of text.split(/\r?\n/)) {
     const h = /^##\s+(.+?)\s*$/.exec(l);
-    if (h) open = ASKS.has(h[1]);
-    else if (open && /^\s*- /.test(l)) {
-      const b = l.replace(/^\s*- /, "").trim();
-      const m = /^(\S+)\s+·\s+(.*)$/.exec(b);
-      const at = m ? parseTime(m[1]) : null;
-      asks.push(m && at ? { at, text: m[2] } : { at: null, text: b });
+    if (h) list = SECTIONS[h[1]] ? items[SECTIONS[h[1]]] : null;
+    else if (list && l.startsWith("- ")) {
+      const { at, text: rest } = timed(l.slice(2).trim());
+      const id = /^(a\d+) · (.*)$/.exec(rest);
+      list.push({ at, text: id ? id[2] : rest, id: id?.[1] ?? null, why: null, recommendation: null, after: null, answer: null });
+    } else if (list?.length) {
+      const sub = /^\s+- ([^:]+):(.*)$/.exec(l);
+      const key = sub && SUB[sub[1].trim()];
+      const value = sub?.[2].trim();
+      if (!key || !value) continue;
+      const item = list[list.length - 1];
+      if (key === "answer") item.answer = timed(value);
+      else item[key] = value;
     }
   }
-  return asks;
+  return items;
 }
 
 const PR_URL = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+/g;
@@ -74,7 +111,7 @@ export function toState(text: string, folder: string): State {
     gates: [...new Set([...text.matchAll(GATE_NO)].map((m) => m[1]))],
     updatedAt: s.updatedAt,
     log: s.log,
-    asks: s.type === "cto" ? openAsks(text) : [],
+    ...(s.type === "cto" ? asksOf(text) : { asks: [], answered: [] }),
   };
 }
 
