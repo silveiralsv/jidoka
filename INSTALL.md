@@ -165,7 +165,14 @@ Environment variables, all optional, read when a page loads:
   folder).
 - `JIDOKA_LANGUAGE`: `en` (default) or `pt-BR`, the language before the user
   picks one in the header.
+- `JIDOKA_DASHBOARD_OWNER`: the Tailscale login (for example
+  `user@example.com`) that may reply to a CTO from the dashboard, when it is
+  served with `tailscale serve`. Other logins see the ask panel read only.
+  Local access (`127.0.0.1` or `localhost`, no Tailscale headers) may always
+  reply.
+- `JIDOKA_HC`: the `hc` binary to run (default `hc` on the `PATH`).
 
 The dashboard uses `hc` and `gh` when they exist. Without `hc`, it names each
 CTO after its repository. Without `gh` or its login, the PRs tab shows a notice.
+Its only write is `hc send` to a CTO terminal, when the owner replies to an ask.
 

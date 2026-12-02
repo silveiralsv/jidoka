@@ -282,5 +282,58 @@
       "answered": "respondido"
     },
     "more": "Mostrando {n} de {total} linhas; use o filtro para reduzir."
+  },
+  "ask": {
+    "title": "Pedido do CTO",
+    "requested": "pedido às {time}",
+    "notLive": "CTO fora do Herdr",
+    "close": "Fechar",
+    "links": {
+      "where": "Abrir no {site}",
+      "project": "Abrir projeto",
+      "ticket": "Abrir ticket",
+      "pr": "Abrir PR"
+    },
+    "linksShort": {
+      "project": "Projeto",
+      "ticket": "Ticket",
+      "pr": "PR"
+    },
+    "context": "Contexto",
+    "herdr": "Status no Herdr",
+    "project": "Projeto",
+    "conversation": "Conversa com o CTO",
+    "fromTab": "da aba {address}",
+    "noConversation": "Nada da conversa na tela do CTO, ou o hc read falhou.",
+    "noCto": "Sem CTO vivo no Herdr para este pedido: não dá para ler a conversa nem enviar.",
+    "working": "CTO respondendo… · status {state} no Herdr",
+    "sent": "você · enviado {time} via hc send",
+    "chips": {
+      "approved": "Aprovado",
+      "notYet": "Ainda não",
+      "explain": "Me explica melhor"
+    },
+    "placeholder": "Responder ao CTO…",
+    "hint": "Vai para {address} com {hc} · sem tokens no dashboard",
+    "send": "Enviar",
+    "readOnly": {
+      "title": "Só leitura.",
+      "body": "Responder ao CTO fica liberado só para o dono do dashboard.",
+      "login": "Você entrou na tailnet como {login}.",
+      "hint": "Login vem do cabeçalho {header} do {serve} · dono em {env}"
+    },
+    "gone": "Este pedido já foi respondido ou não existe mais.",
+    "error": {
+      "forbidden": "Só o dono do dashboard pode enviar.",
+      "empty": "Escreva a resposta antes de enviar.",
+      "too_long": "A resposta passa de 2000 caracteres.",
+      "not_found": "O pedido foi respondido ou mudou. Feche o painel e abra de novo.",
+      "not_cto": "O CTO deste pedido não está vivo no Herdr.",
+      "hc_failed": "O hc send falhou: o CTO pode estar esperando uma permissão na aba.",
+      "network": "Não deu para falar com o dashboard. Tente de novo."
+    },
+    "position": "{n} de {total}",
+    "where": "Onde: {where}",
+    "viaHc": "você · via hc send"
   }
 }

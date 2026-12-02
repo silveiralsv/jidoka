@@ -24,3 +24,11 @@ export function href(path: string, query: { cto: string; days: number }, extra: 
   const s = p.toString();
   return s ? `${path}?${s}` : path;
 }
+
+// The page as it is (`path` with every param of `sp`) with ?ask=<ref>: it opens the ask panel over the page.
+export function askHref(path: string, sp: SearchParams, ref: string) {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(sp)) for (const one of [v ?? []].flat()) p.append(k, one);
+  p.set("ask", ref);
+  return `${path}?${p}`;
+}

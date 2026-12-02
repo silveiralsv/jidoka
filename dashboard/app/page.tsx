@@ -1,5 +1,6 @@
 import { Badge } from "@/components/ui/badge";
 import Link from "next/link";
+import { AskPanel } from "@/components/ask-panel";
 import { TrendChart, type Series } from "@/components/charts";
 import { KpiCard } from "@/components/kpi-card";
 import { QuerySegments } from "@/components/query-controls";
@@ -12,13 +13,15 @@ import type { Vars } from "@/lib/i18n";
 import { getI18n } from "@/lib/i18n/server";
 import { SERIES_COLORS, agentLabel } from "@/lib/labels";
 import { period } from "@/lib/period";
-import { PERIODS, href, readQuery, type SearchParams } from "@/lib/query";
+import { PERIODS, askHref, href, readQuery, type SearchParams } from "@/lib/query";
 import { cn } from "@/lib/utils";
 
 export default async function OverviewPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  const query = readQuery(await searchParams);
+  const sp = await searchParams;
+  const query = readQuery(sp);
   const now = new Date();
   const [{ t, fmt }, o] = await Promise.all([getI18n(), getOverview({ ...query, now })]);
+  const openAsk = (ref: string) => askHref("/", sp, ref);
   const plans = o.autoIntake + o.stopped;
   const share = (n: number) => fmt.percent(plans ? n / plans : 0);
   const tickets = o.costs.byTicket;
@@ -189,10 +192,11 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
           <CardDescription>{t("overview.byCto.description")}</CardDescription>
         </CardHeader>
         <CardContent>
-          <ByCtoList rows={o.byCto} query={query} t={t} />
-          <ByCtoTable rows={o.byCto} query={query} t={t} />
+          <ByCtoList rows={o.byCto} query={query} t={t} openAsk={openAsk} />
+          <ByCtoTable rows={o.byCto} query={query} t={t} openAsk={openAsk} />
         </CardContent>
       </Card>
+      {query.get("ask") && <AskPanel askRef={query.get("ask")} />}
     </>
   );
 }
@@ -211,14 +215,14 @@ const needsYouReason = (first: Row["needsYou"][number], t: T) =>
       ? t("overview.byCto.planGate", { gate: first.gates.join(", ") })
       : t("overview.byCto.plan");
 
-// A CTO ask on one line, cut short (full text on hover); a trailing " · <url>" becomes an "open" link.
-function Ask({ text, t, className }: { text: string; t: T; className?: string }) {
+// A CTO ask on one line, cut short (full text on hover), that opens the ask panel; a trailing " · <url>" becomes an "open" link.
+function Ask({ text, href, t, className }: { text: string; href: string; t: T; className?: string }) {
   const m = /^(.*) · (https?:\/\/\S+)$/.exec(text);
   return (
     <span className={cn("flex min-w-0 items-center gap-2", className)}>
-      <span className="min-w-0 truncate" title={text}>
+      <Link href={href} scroll={false} prefetch={false} className="min-w-0 truncate hover:text-foreground hover:underline" title={text}>
         {m ? m[1] : text}
-      </span>
+      </Link>
       {m && (
         <a href={m[2]} target="_blank" rel="noreferrer" className="shrink-0 text-auto underline underline-offset-2">
           {t("overview.byCto.open")}
@@ -228,9 +232,9 @@ function Ask({ text, t, className }: { text: string; t: T; className?: string })
   );
 }
 
-// The CTO's asks (each with its text) and the tickets that wait for you.
+// The CTO's asks (each with its text and ref) and the tickets that wait for you.
 const split = (r: Row) => ({
-  asks: r.needsYou.filter((n): n is typeof n & { text: string } => !!n.text),
+  asks: r.needsYou.filter((n): n is typeof n & { text: string; ref: string } => !!n.text && !!n.ref),
   ticket: r.needsYou.find((n) => !n.text),
 });
 
@@ -246,7 +250,9 @@ function StateBadge({ row, t }: { row: Row; t: T }) {
 }
 
 // Below md: one card per CTO; a tap selects that CTO, like a table row.
-function ByCtoList({ rows, query, t }: { rows: Row[]; query: { cto: string; days: number }; t: T }) {
+type ListProps = { rows: Row[]; query: { cto: string; days: number }; t: T; openAsk: (ref: string) => string };
+
+function ByCtoList({ rows, query, t, openAsk }: ListProps) {
   return (
     <div className="flex flex-col md:hidden">
       {rows.length === 0 && <p className="border-t py-3 text-sm text-muted-foreground">{t("common.empty")}</p>}
@@ -291,8 +297,8 @@ function ByCtoList({ rows, query, t }: { rows: Row[]; query: { cto: string; days
                     )}
                   </span>
                 </div>
-                {asks.map((a, i) => (
-                  <Ask key={i} text={a.text} t={t} className="text-xs text-muted-foreground" />
+                {asks.map((a) => (
+                  <Ask key={a.ref} text={a.text} href={openAsk(a.ref)} t={t} className="text-xs text-muted-foreground" />
                 ))}
               </>
             )}
@@ -303,7 +309,7 @@ function ByCtoList({ rows, query, t }: { rows: Row[]; query: { cto: string; days
   );
 }
 
-function ByCtoTable({ rows, query, t }: { rows: Row[]; query: { cto: string; days: number }; t: T }) {
+function ByCtoTable({ rows, query, t, openAsk }: ListProps) {
   const num = "w-[70px] shrink-0 text-right font-mono text-base";
   return (
     <div className="hidden overflow-x-auto rounded-lg border md:block">
@@ -374,8 +380,8 @@ function ByCtoTable({ rows, query, t }: { rows: Row[]; query: { cto: string; day
                   <>
                     <Badge className="bg-destructive text-background">{r.needsYou.length}</Badge>
                     <div className="flex min-w-0 flex-1 flex-col gap-0.5 text-base text-muted-foreground">
-                      {asks.map((a, i) => (
-                        <Ask key={i} text={a.text} t={t} />
+                      {asks.map((a) => (
+                        <Ask key={a.ref} text={a.text} href={openAsk(a.ref)} t={t} />
                       ))}
                       {ticket && (
                         <span className="flex min-w-0 items-center gap-2">
