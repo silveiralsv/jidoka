@@ -41,18 +41,27 @@ export default async function CostsPage({ searchParams }: { searchParams: Promis
       : []),
   ];
 
+  // Below md: the 4 agents that spent most and the rest, as on the Overview chart.
+  const mobileRest = c.byAgent.slice(4).reduce((n, b) => n + b.cost, 0);
+  const mobileAgents = [
+    ...c.byAgent.slice(0, 4).map((b, i) => ({ key: b.key, label: agentLabel(b.key, t), cost: b.cost, color: agentColor(i) })),
+    ...(mobileRest > 0 ? [{ key: "rest", label: t("overview.costChart.rest"), cost: mobileRest, color: "var(--chart-5)" }] : []),
+  ];
+  const maxMobile = Math.max(0, ...mobileAgents.map((a) => a.cost)) || 1;
+  const pct = (v: number, of: number) => `${of ? Math.round((v / of) * 100) : 0}%`;
+
   const skills = c.bySkill.slice(0, 6);
   const skillCost = c.bySkill.reduce((n, b) => n + b.cost, 0);
 
   return (
     <>
-      <Alert className="px-6 py-4">
+      <Alert className="px-4 py-3 md:px-6 md:py-4">
         <InfoIcon />
         <AlertTitle>{t("costs.alert.title")}</AlertTitle>
         <AlertDescription>{t("costs.alert.description", { homes: claudeHomes().length })}</AlertDescription>
       </Alert>
 
-      <section className="flex flex-wrap gap-4 *:min-w-64">
+      <section className="grid grid-cols-2 gap-3 md:flex md:flex-wrap md:gap-4 md:*:min-w-64">
         <KpiCard
           label={t("costs.kpi.total.label")}
           value={fmt.currency(total)}
@@ -73,6 +82,7 @@ export default async function CostsPage({ searchParams }: { searchParams: Promis
           badge={t("costs.kpi.subagents.badge")}
           title={subagents[0] ? t("costs.kpi.subagents.title", { agent: agentLabel(subagents[0].key, t), pct: share(subagents[0].cost) }) : t("common.empty")}
           sub={t("costs.kpi.subagents.sub")}
+          mobileBadge={false}
         />
         <KpiCard
           label={t("costs.kpi.model.label")}
@@ -83,16 +93,27 @@ export default async function CostsPage({ searchParams }: { searchParams: Promis
         />
       </section>
 
-      <section className="flex flex-col gap-4 lg:flex-row">
+      <section className="flex flex-col gap-3 md:gap-4 lg:flex-row">
         <Card className="min-w-0 flex-1">
           <CardHeader>
             <CardTitle>{t("costs.byAgent.title")}</CardTitle>
-            <CardDescription>{t("costs.byAgent.description", { n: query.days })}</CardDescription>
+            <CardDescription className="hidden md:block">{t("costs.byAgent.description", { n: query.days })}</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-2.5">
             {agents.length === 0 && <p className="text-sm text-muted-foreground">{t("common.empty")}</p>}
+            {mobileAgents.map((a) => (
+              <div key={a.key} className="flex flex-col gap-1 md:hidden">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="min-w-0 truncate font-mono text-xs">{a.label}</span>
+                  <span className="font-mono text-[13px]">{fmt.money(a.cost)}</span>
+                </div>
+                <div className="flex h-2 rounded-[4px] bg-muted">
+                  <div className="min-w-1 rounded-[4px]" style={{ width: pct(a.cost, maxMobile), backgroundColor: a.color }} />
+                </div>
+              </div>
+            ))}
             {agents.map((b, i) => (
-              <div key={b.key} className="flex items-center gap-3">
+              <div key={b.key} className="hidden items-center gap-3 md:flex">
                 <span className="w-[150px] shrink-0 truncate font-mono text-xs">{agentLabel(b.key, t)}</span>
                 <div className="flex grow basis-0">
                   <div className="h-7 min-w-2 rounded-sm" style={{ width: `${Math.max(1, Math.round((b.cost / maxAgent) * 100))}%`, backgroundColor: agentColor(i) }} />
@@ -101,7 +122,7 @@ export default async function CostsPage({ searchParams }: { searchParams: Promis
                 <span className="w-[72px] shrink-0 text-right font-mono text-[13px]">{fmt.money(b.cost)}</span>
               </div>
             ))}
-            <p className="mt-2 border-t pt-3 text-[13px] text-muted-foreground">
+            <p className="mt-2 hidden border-t pt-3 text-[13px] text-muted-foreground md:block">
               {moreAgents.length
                 ? t("costs.byAgent.footMore", { n: moreAgents.length, cost: fmt.currency(moreAgents.reduce((n, b) => n + b.cost, 0)) })
                 : t("costs.byAgent.foot")}
@@ -112,16 +133,21 @@ export default async function CostsPage({ searchParams }: { searchParams: Promis
         <Card className="lg:w-[440px] lg:shrink-0">
           <CardHeader>
             <CardTitle>{t("costs.byCto.title")}</CardTitle>
-            <CardDescription>{t("costs.byCto.description")}</CardDescription>
+            <CardDescription className="hidden md:block">{t("costs.byCto.description")}</CardDescription>
           </CardHeader>
-          <CardContent className="flex flex-col gap-5">
-            <DonutChart data={donut} center={fmt.currency(total)} caption={t("common.days", { n: query.days })} />
+          <CardContent className="flex flex-col gap-3 md:gap-5">
+            <div className="flex h-3 overflow-hidden rounded-sm bg-muted md:hidden">
+              {donut.map((s) => (
+                <div key={s.key} style={{ width: pct(s.total, total), backgroundColor: s.color }} />
+              ))}
+            </div>
+            <DonutChart data={donut} center={fmt.currency(total)} caption={t("common.days", { n: query.days })} className="hidden md:flex" />
             <div className="flex flex-col gap-2.5">
               {donut.map((s) => (
                 <div key={s.key} className="flex items-center gap-2">
                   <span className="size-2.5 shrink-0 rounded-[2px]" style={{ backgroundColor: s.color }} />
                   <span className="grow basis-0 truncate text-sm">{s.key === "rest" ? s.label : ctoLabel(s.key, t)}</span>
-                  <span className="font-mono text-xs text-muted-foreground">{fmt.tokens(s.tokens)}</span>
+                  <span className="hidden font-mono text-xs text-muted-foreground md:inline">{fmt.tokens(s.tokens)}</span>
                   <span className="w-16 text-right font-mono text-[13px]">{fmt.money(s.total)}</span>
                   <span className="w-10 shrink-0 text-right text-sm text-muted-foreground">{share(s.total)}</span>
                 </div>
@@ -131,14 +157,40 @@ export default async function CostsPage({ searchParams }: { searchParams: Promis
         </Card>
       </section>
 
-      <section className="flex flex-col gap-4 lg:flex-row">
+      <section className="flex flex-col gap-3 md:gap-4 lg:flex-row">
         <Card className="min-w-0 flex-1">
           <CardHeader>
             <CardTitle>{t("costs.tickets.title")}</CardTitle>
-            <CardDescription>{t("costs.tickets.description")}</CardDescription>
+            <CardDescription className="hidden md:block">{t("costs.tickets.description")}</CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="overflow-hidden rounded-lg border">
+            <div className="flex flex-col md:hidden">
+              {c.byTicket.length === 0 && <p className="border-t py-2.5 text-muted-foreground">{t("common.empty")}</p>}
+              {c.byTicket.slice(0, 8).map((b) => (
+                <div key={b.key} className="flex flex-col gap-1.5 border-t py-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="min-w-0 truncate">
+                      <TicketLink id={b.key} url={b.url} />
+                    </span>
+                    <span className="font-mono text-[13px]">{fmt.currency(b.cost)}</span>
+                  </div>
+                  <div className="flex h-1.5 overflow-hidden rounded-[3px] bg-chart-1" title={t("costs.tickets.splitHint")}>
+                    <div className="bg-chart-2" style={{ width: pct(b.leadCost, b.cost) }} />
+                  </div>
+                </div>
+              ))}
+              <div className="flex gap-3.5 py-2 text-xs text-muted-foreground">
+                <span className="flex items-center gap-1.5">
+                  <span className="size-2 rounded-[2px] bg-chart-2" />
+                  {t("agents.lead")}
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="size-2 rounded-[2px] bg-chart-1" />
+                  {t("costs.kpi.subagents.label")}
+                </span>
+              </div>
+            </div>
+            <div className="hidden overflow-hidden rounded-lg border md:block">
               <Table>
                 <TableHeader className="bg-muted/60">
                   <TableRow className="h-10 hover:bg-transparent">

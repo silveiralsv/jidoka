@@ -33,8 +33,8 @@ export default async function PlansPage({ searchParams }: { searchParams: Promis
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+      <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-center md:justify-between">
+        <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-center">
           <QuerySearch value={query.q} placeholder={t("plans.search")} />
           <QuerySegments
             param="kind"
@@ -43,7 +43,7 @@ export default async function PlansPage({ searchParams }: { searchParams: Promis
             options={Object.keys(FILTERS).map((k) => ({ value: k, label: `${t(`plans.filter.${k}`)} · ${found.filter(FILTERS[k]).length}` }))}
           />
         </div>
-        <span className="text-[13px] text-muted-foreground">
+        <span className="hidden text-[13px] text-muted-foreground md:inline">
           {t("plans.source")} <code className="font-mono text-foreground">$JIDOKA_VAULT/*/Tickets|Projetos|Projects/*/plan.md</code>
         </span>
       </div>
@@ -57,12 +57,13 @@ export default async function PlansPage({ searchParams }: { searchParams: Promis
       )}
       {r.available && shown.length === 0 && <p className="text-sm text-muted-foreground">{t("common.empty")}</p>}
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3">
         {shown.map((p) => {
           const waiting = FILTERS.waiting(p);
+          const updated = p.updatedAt ? t("plans.updated", { when: fmt.when(p.updatedAt) }) : "";
           return (
             <div key={p.path} className="flex flex-col overflow-hidden rounded-xl border shadow-xs">
-              <div className="flex grow flex-col gap-3 px-5 pt-5 pb-4">
+              <div className="flex grow flex-col gap-2.5 p-4 md:gap-3 md:px-5 md:pt-5 md:pb-4">
                 <div className="flex flex-wrap items-center gap-1.5 text-xs leading-4 font-medium">
                   {waiting ? (
                     <Badge className="bg-destructive text-background">{word("status", p.state)}</Badge>
@@ -92,17 +93,16 @@ export default async function PlansPage({ searchParams }: { searchParams: Promis
                   {p.gates.map((g) => (
                     <span key={g}>{t("plans.gate", { gate: g })}</span>
                   ))}
+                  {updated && <span className="md:hidden">{updated}</span>}
                 </div>
               </div>
-              <div className="flex items-center justify-between gap-2 border-t bg-primary-foreground px-5 py-3">
-                <span className="text-[13px] text-muted-foreground">
-                  {p.updatedAt ? t("plans.updated", { when: fmt.when(p.updatedAt) }) : ""}
-                </span>
-                <div className="flex gap-2">
-                  <a href={p.goalUrl} className={buttonVariants({ variant: "outline", className: "h-8 px-3 text-[13px]" })}>
+              <div className="flex items-center justify-between gap-2 border-t bg-primary-foreground px-4 py-3 md:px-5">
+                <span className="hidden text-[13px] text-muted-foreground md:inline">{updated}</span>
+                <div className="flex flex-1 gap-2 md:flex-initial">
+                  <a href={p.goalUrl} className={buttonVariants({ variant: "outline", className: "h-8 px-3 text-[13px] max-md:h-9 max-md:flex-1 max-md:border-border" })}>
                     {t("plans.goal")}
                   </a>
-                  <a href={p.url} className={buttonVariants({ className: "h-8 px-3 text-[13px]" })}>
+                  <a href={p.url} className={buttonVariants({ className: "h-8 px-3 text-[13px] max-md:h-9 max-md:flex-[2]" })}>
                     {t("plans.open")}
                   </a>
                 </div>

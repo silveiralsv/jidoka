@@ -28,13 +28,13 @@ export default async function PrsPage({ searchParams }: { searchParams: Promise<
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+      <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-center md:justify-between">
+        <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-center">
           <QuerySelect
             param="repo"
             value={repo}
             fallback="all"
-            className="w-60 justify-between"
+            className="w-full justify-between data-[size=default]:h-9 md:w-60 md:data-[size=default]:h-8"
             options={[{ value: "all", label: t("prs.allRepos") }, ...repos.map((name) => ({ value: name, label: name }))]}
           />
           <QuerySegments
@@ -47,7 +47,7 @@ export default async function PrsPage({ searchParams }: { searchParams: Promise<
             }))}
           />
         </div>
-        <span className="text-[13px] text-muted-foreground">
+        <span className="hidden text-[13px] text-muted-foreground md:inline">
           {t("prs.via")} <code className="font-mono text-foreground">gh search prs --author=@me</code>
         </span>
       </div>
@@ -61,7 +61,40 @@ export default async function PrsPage({ searchParams }: { searchParams: Promise<
       )}
 
       {r.available && (
-        <div className="overflow-hidden rounded-xl border shadow-xs">
+        <div className="flex flex-col overflow-hidden rounded-xl border shadow-xs md:hidden">
+          {shown.length === 0 && <p className="p-4 text-muted-foreground">{t("common.empty")}</p>}
+          {shown.map((p) => (
+            <div key={p.url} className="flex flex-col gap-2 border-b px-4 py-3.5 last:border-b-0">
+              <div className="flex items-center justify-between gap-2">
+                <TicketLink id={`#${p.number}`} url={p.url} />
+                <span className="text-xs text-muted-foreground">{p.updatedAt ? fmt.when(new Date(p.updatedAt)) : ""}</span>
+              </div>
+              <span className="text-[15px] leading-normal font-medium wrap-anywhere">
+                {p.title}
+                {p.isDraft && <Badge variant="secondary" className="ml-2">{t("prs.draft")}</Badge>}
+              </span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <CiBadge pr={p} t={t} />
+                <ReviewBadge pr={p} t={t} />
+                <span className="min-w-0 text-xs text-muted-foreground wrap-anywhere">
+                  {p.repo}
+                  {p.ticket && (
+                    <>
+                      {" · "}
+                      <TicketLink id={p.ticket} url={p.ticketUrl} />
+                    </>
+                  )}
+                  {" · "}
+                  {p.ticket ? (p.lead ?? p.cto ?? "—") : t("prs.outside")}
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {r.available && (
+        <div className="hidden overflow-hidden rounded-xl border shadow-xs md:block">
           <Table>
             <TableHeader className="bg-muted/60">
               <TableRow className="h-10 hover:bg-transparent">
@@ -98,12 +131,7 @@ export default async function PrsPage({ searchParams }: { searchParams: Promise<
                     <CiBadge pr={p} t={t} />
                   </TableCell>
                   <TableCell>
-                    <Badge
-                      variant={p.review === "APPROVED" ? "secondary" : p.review === "CHANGES_REQUESTED" ? "destructive" : "outline"}
-                      className={cn(p.review === "CHANGES_REQUESTED" && "bg-destructive-muted")}
-                    >
-                      {t(p.review === "APPROVED" ? "prs.review.approved" : p.review === "CHANGES_REQUESTED" ? "prs.review.changes" : "prs.review.waiting")}
-                    </Badge>
+                    <ReviewBadge pr={p} t={t} />
                   </TableCell>
                   <TableCell className={cn("font-mono text-[13px]", !p.ticket && "font-sans text-base text-muted-foreground")}>
                     {p.ticket ? (p.lead ?? p.cto ?? "—") : t("prs.outside")}
@@ -115,12 +143,27 @@ export default async function PrsPage({ searchParams }: { searchParams: Promise<
           </Table>
         </div>
       )}
-      {r.available && <span className="text-sm text-muted-foreground">{t("prs.count", { n: shown.length, total: r.prs.length })}</span>}
+      {r.available && (
+        <span className="text-center text-[13px] text-muted-foreground md:text-left md:text-sm">{t("prs.count", { n: shown.length, total: r.prs.length })}</span>
+      )}
     </>
   );
 }
 
-function CiBadge({ pr, t }: { pr: Pr; t: (k: string, v?: Record<string, string | number>) => string }) {
+type T = (k: string, v?: Record<string, string | number>) => string;
+
+function ReviewBadge({ pr, t }: { pr: Pr; t: T }) {
+  return (
+    <Badge
+      variant={pr.review === "APPROVED" ? "secondary" : pr.review === "CHANGES_REQUESTED" ? "destructive" : "outline"}
+      className={cn(pr.review === "CHANGES_REQUESTED" && "bg-destructive-muted")}
+    >
+      {t(pr.review === "APPROVED" ? "prs.review.approved" : pr.review === "CHANGES_REQUESTED" ? "prs.review.changes" : "prs.review.waiting")}
+    </Badge>
+  );
+}
+
+function CiBadge({ pr, t }: { pr: Pr; t: T }) {
   if (pr.ci === "none") return <span className="text-muted-foreground">—</span>;
   if (pr.ci === "failure")
     return (
