@@ -1,5 +1,9 @@
-// The live CTOs from herdr-core: `hc ls --json`, then `hc get <address> --json` per terminal.
+// herdr-core (`hc`): the live CTOs (`hc ls --json`, then `hc get <address> --json` per terminal), a terminal's
+// screen (`hc read`) and the one write the dashboard makes, `hc send` to a CTO.
 import { execRun, memo, type Run } from "./run";
+
+// JIDOKA_HC names the binary (a fake hc for checks), else `hc` on the PATH. Read at call time.
+const hc = () => process.env.JIDOKA_HC || "hc";
 
 // `msg`: the terminal's status message (what the CTO says it is doing or waiting for).
 export type Cto = { name: string; space: string; address: string; status: string | null; msg: string | null };
@@ -10,10 +14,10 @@ let run: Run = execRun;
 
 const ctos = memo(30_000, async (): Promise<{ available: boolean; ctos: Cto[] }> => {
   try {
-    const ls = JSON.parse(await run("hc", ["ls", "--json"])) as { terminals?: { address: string }[] };
+    const ls = JSON.parse(await run(hc(), ["ls", "--json"])) as { terminals?: { address: string }[] };
     const terminals = await Promise.all(
       (ls.terminals ?? []).map((t) =>
-        run("hc", ["get", t.address, "--json"])
+        run(hc(), ["get", t.address, "--json"])
           .then((out) => JSON.parse(out) as Terminal)
           .catch(() => null),
       ),
@@ -33,6 +37,13 @@ const ctos = memo(30_000, async (): Promise<{ available: boolean; ctos: Cto[] }>
 });
 
 export const listCtos = () => ctos.get();
+
+// The terminal's screen with `lines` lines of history above it, as plain text.
+export const readScreen = (address: string, lines = 60) => run(hc(), ["read", address, "--lines", String(lines)]);
+
+// Pastes `text` into the terminal and presses Enter. No flags: never --force, so a CTO waiting on a
+// permission dialog makes the send fail instead of answering the dialog.
+export const sendText = (address: string, text: string) => run(hc(), ["send", address, text]);
 
 export function setRunner(r: Run) {
   run = r;

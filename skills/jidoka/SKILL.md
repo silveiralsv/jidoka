@@ -483,6 +483,17 @@ updated: 2026-12-02T10:23:00-03:00
   <where>`. `<kind>` is one word: `deploy`, `decision`, `question`,
   `permission`, `review`, or `other`. `<where>` is a link, a path, or a tab,
   and may be left out.
+- When the item has a link (a CircleCI job, a pull request, a ticket, a
+  dashboard), `<where>` is the full URL, starting with `https://`. Never a
+  short name like "CircleCI" alone: the dashboard turns the URL into a
+  button.
+- `<what the user must do>` names the ticket or the project it belongs to,
+  as its id (`APO-6557`) or its name, so the user knows the context without
+  opening this tab.
+- A message that starts with `Re: ` and then the text of an item of this
+  file (`Re: <kind> · <what the user must do>: <answer>`) comes from the
+  dashboard. It is the user's answer to that item: act on it as if the user
+  typed it here.
 - `status` is `blocked` while the section has an item, and `idle` when it is
   empty. Never `done`: the file stays.
 - Add a Log line `needs_you: <what>` when you add an item, and

@@ -282,5 +282,58 @@
       "answered": "answered"
     },
     "more": "Showing {n} of {total} lines; use the filter to narrow them."
+  },
+  "ask": {
+    "title": "CTO ask",
+    "requested": "asked at {time}",
+    "notLive": "CTO not live in Herdr",
+    "close": "Close",
+    "links": {
+      "where": "Open in {site}",
+      "project": "Open project",
+      "ticket": "Open ticket",
+      "pr": "Open PR"
+    },
+    "linksShort": {
+      "project": "Project",
+      "ticket": "Ticket",
+      "pr": "PR"
+    },
+    "context": "Context",
+    "herdr": "Herdr status",
+    "project": "Project",
+    "conversation": "Conversation with the CTO",
+    "fromTab": "from tab {address}",
+    "noConversation": "Nothing of the conversation on the CTO's screen, or hc read failed.",
+    "noCto": "No live CTO in Herdr for this ask: the conversation cannot be read and nothing can be sent.",
+    "working": "CTO answering… · status {state} in Herdr",
+    "sent": "you · sent {time} via hc send",
+    "chips": {
+      "approved": "Approved",
+      "notYet": "Not yet",
+      "explain": "Explain it better"
+    },
+    "placeholder": "Reply to the CTO…",
+    "hint": "Goes to {address} with {hc} · no tokens in the dashboard",
+    "send": "Send",
+    "readOnly": {
+      "title": "Read only.",
+      "body": "Only the dashboard owner can reply to the CTO.",
+      "login": "You came in through the tailnet as {login}.",
+      "hint": "The login comes from the {header} header of {serve} · owner in {env}"
+    },
+    "gone": "This ask was answered or no longer exists.",
+    "error": {
+      "forbidden": "Only the dashboard owner can send.",
+      "empty": "Write the reply before you send it.",
+      "too_long": "The reply is longer than 2000 characters.",
+      "not_found": "The ask was answered or changed. Close the panel and open it again.",
+      "not_cto": "The CTO of this ask is not live in Herdr.",
+      "hc_failed": "hc send failed: the CTO may be waiting for a permission in its tab.",
+      "network": "Could not reach the dashboard. Try again."
+    },
+    "position": "{n} of {total}",
+    "where": "Where: {where}",
+    "viaHc": "you · via hc send"
   }
 }

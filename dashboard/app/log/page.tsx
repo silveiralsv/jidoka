@@ -1,11 +1,13 @@
+import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
+import { AskPanel } from "@/components/ask-panel";
 import { LiveSwitch } from "@/components/auto-refresh";
 import { QuerySearch, QuerySegments } from "@/components/query-controls";
 import { TicketLink } from "@/components/ticket-link";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getLog, type LogKind } from "@/lib/data";
 import { getI18n } from "@/lib/i18n/server";
-import { readQuery, type SearchParams } from "@/lib/query";
+import { askHref, readQuery, type SearchParams } from "@/lib/query";
 import { cn } from "@/lib/utils";
 
 const KINDS: LogKind[] = ["all", "you", "gates", "prs"];
@@ -50,8 +52,20 @@ function Event({ text }: { text: string }) {
   );
 }
 
+// A CTO ask's needs_you line opens the ask panel (as plain text: no link inside a link); other lines show PR links.
+function Line({ text, ask }: { text: string; ask: string | null }) {
+  return ask ? (
+    <Link href={ask} scroll={false} prefetch={false} className="hover:underline">
+      {text}
+    </Link>
+  ) : (
+    <Event text={text} />
+  );
+}
+
 export default async function LogPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  const query = readQuery(await searchParams);
+  const sp = await searchParams;
+  const query = readQuery(sp);
   const kind = (KINDS as string[]).includes(query.get("kind")) ? (query.get("kind") as LogKind) : "all";
   const now = new Date();
   const [{ t, fmt }, lines, needsYou] = await Promise.all([
@@ -60,6 +74,7 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
     getLog({ ...query, now, q: query.q, kind: "you" }),
   ]);
   const shown = lines.slice(0, LIMIT);
+  const openAsk = (ref: string | null) => (ref ? askHref("/log", sp, ref) : null);
   const stage = (key: string) => {
     const label = t(`log.stage.${key}`);
     return label.startsWith("log.stage.") ? key : label;
@@ -106,7 +121,7 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
               {stageBadge(e.stage)}
             </div>
             <p className="text-sm leading-normal wrap-anywhere">
-              <Event text={e.text} />
+              <Line text={e.text} ask={openAsk(e.ref)} />
             </p>
             <span className="truncate text-xs text-muted-foreground">{e.cto || "—"}</span>
           </div>
@@ -144,7 +159,7 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
                 </TableCell>
                 <TableCell>{stageBadge(e.stage)}</TableCell>
                 <TableCell className="max-w-0 truncate" title={e.text}>
-                  <Event text={e.text} />
+                  <Line text={e.text} ask={openAsk(e.ref)} />
                 </TableCell>
               </TableRow>
             ))}
@@ -152,6 +167,7 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
         </Table>
       </div>
       {lines.length > LIMIT && <span className="text-sm text-muted-foreground">{t("log.more", { n: fmt.number(LIMIT), total: fmt.number(lines.length) })}</span>}
+      {query.get("ask") && <AskPanel askRef={query.get("ask")} />}
     </>
   );
 }

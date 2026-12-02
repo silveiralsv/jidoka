@@ -1,4 +1,5 @@
-// Runs a read-only command (hc, gh) and resolves with its stdout. Rejects with code "ENOENT" when the tool is missing.
+// Runs a command (hc, gh) and resolves with its stdout. Rejects with code "ENOENT" when the tool is missing.
+// Every call only reads, except `hc send` (lib/sources/herdr.ts).
 import { execFile } from "node:child_process";
 
 export type Run = (cmd: string, args: string[]) => Promise<string>;

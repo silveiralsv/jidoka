@@ -1,8 +1,9 @@
 // The API module: the pages call only these functions. Each takes { cto, days, now } and returns
 // objects ready for the screen. `cto` is a CTO name or "all".
 import { basename } from "node:path";
+import { extractConversation } from "./conversation";
 import { listPrs, type Pr } from "./sources/github";
-import { listCtos, type Cto } from "./sources/herdr";
+import { listCtos, readScreen, type Cto } from "./sources/herdr";
 import { readPlans } from "./sources/plans";
 import { readStates, type State } from "./sources/states";
 import { readUsage, type UsageRow } from "./sources/usage";
@@ -43,6 +44,50 @@ async function context() {
 
 const inCto = (cto: string, name: string | null) => cto === "all" || name === cto;
 
+// A CTO ask by its ref, "<asks file ticket>:<index into the file's open items>" ("CTO-olympus:0"); null when none.
+export async function findAsk(ref: string) {
+  const m = /^(.+):(\d+)$/.exec(ref);
+  if (!m) return null;
+  const file = (await readStates()).find((s) => s.type === "cto" && s.ticket === m[1]);
+  const item = file?.asks[Number(m[2])];
+  return file && item ? { file, item } : null;
+}
+
+// An ask item "<kind> · <what> · <where>"; with 2 parts there is no <where>.
+export function splitAsk(item: string): { kind: string; text: string; where?: string } {
+  const parts = item.split(" · ");
+  if (parts.length === 1) return { kind: "", text: item };
+  if (parts.length === 2) return { kind: parts[0], text: parts[1] };
+  return { kind: parts[0], text: parts.slice(1, -1).join(" · "), where: parts.at(-1) };
+}
+
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+// The ask panel: the ask, its links (the <where> URL; the url, PR and parent project of the first ticket the
+// text cites), the CTO's Herdr status and the talk on its screen (`hc read`).
+export async function getAsk({ ref }: { ref: string }) {
+  const [found, ctx] = await Promise.all([findAsk(ref), context()]);
+  if (!found) return null;
+  const { kind, text, where } = splitAsk(found.item.text);
+  const url = where && /^https?:\/\//.test(where) ? where : undefined;
+  const ticket = ctx.states.find((s) => new RegExp(`\\b${escape(s.ticket)}\\b`).test(text));
+  const parent = ticket?.parent ? ctx.byTicket.get(ticket.parent) : undefined;
+  const links = Object.fromEntries(
+    Object.entries({ where: url, ticket: ticket?.url, pr: ticket?.pr, project: parent?.url }).filter(([, v]) => v),
+  ) as { where?: string; ticket?: string; pr?: string; project?: string };
+  const live = found.file.space ? ctx.live.get(found.file.space) : undefined;
+  const conversation = live ? await readScreen(live.address).then(extractConversation, () => []) : [];
+  return {
+    ref,
+    cto: ctx.ctoOf(found.file),
+    ctoAddress: live?.address ?? null,
+    ask: { kind, text, at: found.item.at, ...(url ? { url } : {}) },
+    links,
+    herdr: { msg: live?.msg ?? null, state: live?.status ?? null },
+    conversation,
+  };
+}
+
 // One entry per space of the state.md files.
 export async function getCtos() {
   const { nameOf, live } = await context();
@@ -79,10 +124,12 @@ export async function getOverview({ cto, days, now = new Date() }: Query) {
     return { auto, stopped, delivered, waiting };
   };
   const all = count(mine);
-  // The open items of the CTO asks files that wait for you (status blocked), oldest first.
+  // The open items of the CTO asks files that wait for you (status blocked), oldest first. `ref` opens the ask panel.
   const asks = ctx.asks
     .filter((a) => a.status === "blocked" && inCto(cto, ctx.ctoOf(a)))
-    .flatMap((a) => a.asks.map((i) => ({ cto: ctx.ctoOf(a), at: i.at ?? a.updatedAt, ticket: a.ticket, url: a.url, status: a.status, text: i.text })))
+    .flatMap((a) =>
+      a.asks.map((i, n) => ({ cto: ctx.ctoOf(a), at: i.at ?? a.updatedAt, ticket: a.ticket, url: a.url, status: a.status, text: i.text, ref: `${a.ticket}:${n}` })),
+    )
     .sort((a, b) => (a.at?.getTime() ?? 0) - (b.at?.getTime() ?? 0));
 
   const series = periodDays(days, now).map((date) => ({ date, auto: 0, stopped: 0 }));
@@ -123,8 +170,8 @@ export async function getOverview({ cto, days, now = new Date() }: Query) {
         state: waiting ? "waiting" : leads ? "working" : "idle",
         // The CTO's asks first (`text` = the item), then the tickets.
         needsYou: [
-          ...mineAsks.map((a) => ({ ticket: a.ticket, url: a.url, status: a.status, gates: [] as string[], text: a.text as string | null })),
-          ...tickets.map((s) => ({ ticket: s.ticket, url: s.url, status: s.status, gates: s.gates, text: null })),
+          ...mineAsks.map((a) => ({ ticket: a.ticket, url: a.url, status: a.status, gates: [] as string[], text: a.text as string | null, ref: a.ref as string | null })),
+          ...tickets.map((s) => ({ ticket: s.ticket, url: s.url, status: s.status, gates: s.gates, text: null, ref: null })),
         ],
       };
     }),
@@ -355,6 +402,23 @@ const KIND: Record<LogKind, (e: { stage: string | null; text: string; status: st
   prs: (e) => e.stage === "pr_open" || e.stage === "merged" || /\/pull\/\d+|\bmerg/i.test(e.text),
 };
 
+// Lowercase words of 3+ characters.
+const words = (s: string) => new Set((s.toLowerCase().match(/[a-z0-9\u00e0-\u00ff]+/g) ?? []).filter((w) => w.length >= 3));
+
+// The ask a CTO asks file's needs_you line is about: the open item written at the same time. Else null.
+// ponytail: a CTO often writes several items in one second; among those, the item that shares the most words with
+// the line wins, and a line that shares fewer than 2 words with all of them gets no link. Upgrade: an id per item.
+function askRef(s: State, line: { at: Date; text: string }, stage: string | null) {
+  if (stage !== "needs_you") return null;
+  const same = s.asks.flatMap((i, n) => (i.at?.getTime() === line.at.getTime() ? [{ n, text: i.text }] : []));
+  if (same.length <= 1) return same.length ? `${s.ticket}:${same[0].n}` : null;
+  const mine = words(line.text.replace(/^needs_you:\s*/i, ""));
+  const best = same
+    .map((c) => ({ n: c.n, shared: [...words(c.text)].filter((w) => mine.has(w)).length }))
+    .sort((a, b) => b.shared - a.shared)[0];
+  return best.shared >= 2 ? `${s.ticket}:${best.n}` : null;
+}
+
 export async function getLog({ cto, days, now = new Date(), q, kind = "all" }: Query & { q?: string; kind?: LogKind }) {
   const ctx = await context();
   const p = period(days, now);
@@ -364,7 +428,10 @@ export async function getLog({ cto, days, now = new Date(), q, kind = "all" }: Q
     .flatMap((s) =>
       s.log
         .filter((l): l is { at: Date; text: string } => p.has(l.at))
-        .map((l) => ({ at: l.at, text: l.text, ticket: s.ticket, cto: ctx.ctoOf(s) ?? "", url: s.url, status: s.status, stage: stageOf(l.text) })),
+        .map((l) => {
+          const stage = stageOf(l.text);
+          return { at: l.at, text: l.text, ticket: s.ticket, cto: ctx.ctoOf(s) ?? "", url: s.url, status: s.status, stage, ref: askRef(s, l, stage) };
+        }),
     )
     .filter((e) => !needle || e.text.toLowerCase().includes(needle) || e.ticket.toLowerCase().includes(needle))
     .filter(KIND[kind] ?? KIND.all)
