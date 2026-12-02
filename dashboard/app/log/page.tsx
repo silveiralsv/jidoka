@@ -25,6 +25,9 @@ const STAGE_STYLE: Record<string, string> = {
   closed: "bg-secondary text-secondary-foreground",
   cancelled: "bg-secondary text-secondary-foreground",
   approved: "bg-secondary text-secondary-foreground",
+  // CTO asks file lines
+  needs_you: "bg-destructive text-background",
+  answered: "bg-secondary text-secondary-foreground",
 };
 
 const isAlert = (stage: string | null | undefined) => stage === "blocked" || stage === "paused" || stage === "failed";

@@ -41,7 +41,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
 
   const maxReason = Math.max(1, ...o.reasons.map((r) => r.count));
 
-  const waitingTitle = t("overview.kpi.waiting.title", { plans: o.waitingPlans, blocked: o.waitingBlocked });
+  const waitingTitle = t("overview.kpi.waiting.title", { plans: o.waitingPlans, blocked: o.waitingBlocked, asks: o.waitingAsks });
   const waitingSub = o.oldestWaiting ? t("overview.kpi.waiting.oldest", { ago: fmt.ago(o.oldestWaiting, now) }) : t("overview.kpi.waiting.none");
 
   return (
@@ -203,13 +203,36 @@ const STATE_DOT: Record<string, string> = { working: "bg-warning", waiting: "bg-
 
 type T = (k: string, v?: Vars) => string;
 
-// What the first ticket that needs you waits for.
+// Why a ticket waits for you.
 const needsYouReason = (first: Row["needsYou"][number], t: T) =>
   first.status === "blocked"
     ? t("overview.byCto.blocker")
     : first.gates.length
       ? t("overview.byCto.planGate", { gate: first.gates.join(", ") })
       : t("overview.byCto.plan");
+
+// A CTO ask on one line, cut short (full text on hover); a trailing " · <url>" becomes an "open" link.
+function Ask({ text, t, className }: { text: string; t: T; className?: string }) {
+  const m = /^(.*) · (https?:\/\/\S+)$/.exec(text);
+  return (
+    <span className={cn("flex min-w-0 items-center gap-2", className)}>
+      <span className="min-w-0 truncate" title={text}>
+        {m ? m[1] : text}
+      </span>
+      {m && (
+        <a href={m[2]} target="_blank" rel="noreferrer" className="shrink-0 text-auto underline underline-offset-2">
+          {t("overview.byCto.open")}
+        </a>
+      )}
+    </span>
+  );
+}
+
+// The CTO's asks (each with its text) and the tickets that wait for you.
+const split = (r: Row) => ({
+  asks: r.needsYou.filter((n): n is typeof n & { text: string } => !!n.text),
+  ticket: r.needsYou.find((n) => !n.text),
+});
 
 function StateBadge({ row, t }: { row: Row; t: T }) {
   return row.state === "nodata" ? (
@@ -230,7 +253,7 @@ function ByCtoList({ rows, query, t }: { rows: Row[]; query: { cto: string; days
       {rows.map((r) => {
         const noData = r.state === "nodata";
         const plans = r.autoIntake + r.stopped;
-        const first = r.needsYou[0];
+        const { asks, ticket } = split(r);
         const pct = plans ? Math.round((r.autoIntake / plans) * 100) : 0;
         const select = href("/", { ...query, cto: r.cto });
         return (
@@ -245,6 +268,7 @@ function ByCtoList({ rows, query, t }: { rows: Row[]; query: { cto: string; days
               )}
               <StateBadge row={r} t={t} />
             </div>
+            {r.msg && <p className="truncate text-xs text-muted-foreground">{r.msg}</p>}
             {!noData && (
               <>
                 <div className="flex items-center gap-2">
@@ -258,15 +282,18 @@ function ByCtoList({ rows, query, t }: { rows: Row[]; query: { cto: string; days
                     {r.leads} {t("overview.byCto.leads")} · {r.queue} {t("overview.byCto.queue")} · {r.prs} {t("overview.byCto.prs")}
                   </span>
                   <span className="min-w-0 truncate">
-                    {first ? (
+                    {ticket ? (
                       <>
-                        <TicketLink id={first.ticket} url={first.url} /> {needsYouReason(first, t)}
+                        <TicketLink id={ticket.ticket} url={ticket.url} /> {needsYouReason(ticket, t)}
                       </>
-                    ) : (
+                    ) : asks.length ? null : (
                       "—"
                     )}
                   </span>
                 </div>
+                {asks.map((a, i) => (
+                  <Ask key={i} text={a.text} t={t} className="text-xs text-muted-foreground" />
+                ))}
               </>
             )}
           </RowLink>
@@ -295,11 +322,11 @@ function ByCtoTable({ rows, query, t }: { rows: Row[]; query: { cto: string; day
         {rows.map((r) => {
           const noData = r.state === "nodata";
           const plans = r.autoIntake + r.stopped;
-          const first = r.needsYou[0];
+          const { asks, ticket } = split(r);
           const pct = plans ? Math.round((r.autoIntake / plans) * 100) : 0;
           const select = href("/", { ...query, cto: r.cto });
           return (
-            <RowLink key={r.cto} href={noData ? null : select} className="flex h-14 items-center gap-3 border-b px-3 last:border-b-0">
+            <RowLink key={r.cto} href={noData ? null : select} className="flex min-h-14 items-center gap-3 border-b px-3 py-1.5 last:border-b-0">
               <div className="flex w-[200px] shrink-0 flex-col gap-0.5">
                 {noData ? (
                   <span className="text-base font-medium">{r.cto}</span>
@@ -313,6 +340,11 @@ function ByCtoTable({ rows, query, t }: { rows: Row[]; query: { cto: string; day
                     ? `${r.address.split("/").at(-1)} · ${r.address.includes("/") ? t("overview.byCto.otherMac") : t("overview.byCto.thisMac")}`
                     : t("overview.byCto.notLive")}
                 </span>
+                {r.msg && (
+                  <span className="truncate text-xs text-muted-foreground" title={r.msg}>
+                    {r.msg}
+                  </span>
+                )}
               </div>
               <div className="w-[140px] shrink-0">
                 <StateBadge row={r} t={t} />
@@ -335,14 +367,23 @@ function ByCtoTable({ rows, query, t }: { rows: Row[]; query: { cto: string; day
                 </span>
               ))}
               <span className={cn(num, "w-[90px]", noData && "text-muted-foreground")}>{noData ? "—" : r.delivered}</span>
-              <div className="flex flex-1 items-center gap-2 pl-6">
+              <div className="flex min-w-0 flex-1 items-center gap-2 pl-6">
                 {noData ? (
                   <span className="text-base text-muted-foreground">{t("overview.byCto.noDataHint")}</span>
-                ) : first ? (
+                ) : r.needsYou.length ? (
                   <>
                     <Badge className="bg-destructive text-background">{r.needsYou.length}</Badge>
-                    <TicketLink id={first.ticket} url={first.url} />
-                    <span className="text-base text-muted-foreground">{needsYouReason(first, t)}</span>
+                    <div className="flex min-w-0 flex-1 flex-col gap-0.5 text-base text-muted-foreground">
+                      {asks.map((a, i) => (
+                        <Ask key={i} text={a.text} t={t} />
+                      ))}
+                      {ticket && (
+                        <span className="flex min-w-0 items-center gap-2">
+                          <TicketLink id={ticket.ticket} url={ticket.url} />
+                          <span className="min-w-0 truncate">{needsYouReason(ticket, t)}</span>
+                        </span>
+                      )}
+                    </div>
                   </>
                 ) : (
                   <span className="text-base text-muted-foreground">—</span>
