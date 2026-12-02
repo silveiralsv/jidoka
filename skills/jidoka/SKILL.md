@@ -125,6 +125,9 @@ Run these steps on every `/jidoka`.
          done
      ```
 
+   - The CTO asks file (`type: cto`, see "Asks file") is not a ticket: it is
+     never an orphan, never queued, and never gets a Lead. Read its open
+     items instead, and show them in step 8.
    - Put `queued` tickets back in the queue.
    - A ticket that is not `queued` and has no live Lead is an orphan. Ask
      the user to resume it (spawn a new Lead with the same state file and
@@ -341,6 +344,14 @@ choice, a blocked or failed Lead), start it with the line `Preciso de você:`
 the user must do, and where. Then a blank line, then the details. A
 notification hook can push the item lines to the user's phone.
 
+Every item of a `Preciso de você:` message also goes in the asks file (see
+"Asks file"), in the same turn and before you end it. This includes the
+items that are yours, not a Lead's: a release or deploy to approve, a
+decision, a question, a permission. An item that is already in a Lead's
+state file as `plan_ready`, `design_ready`, or `blocked` does not go in the
+asks file a second time. When the user answers or does the action, remove
+the item and log the answer in the same turn.
+
 - `PLAN_READY <plan.md>` of a ticket whose state file has `auto: true`:
   follow the `auto-intake` skill (load it first if it is not loaded). It
   approves the plan itself or sends it to the user.
@@ -424,7 +435,10 @@ When it fires:
    - a pull request whose next step is the user's (a review, an approval, or
      a decision), from its state file;
    - a queued ticket that waits for a decision of the user.
-3. Reply in the user's language, and start with one of these two lines,
+3. Make the asks file match step 2: add each item that is yours and not in
+   the file, and remove each item that no longer waits for the user, with
+   its Log line. Set `status` and `updated`.
+4. Reply in the user's language, and start with one of these two lines,
    exactly:
    - `Preciso de você:` (English: `I need you:`). Then one line for each
      item: the ticket, what the user must do, and where (a path, a link, or
@@ -433,6 +447,49 @@ When it fires:
      one line: how many Leads are working.
 
 Keep the reply short. Do not show the board.
+
+## Asks file
+
+What waits for the user and is not in a Lead's state file lives in one file
+per CTO, so that the board, the dashboard, and the user see it without
+reading this chat: `~/claude-workflows/CTO-<repo>/state.md`. `<repo>` is the
+name of this space's repo, lowercase (`CTO-olympus`). Create it the first
+time you need it, with the folder.
+
+```markdown
+---
+ticket: CTO-olympus
+title: Pedidos do CTO · olympus
+type: cto
+space: <the literal $SPACE id>
+repo: ~/www/olympus
+status: blocked
+updated: 2026-12-02T10:23:00-03:00
+---
+
+## Precisa de você
+
+- 2026-12-02T10:23:00-03:00 · deploy · Approve complete-deployment-approval of notification-service 0.0.35 in CircleCI · <link>
+
+## Log
+
+- 2026-12-02T10:23:00-03:00 needs_you: approve deploy notification-service 0.0.35 (CircleCI)
+- 2026-12-02T10:41:00-03:00 answered: deploy approved by the user
+```
+
+- The section title follows `JIDOKA_LANGUAGE`: `## Precisa de você` in
+  `pt-BR`, `## Needs you` in `en`.
+- One bullet per open item: `<time> · <kind> · <what the user must do> ·
+  <where>`. `<kind>` is one word: `deploy`, `decision`, `question`,
+  `permission`, `review`, or `other`. `<where>` is a link, a path, or a tab,
+  and may be left out.
+- `status` is `blocked` while the section has an item, and `idle` when it is
+  empty. Never `done`: the file stays.
+- Add a Log line `needs_you: <what>` when you add an item, and
+  `answered: <what the user said or did>` when you remove one. Take the time
+  from `date +%FT%T%z`.
+- Write only this file and the state files you create at intake. The Leads
+  own their own state files.
 
 ## Close
 

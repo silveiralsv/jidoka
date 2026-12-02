@@ -32,7 +32,7 @@ flowchart LR
 
 Run `/jidoka` in a Herdr tab. That session becomes the CTO of the space. The work has three levels, no more:
 
-1. **CTO**: one session per Herdr space, started with `/jidoka`. It takes tickets, opens one Lead tab per ticket, keeps the queue and the status board, checks for conflicts between tickets, and relays each plan and blocker to you. It never reviews code.
+1. **CTO**: one session per Herdr space, started with `/jidoka`. It takes tickets, opens one Lead tab per ticket, keeps the queue and the status board, checks for conflicts between tickets, and relays each plan and blocker to you. It never reviews code. What it needs from you that is not a Lead's (a deploy to approve, a decision) also goes in its asks file, `~/claude-workflows/CTO-<repo>/state.md`, so the board and the dashboard show it.
 2. **Lead**: one session per ticket, in its own tab. It runs `orchestrated-development` and owns the ticket from plan to merged pull request.
 3. **Workers**: five subagents. The Lead calls them; they never get a tab.
 
