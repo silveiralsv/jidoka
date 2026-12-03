@@ -20,7 +20,7 @@ const data = () => import("../lib/data");
 // CTO-olympus (pt-BR, new format): open items a1 (no "Depois da resposta") and a3; Log needs_you a1, a2, a3,
 // answered a2, answered a9 (no needs_you a9), and two old lines without id (needs_you with no item, answered).
 // CTO-affinity-platform (en, new format): open item a7. CTO-legacy-app (old format, no ids, no live CTO): 2 items.
-// APO-9301 (plan_ready) and APO-9302 (implementing) are Lead tickets.
+// APO-9301 (plan_ready), APO-9302 (implementing) and APO-9303 (on_hold, waits for another person) are Lead tickets.
 const ROOT = `${FIXTURES}cto-ask-id/workflows`;
 // The olympus CTO screen: "Re: a2", "Re: a3" (twice), "Re: a31", an hc message from a Lead, and the CTO answers.
 const SCREEN = readFileSync(`${FIXTURES}cto-ask-id/screen-cto.txt`, "utf8");
@@ -190,8 +190,8 @@ describe("AC2: the state of an ask in the Log (getLog)", () => {
   it("AC2: the lines of Lead tickets have no ask state and no ref", async () => {
     setHerdrRunner(missing);
     const { getLog } = await data();
-    const rows = (await getLog(q)).filter((e: Row) => !e.ticket.startsWith("CTO-")).map(view);
-    expect(rows).toHaveLength(4);
+    const rows = (await getLog(q)).filter((e: Row) => !e.ticket.startsWith("CTO-")).map(view); // APO-9301, APO-9302, APO-9303: 2 lines each
+    expect(rows).toHaveLength(6);
     for (const r of rows) expect(r).toMatchObject({ id: null, ask: null, ref: null, answer: null });
   });
 });
@@ -213,14 +213,25 @@ describe("AC3: the needs-you filter counts the open asks", () => {
     expect(you.filter((e: Row) => e.ticket.startsWith("CTO-"))).toHaveLength(5);
   });
 
-  it("AC3: the lines of Lead tickets stay as before: every line of a ticket that waits for you", async () => {
+  it("AC3: a Lead ticket that waits for you is one row, its latest line; an on_hold ticket is not there", async () => {
     setHerdrRunner(missing);
     const { getLog } = await data();
     const you = await getLog({ ...q, kind: "you" });
+    // APO-9301 is plan_ready (2 lines). APO-9303 is on_hold: it waits for another person, not for you.
     expect(you.filter((e: Row) => !e.ticket.startsWith("CTO-")).map((e: Row) => [e.ticket, e.text])).toEqual([
       ["APO-9301", "plan_ready: plan.md (1 decision for Lucas)"],
-      ["APO-9301", "queued by the CTO"],
     ]);
+    // The other filters keep every line of the ticket.
+    const all = await getLog({ ...q, kind: "all" });
+    expect(all.filter((e: Row) => e.ticket === "APO-9301")).toHaveLength(2);
+    expect(all.filter((e: Row) => e.ticket === "APO-9303").map((e: Row & { stage?: string | null }) => e.stage)).toEqual([null, "on_hold"]);
+  });
+
+  it("an on_hold ticket does not wait for you in Overview and is not a live Lead", async () => {
+    setHerdrRunner(missing);
+    const { getOverview } = await data();
+    const o = await getOverview(q);
+    expect(o).toMatchObject({ waitingPlans: 1, waitingBlocked: 0 }); // APO-9301 only
   });
 });
 
