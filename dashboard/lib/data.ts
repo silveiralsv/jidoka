@@ -13,7 +13,8 @@ export type Query = { cto: string; days: number; now?: Date };
 export type Bucket = { key: string; cost: number; tokens: number };
 
 const WAITING = new Set(["plan_ready", "design_ready", "blocked"]);
-const IDLE = new Set(["", "done", "cancelled", "queued"]);
+// on_hold: the ticket waits for another person (a teammate, another team), not for you and not for a Lead.
+const IDLE = new Set(["", "done", "cancelled", "queued", "on_hold"]);
 
 const obsidian = (path: string) => `obsidian://open?path=${encodeURIComponent(path)}`;
 
@@ -416,7 +417,7 @@ export async function getCosts({ cto, days, now = new Date() }: Query) {
 const STAGES = new Set([
   "queued", "planning", "designing", "design_ready", "plan_ready", "testing", "implementing", "verifying",
   "publishing", "pr_open", "monitoring", "promoting", "done", "blocked", "failed", "cancelled", "closed",
-  "paused", "merged", "needs_you", "answered", // the last two: CTO asks file lines
+  "paused", "on_hold", "merged", "needs_you", "answered", // the last two: CTO asks file lines
 ]);
 const ALIASES: Record<string, string> = {
   test: "testing",
@@ -455,8 +456,8 @@ export function stageOf(line: string): string | null {
 export type LogKind = "all" | "you" | "gates" | "prs";
 const KIND: Record<LogKind, (e: { stage: string | null; text: string; status: string; ask: AskState }, s: State) => boolean> = {
   all: () => true,
-  // What needs you now: from a CTO asks file, its open asks; from a ticket, every line while its status waits for you
-  // (as Overview "waiting").
+  // What needs you now: from a CTO asks file, its open asks; from a ticket, its latest line while its status waits for
+  // you (as Overview "waiting"; getLog keeps one line per ticket).
   you: (e, s) => (s.type === "cto" ? e.ask === "open" : WAITING.has(e.status)),
   gates: (e) => /\bgates?\b/i.test(e.text),
   prs: (e) => e.stage === "pr_open" || e.stage === "merged" || /\/pull\/\d+|\bmerg/i.test(e.text),
@@ -514,13 +515,16 @@ export async function getLog({ cto, days, now = new Date(), q, kind = "all" }: Q
     .filter((s) => inCto(cto, ctx.ctoOf(s)))
     .flatMap((s) => {
       const ids = logIds(s);
-      return s.log
+      const rows = s.log
         .filter((l): l is { at: Date; text: string } => p.has(l.at))
         .map((l) => {
           const stage = stageOf(l.text);
           return { at: l.at, text: l.text, ticket: s.ticket, cto: ctx.ctoOf(s) ?? "", url: s.url, status: s.status, stage, ...askOf(s, ids, l, stage) };
         })
         .filter((e) => keep(e, s));
+      // A ticket that waits for you is one thing to do: only its latest line, so the count is the number of tickets.
+      if (kind !== "you" || s.type === "cto" || rows.length < 2) return rows;
+      return [rows.reduce((a, b) => (b.at >= a.at ? b : a))];
     })
     .filter((e) => !needle || e.text.toLowerCase().includes(needle) || e.ticket.toLowerCase().includes(needle))
     .sort((a, b) => b.at.getTime() - a.at.getTime());

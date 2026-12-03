@@ -26,6 +26,7 @@ const STAGE_STYLE: Record<string, string> = {
   pr_open: "bg-secondary text-secondary-foreground",
   closed: "bg-secondary text-secondary-foreground",
   cancelled: "bg-secondary text-secondary-foreground",
+  on_hold: "bg-secondary text-secondary-foreground",
   approved: "bg-secondary text-secondary-foreground",
   // CTO asks file lines
   needs_you: "bg-destructive text-background",

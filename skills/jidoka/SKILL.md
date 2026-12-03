@@ -220,7 +220,11 @@ updated: 2026-11-10T14:05:00-03:00
 
 `status` is one of `queued`, `planning`, `designing`, `design_ready`,
 `plan_ready`, `testing`, `implementing`, `verifying`, `publishing`,
-`pr_open`, `promoting`, `done`, `blocked`, `failed`, `cancelled`. `updated` is an ISO 8601 time. For a `plan-only`
+`pr_open`, `promoting`, `done`, `blocked`, `on_hold`, `failed`, `cancelled`. `updated` is an ISO 8601 time.
+`blocked` means the user must act (a permission, a question, a choice).
+A ticket that waits for another person (a teammate, another team, an
+outside event) is `on_hold`, never `blocked`: the dashboard counts
+`blocked` as "needs you". Its Log line says who it waits for and why. For a `plan-only`
 ticket, set `worktree: none`. Without a ticket link, set `url: none`. The Lead sets `pr`
 to the pull request URL when it opens one. The `cto-board`
 pane shows the title and links the ticket id to `url`.

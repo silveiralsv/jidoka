@@ -273,6 +273,7 @@
       "blocked": "blocker",
       "cancelled": "cancelled",
       "paused": "paused",
+      "on_hold": "on hold",
       "merged": "merged",
       "gate": "gate",
       "approved": "approved",
