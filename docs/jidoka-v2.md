@@ -43,7 +43,13 @@ a person must act.
 2. The CTO creates the work order's `state.md` (`status: planning`) and opens
    a Planner tab.
 3. The Planner understands the work, draws the Paper design when there is a
-   screen, writes `goal.md` and `plan.md`, and splits a parent into children.
+   screen, and writes `goal.md` and `plan.md`.
+   - A ticket that belongs to a project, an epic, or a parent ticket: the
+     Planner plans the parent, not the ticket alone.
+   - A parent with no child tickets yet (only the investigation and the
+     summary): the plan's `B · Tickets` proposes the split, with what each
+     child depends on. After the approval (or the veto window), the Planner
+     creates the child tickets in the tracker (Linear or Shortcut).
 4. The Planner scores the plan (section 6) and writes the score to the state
    file.
    - Score 8 or more, and no red blast radius: it opens the auto-intake veto
@@ -53,7 +59,8 @@ a person must act.
 5. The Planner sets `ready` and sends `READY` to the CTO. The CTO closes the Planner's tab.
 6. The CTO starts a ready work order when the Lead limit allows it and its
    planned files do not overlap a running work order (section 7). For a
-   parent, it starts the children in the order of the plan's `B · Tickets`.
+   parent, it starts every child whose dependencies are done, in parallel
+   (section 7).
 7. The Lead runs the loop. On a hard block it writes an ask to its state file
    (section 5) and waits. The user answers in the dashboard, which sends the
    answer to that Lead with `hc send`.
@@ -108,6 +115,10 @@ not reproduce (gate 2) scores 0 on Clear goal.
 
 - Input: the `status` and `planned_files` of every work order in the space,
   and the `## Files touched` of every running Lead.
+- Parallel: the plan's `B · Tickets` says what each child depends on. A
+  child with no open dependency starts at once, next to its siblings. A child
+  that depends on another starts after that one is `done` (merged). So three
+  independent children run together, and the rest unblock one by one.
 - Conflict: two work orders whose planned or touched files overlap. The later
   one waits (`running` is not set) until the first is `done`. The dashboard
   shows "na fila · CTO segurou" with the other work order.
@@ -158,7 +169,14 @@ sets of rules in one session. So there is no migration of running work:
    state files as read-only cards, without a score.
 4. When no v1 Lead is live, `main` gets v2, and the v1 CTO closes.
 
-## 10. Answered
+## 10. Open
+
+1. What runs after the approval of a parent: all the children (in dependency
+   order, in parallel where they can), or only the ones the user picks (one
+   ticket, a series, the whole project)? Proposal: all by default, and the
+   parent page lets the user pick a subset before it starts.
+
+## 11. Answered
 
 1. One Planner tab per work order.
 2. A parent work order with a score of 8 or more runs on its own. A deviation
