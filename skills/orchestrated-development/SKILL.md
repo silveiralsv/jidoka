@@ -635,9 +635,16 @@ steps 1–3, and the plan is approved. Rules:
      subagent, not in this session. Otherwise ask the user.
    - `CI_GREEN`, an approval, or `TIMEOUT`: start the watcher again.
 
-   When the repository has a post-PR policy (for example a babysit or
-   autopilot skill), follow it for what to do. Wait between its steps with
-   `pr-watch.sh` or the skill's own watcher, never with a scheduler job.
+   Post-PR skill. The brief's `Post-PR skill: /<skill>` line, or a later
+   message `Post-PR skill changed: /<skill>` (or `default`), is the user's
+   setting for this repository. With a skill: after `PR_OPEN`, invoke it with
+   the Skill tool and the pull request URL, and follow it instead of the
+   watcher loop above, until the pull request is merged or closed. Then do
+   the `MERGED` or `CLOSED` steps above. With `default` or no line: use the
+   watcher loop. When the setting changes while you wait, switch at once.
+   Other post-PR policies of the repository (its `CLAUDE.md`) still apply.
+   Wait between steps with `pr-watch.sh` or the skill's own watcher, never
+   with a scheduler job.
 
    Never send `DONE` while the pull request is open, even when the checks
    pass and only a human review remains. Never merge it yourself, unless the

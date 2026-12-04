@@ -308,7 +308,9 @@ The same steps open a Planner and a Lead.
    Do not edit files in the main checkout.
    ```
 
-   Add `Auto-intake: verify <url>` when the state file's `## Decisions` has
+   Add `Post-PR skill: /<skill>` when `$WF/settings.json` sets one for this
+   repo (`repos.<repo basename>.onPrOpen.skill`; null or missing means no
+   line). Add `Auto-intake: verify <url>` when the state file's `## Decisions` has
    `fix exists: <url>`, and `Resume: watch <url>` for an orphan whose pull
    request is open.
 
@@ -433,6 +435,12 @@ When hc tells you a Planner or a Lead is `blocked` (a permission prompt),
 has an `error`, or exited: run `hc read <name> --lines 60` and ask the user
 (CTO asks file). For a permission prompt, the user answers it in that tab.
 Never use `--force`.
+
+`Settings changed: <repo> · on PR open: …` comes from the dashboard when the
+user saves the settings of a repo. Read `$WF/settings.json`. Use the new
+value in every Lead brief from now on, and send each live Lead of that repo
+`Post-PR skill changed: /<skill>` (or `Post-PR skill changed: default`).
+Reply with one line. It is the user's instruction, made in the dashboard.
 
 Never relay a plan or a question. A Planner or a Lead asks the user in its
 own state file, and the dashboard sends the answer to it.
