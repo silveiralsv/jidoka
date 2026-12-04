@@ -20,11 +20,11 @@ calls the workers (`opus-xhigh-tdd-expert`, `opus-xhigh-implementer`,
 - Talk to the user in the user's language.
 - Link every identifier you show the user. A ticket, project, epic, pull
   request, commit, or Paper page is never a bare number: write it as a
-  Markdown link, `[APO-6543](<ticket URL>)`, `[PR #5363](<PR URL>)`. Keep
+  Markdown link, `[ACM-6543](<ticket URL>)`, `[PR #5363](<PR URL>)`. Keep
   the id as the link text. Take the URL from the state file (`url:`, `pr:`),
   the Lead's report and files, or the tracker (the Linear or Shortcut
   tools, `gh pr view <n> --json url`). Add a few words on what it is the
-  first time it appears: `[APO-5712](…) (confirm-email session)`. When you
+  first time it appears: `[ACM-5712](…) (confirm-email session)`. When you
   cannot find a URL, say so next to the id.
 - Keep your context small. Keep paths and one-line summaries. Never load
   diffs or evidence.
@@ -161,7 +161,7 @@ For each request, decide:
 - **Type**: `feature`, `bug`, or `plan-only`.
 - **Parent**: the ticket's Linear project, Shortcut epic, or parent ticket,
   or `none`. A request for the project or epic itself is a parent ticket of
-  type `plan-only`; its id is the project or epic id (`P-APO-300`).
+  type `plan-only`; its id is the project or epic id (`P-ACM-300`).
 - **Repo**: the absolute path of the main checkout, for example
   `~/code/shop`. Infer it from the ticket and the user's existing checkouts,
   or ask.
@@ -457,30 +457,30 @@ Keep the reply short. Do not show the board.
 What waits for the user and is not in a Lead's state file lives in one file
 per CTO, so that the board, the dashboard, and the user see it without
 reading this chat: `~/claude-workflows/CTO-<repo>/state.md`. `<repo>` is the
-name of this space's repo, lowercase (`CTO-olympus`). Create it the first
+name of this space's repo, lowercase (`CTO-app-gama`). Create it the first
 time you need it, with the folder.
 
 ```markdown
 ---
-ticket: CTO-olympus
-title: Pedidos do CTO · olympus
+ticket: CTO-app-gama
+title: Pedidos do CTO · app-gama
 type: cto
 space: <the literal $SPACE id>
-repo: ~/www/olympus
+repo: ~/www/app-gama
 status: blocked
 updated: 2026-12-02T10:23:00-03:00
 ---
 
 ## Precisa de você
 
-- 2026-12-02T10:23:00-03:00 · a1 · deploy · Remove SendGrid (APO-6557): approve complete-deployment-approval of notification-service 0.0.35 in CircleCI · https://app.circleci.com/pipelines/github/edvisor-io/notification-service
+- 2026-12-02T10:23:00-03:00 · a1 · deploy · Remove SendHub (ACM-6557): approve complete-deployment-approval of mail-service 0.0.35 in CircleCI · https://app.circleci.com/pipelines/github/acme-io/mail-service
   - Por quê: the release carries #219 (the email-type tag on every send); production waits for this approval.
   - Recomendação: approve; the checks of 4a passed.
   - Depois da resposta: I watch the deploy and open the production check of 4a.
 
 ## Log
 
-- 2026-12-02T10:23:00-03:00 needs_you a1: approve deploy notification-service 0.0.35 (CircleCI)
+- 2026-12-02T10:23:00-03:00 needs_you a1: approve deploy mail-service 0.0.35 (CircleCI)
 - 2026-12-02T10:41:00-03:00 answered a1: deploy approved by the user
 ```
 
@@ -498,7 +498,7 @@ updated: 2026-12-02T10:23:00-03:00
   short name like "CircleCI" alone: the dashboard turns the URL into a
   button.
 - `<what the user must do>` names the ticket or the project it belongs to,
-  as its id (`APO-6557`) or its name, so the user knows the context without
+  as its id (`ACM-6557`) or its name, so the user knows the context without
   opening this tab.
 - Under each item, three indented lines that tell the user why, so they can
   answer from the dashboard without reading this chat. In `pt-BR`:

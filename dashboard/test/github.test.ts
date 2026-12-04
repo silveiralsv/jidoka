@@ -21,14 +21,14 @@ it("AC5: github parser maps search + view, missing gh returns empty with flag", 
   expect(r.prs).toHaveLength(3);
   // CI: any failed check = failure; else any check not finished = pending; else success.
   expect(byNumber(r.prs, 7001)).toMatchObject({
-    repo: "example-org/olympus",
+    repo: "example-org/app-gama",
     title: "Cache the agency profile read",
-    url: "https://github.com/example-org/olympus/pull/7001",
+    url: "https://github.com/example-org/app-gama/pull/7001",
     isDraft: false,
     ci: "failure",
     review: "CHANGES_REQUESTED",
   });
-  expect(byNumber(r.prs, 3501)).toMatchObject({ repo: "example-org/affinity-platform", ci: "success", review: "APPROVED" });
+  expect(byNumber(r.prs, 3501)).toMatchObject({ repo: "example-org/app-alfa", ci: "success", review: "APPROVED" });
   // An empty reviewDecision is no decision.
   expect(byNumber(r.prs, 12)).toMatchObject({ repo: "example-user/dotfiles", isDraft: true, ci: "pending", review: null });
 
@@ -45,8 +45,8 @@ it("AC5: each PR shows the ticket and CTO whose state.md cites it", async () => 
   const r = await getPrs({ cto: "all" });
 
   expect(r.available).toBe(true);
-  expect(byNumber(r.prs, 7001)).toMatchObject({ ticket: "APO-9002", cto: "olympus" });
-  expect(byNumber(r.prs, 3501)).toMatchObject({ ticket: "sc-20002", cto: "affinity-platform" });
+  expect(byNumber(r.prs, 7001)).toMatchObject({ ticket: "ACM-9002", cto: "app-gama" });
+  expect(byNumber(r.prs, 3501)).toMatchObject({ ticket: "sc-20002", cto: "app-alfa" });
   expect(byNumber(r.prs, 12)).toMatchObject({ ticket: null, cto: null });
 
   setRunner(missing);

@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { getCosts, getCtos, getLog, getOverview, getPlans, getPrs } from "../lib/data";
 import { setRunner as setHerdrRunner } from "../lib/sources/herdr";
 import { setRunner as setGithubRunner } from "../lib/sources/github";
-import { NOW, SP_AFFINITY, SP_OLYMPUS, ghRecorded, missing } from "./helpers";
+import { NOW, SP_ALFA, SP_GAMA, ghRecorded, missing } from "./helpers";
 
 // No hc: CTOs are the spaces of the state.md files, named by their most common repo.
 beforeAll(() => {
@@ -21,9 +21,9 @@ describe("overview", () => {
   it("AC1: overview counts auto-intake, stopped, delivered and per-day series", async () => {
     const o = await getOverview({ cto: "all", days: 14, now: NOW });
 
-    // auto-intake: APO-9001, APO-9002, sc-20004 (APO-9004 is before the period; sc-20003 has no plan yet).
-    // stopped: APO-9003 (gate 4 said no), APO-9005, sc-20001; sc-20002 is a child of an approved parent.
-    // delivered: APO-9001, sc-20004 (APO-9004 is done before the period). waiting: APO-9003, APO-9005.
+    // auto-intake: ACM-9001, ACM-9002, sc-20004 (ACM-9004 is before the period; sc-20003 has no plan yet).
+    // stopped: ACM-9003 (gate 4 said no), ACM-9005, sc-20001; sc-20002 is a child of an approved parent.
+    // delivered: ACM-9001, sc-20004 (ACM-9004 is done before the period). waiting: ACM-9003, ACM-9005.
     expect(counts(o)).toEqual({ autoIntake: 3, stopped: 3, delivered: 2, waiting: 2 });
 
     expect(o.series).toHaveLength(14);
@@ -45,8 +45,8 @@ describe("overview", () => {
 
     expect(o.byCto).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ cto: "olympus", autoIntake: 2, stopped: 2, delivered: 1, waiting: 2 }),
-        expect.objectContaining({ cto: "affinity-platform", autoIntake: 1, stopped: 1, delivered: 1, waiting: 0 }),
+        expect.objectContaining({ cto: "app-gama", autoIntake: 2, stopped: 2, delivered: 1, waiting: 2 }),
+        expect.objectContaining({ cto: "app-alfa", autoIntake: 1, stopped: 1, delivered: 1, waiting: 0 }),
       ]),
     );
 
@@ -61,27 +61,27 @@ describe("cto filter", () => {
     const ctos = await getCtos();
     const named = ctos.map(({ name, space }: { name: string; space: string }) => ({ name, space }));
     expect(named.sort((a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name))).toEqual([
-      { name: "affinity-platform", space: SP_AFFINITY },
-      { name: "olympus", space: SP_OLYMPUS },
+      { name: "app-alfa", space: SP_ALFA },
+      { name: "app-gama", space: SP_GAMA },
     ]);
   });
 
   it("AC3: cto filter keeps only that space", async () => {
-    const q = { cto: "olympus", days: 14, now: NOW };
+    const q = { cto: "app-gama", days: 14, now: NOW };
     const [o, log, plans, costs, prs] = await Promise.all([getOverview(q), getLog(q), getPlans(q), getCosts(q), getPrs(q)]);
 
     expect(counts(o)).toEqual({ autoIntake: 2, stopped: 2, delivered: 1, waiting: 2 });
     expect(o.series.reduce((n: number, d: { auto: number }) => n + d.auto, 0)).toBe(2);
 
     expect(log).toHaveLength(17);
-    expect(log.every((e: { cto: string }) => e.cto === "olympus")).toBe(true);
+    expect(log.every((e: { cto: string }) => e.cto === "app-gama")).toBe(true);
 
-    expect(plans.plans.map((p: { ticket: string }) => p.ticket).sort()).toEqual(["APO-9001", "APO-9003"]);
+    expect(plans.plans.map((p: { ticket: string }) => p.ticket).sort()).toEqual(["ACM-9001", "ACM-9003"]);
 
     expect(costs.total.cost).toBeCloseTo(0.135, 9);
     expect(prs.prs.map((p: { number: number }) => p.number)).toEqual([7001]);
 
-    const other = { cto: "affinity-platform", days: 14, now: NOW };
+    const other = { cto: "app-alfa", days: 14, now: NOW };
     expect(counts(await getOverview(other))).toEqual({ autoIntake: 1, stopped: 1, delivered: 1, waiting: 0 });
     expect((await getCosts(other)).total.cost).toBeCloseTo(0.015, 9);
     expect(await getLog(other)).toHaveLength(11);
@@ -92,17 +92,17 @@ describe("log", () => {
   it("AC8: log merged newest first, text filter", async () => {
     const log = await getLog({ cto: "all", days: 14, now: NOW });
 
-    // 28 timed lines in the period; APO-9004 is before it and "- see blocked.md" has no time.
+    // 28 timed lines in the period; ACM-9004 is before it and "- see blocked.md" has no time.
     expect(log).toHaveLength(28);
     const times = log.map((e: { at: Date | string }) => new Date(e.at).getTime());
     expect(times).toEqual([...times].sort((a, b) => b - a));
-    expect(log[0]).toMatchObject({ ticket: "sc-20003", cto: "affinity-platform", text: "queued by the CTO (auto-intake watch)" });
-    expect(log[1]).toMatchObject({ ticket: "APO-9003", cto: "olympus", text: "plan_ready: plan.md (2 decisions for Lucas)" });
-    expect(log.some((e: { ticket: string }) => e.ticket === "APO-9004")).toBe(false);
+    expect(log[0]).toMatchObject({ ticket: "sc-20003", cto: "app-alfa", text: "queued by the CTO (auto-intake watch)" });
+    expect(log[1]).toMatchObject({ ticket: "ACM-9003", cto: "app-gama", text: "plan_ready: plan.md (2 decisions for Alex)" });
+    expect(log.some((e: { ticket: string }) => e.ticket === "ACM-9004")).toBe(false);
 
     // The filter ignores case.
     const approved = await getLog({ cto: "all", days: 14, now: NOW, q: "AUTO-APPROVED" });
-    expect(approved.map((e: { ticket: string }) => e.ticket).sort()).toEqual(["APO-9001", "APO-9002", "sc-20004"]);
+    expect(approved.map((e: { ticket: string }) => e.ticket).sort()).toEqual(["ACM-9001", "ACM-9002", "sc-20004"]);
     expect(approved.length).toBeLessThan(log.length);
   });
 });

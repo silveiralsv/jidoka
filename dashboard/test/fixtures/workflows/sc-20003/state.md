@@ -4,8 +4,8 @@ title: Quote documents
 url: https://app.shortcut.com/example/story/20003
 type: feature
 space: sp9f8e7d6c5b4a39281706f5e4d3c2b1a0
-repo: /Users/lucas/www/affinity-platform
-worktree: /Users/lucas/www/affinity-platform-sc-20003
+repo: /Users/dev/www/app-alfa
+worktree: /Users/dev/www/app-alfa-sc-20003
 lead: lead-sc-20003
 pr: none
 status: queued

@@ -1,26 +1,26 @@
-  sale_payment no olympus e no notification-service.
+  sale_payment no app-gama e no mail-service.
 
 ⏺ Preciso de você:
-  - a1: aprovar o deploy da 0.0.36 do notification-service.
+  - a1: aprovar o deploy da 0.0.36 do mail-service.
   - a3: abrir o ticket de follow-up dos depósitos sem sale_payment?
 
 ✻ Worked for 2s · done 12:10 PM
 
-❯ Re: a2 · question · a fala do TL vale como o OK do Marketing para o P11 (APO-9302)?: Sim, vale.
+❯ Re: a2 · question · a fala do TL vale como o OK do Marketing para o P11 (ACM-9302)?: Sim, vale.
 
 ⏺ Anotei: a fala do TL vale como o OK do Marketing para o P11.
 
-⏺ Update(/Users/lucas/claude-workflows/CTO-olympus/state.md)
-  ⎿  Updated /Users/lucas/claude-workflows/CTO-olympus/state.md with 1 addition
+⏺ Update(/Users/dev/claude-workflows/CTO-app-gama/state.md)
+  ⎿  Updated /Users/dev/claude-workflows/CTO-app-gama/state.md with 1 addition
 
-❯ Re: a3 · decision · Remove SendGrid (APO-6557): abrir ticket de follow-up dos 68% de depósitos sem sale_payment?: Me explica melhor
+❯ Re: a3 · decision · Remove SendHub (ACM-6557): abrir ticket de follow-up dos 68% de depósitos sem sale_payment?: Me explica melhor
 
-⏺ Bash(gh pr view 5463 -R example-org/olympus --json title,state)
+⏺ Bash(gh pr view 5463 -R example-org/app-gama --json title,state)
   ⎿  {
        "state": "MERGED"
      }
 
-⏺ A #5463 tira o SendGrid do olympus. Em 68% dos depósitos não há sale_payment,
+⏺ A #5463 tira o SendHub do app-gama. Em 68% dos depósitos não há sale_payment,
   então o e-mail de depósito pago não sai.
 
 ⏺ Minha recomendação: abrir um ticket separado. Ele não bloqueia o P11.
@@ -35,14 +35,14 @@
 
 ⏺ Resposta ao a31.
 
-❯ Re: a3 · decision · Remove SendGrid (APO-6557): abrir ticket de follow-up dos 68% de depósitos sem sale_payment?: Pode abrir
+❯ Re: a3 · decision · Remove SendHub (ACM-6557): abrir ticket de follow-up dos 68% de depósitos sem sale_payment?: Pode abrir
 
 ⏺ Abro o ticket no Linear e te mando o link.
 
-⏺ linear - save_issue (MCP)(title: "Deposits: follow-up of the missing sale_payment", team: "APO")
-  ⎿  {"identifier": "APO-6601"}
+⏺ linear - save_issue (MCP)(title: "Deposits: follow-up of the missing sale_payment", team: "ACM")
+  ⎿  {"identifier": "ACM-6601"}
 
-⏺ Ticket aberto: APO-6601.
+⏺ Ticket aberto: ACM-6601.
 
 ⏺ Bash(hc ls --json)
   ⎿  {"terminals": []}

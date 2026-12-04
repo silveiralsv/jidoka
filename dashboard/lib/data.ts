@@ -45,8 +45,8 @@ async function context() {
 
 const inCto = (cto: string, name: string | null) => cto === "all" || name === cto;
 
-// A CTO ask item by its ref: "<asks file ticket>:<id>" ("CTO-olympus:a3"), or "<asks file ticket>:<index into the
-// file's open items>" ("CTO-olympus:0") for an item without id. An open item first (an id written twice: the first
+// A CTO ask item by its ref: "<asks file ticket>:<id>" ("CTO-app-gama:a3"), or "<asks file ticket>:<index into the
+// file's open items>" ("CTO-app-gama:0") for an item without id. An open item first (an id written twice: the first
 // one), else an answered item with that id (`answered: true`). Null when none.
 export async function findAsk(ref: string) {
   const m = /^(.+):(a\d+|\d+)$/.exec(ref);
@@ -434,7 +434,7 @@ const ALIASES: Record<string, string> = {
   merge: "merged",
   plan: "planning", // "plan interview round 2: ..."
   reproduce: "planning", // a bug is reproduced before its plan
-  changes: "planning", // "CHANGES from Lucas via CTO"
+  changes: "planning", // "CHANGES from Alex via CTO"
   tdd: "testing",
   implementer: "implementing",
   verifier: "verifying",

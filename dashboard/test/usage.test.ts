@@ -35,20 +35,20 @@ it("AC6: usage dedupes repeated blocks, prices cache writes 5m/1h, subagent inhe
 
   const a = rows.find((r) => r.model === "claude-opus-5-5" && r.input === 1000)!;
   expect(a).toMatchObject({ output: 2000, cacheRead: 10000, cacheWrite5m: 4000, cacheWrite1h: 0 });
-  expect(a).toMatchObject({ role: "lead", agent: "lead", ticket: "APO-9001", skill: "orchestrated-development" });
+  expect(a).toMatchObject({ role: "lead", agent: "lead", ticket: "ACM-9001", skill: "orchestrated-development" });
   expect(a.cost).toBeCloseTo((1000 * 4 + 2000 * 20 + 10000 * 0.2 + 4000 * 4 * 1.25) / 1e6, 12); // 0.066
 
   const b = rows.find((r) => r.model === "claude-opus-5-5" && r.input === 500)!;
-  expect(b).toMatchObject({ cacheWrite5m: 0, cacheWrite1h: 3000, ticket: "APO-9001" });
+  expect(b).toMatchObject({ cacheWrite5m: 0, cacheWrite1h: 3000, ticket: "ACM-9001" });
   expect(b.cost).toBeCloseTo((500 * 4 + 1000 * 20 + 20000 * 0.2 + 3000 * 4 * 2) / 1e6, 12); // 0.05
 
   // A model without a price counts tokens and costs 0.
   const synthetic = rows.find((r) => r.model === "<synthetic>")!;
-  expect(synthetic).toMatchObject({ input: 10, output: 5, cost: 0, ticket: "APO-9001" });
+  expect(synthetic).toMatchObject({ input: 10, output: 5, cost: 0, ticket: "ACM-9001" });
 
   // The subagent transcript inherits the ticket of its session; its agent is attributionAgent.
   const sub = rows.find((r) => r.model === "claude-sonnet-5-5")!;
-  expect(sub).toMatchObject({ agent: "opus-xhigh-tdd-expert", ticket: "APO-9001" });
+  expect(sub).toMatchObject({ agent: "opus-xhigh-tdd-expert", ticket: "ACM-9001" });
   expect(sub.cost).toBeCloseTo((2000 * 2 + 1000 * 10 + 50000 * 0.1) / 1e6, 12); // 0.019
 
   // `<command-name>/jidoka` = CTO session; anything else without "State file:" = other.
@@ -68,17 +68,17 @@ it("AC6: costs by agent, CTO, skill, model and ticket over the period", async ()
   expect(c.total.cost).toBeCloseTo(0.162, 9);
   expect(c.total.tokens).toBe(205615); // in + out + cache read + cache writes
 
-  expect(bucket(c.byTicket, "APO-9001")).toMatchObject({ tokens: 94515 });
-  expect(bucket(c.byTicket, "APO-9001").cost).toBeCloseTo(0.135, 9);
+  expect(bucket(c.byTicket, "ACM-9001")).toMatchObject({ tokens: 94515 });
+  expect(bucket(c.byTicket, "ACM-9001").cost).toBeCloseTo(0.135, 9);
 
   expect(bucket(c.byAgent, "lead").cost).toBeCloseTo(0.116, 9);
   expect(bucket(c.byAgent, "opus-xhigh-tdd-expert").cost).toBeCloseTo(0.019, 9);
   expect(bucket(c.byAgent, "cto").cost).toBeCloseTo(0.015, 9);
   expect(bucket(c.byAgent, "other").cost).toBeCloseTo(0.012, 9);
 
-  expect(bucket(c.byCto, "olympus").cost).toBeCloseTo(0.135, 9);
-  // The CTO session has no ticket: its cwd is the repo of the affinity-platform state.md files.
-  expect(bucket(c.byCto, "affinity-platform").cost).toBeCloseTo(0.015, 9);
+  expect(bucket(c.byCto, "app-gama").cost).toBeCloseTo(0.135, 9);
+  // The CTO session has no ticket: its cwd is the repo of the app-alfa state.md files.
+  expect(bucket(c.byCto, "app-alfa").cost).toBeCloseTo(0.015, 9);
 
   expect(bucket(c.bySkill, "orchestrated-development").cost).toBeCloseTo(0.066, 9);
   expect(bucket(c.byModel, "claude-opus-5-5").cost).toBeCloseTo(0.116, 9);
@@ -104,7 +104,7 @@ it("RNF3: second read of an unchanged file does not parse again", async () => {
     expect(second).toEqual(first);
 
     // One file changes: only that file is parsed again.
-    const lead = join(tmp, "a/projects/-Users-lucas-www-olympus-apo-9001/11111111-1111-4111-8111-111111111111.jsonl");
+    const lead = join(tmp, "a/projects/-Users-dev-www-app-gama-acm-9001/11111111-1111-4111-8111-111111111111.jsonl");
     appendFileSync(
       lead,
       JSON.stringify({
@@ -112,7 +112,7 @@ it("RNF3: second read of an unchanged file does not parse again", async () => {
         message: { model: "claude-opus-5-5", id: "msg_H", role: "assistant", content: [], usage: { input_tokens: 1, output_tokens: 1 } },
         requestId: "req_H",
         timestamp: "2026-11-28T13:00:00.000Z",
-        cwd: "/Users/lucas/www/olympus-apo-9001",
+        cwd: "/Users/dev/www/app-gama-acm-9001",
         sessionId: "11111111-1111-4111-8111-111111111111",
       }) + "\n",
     );

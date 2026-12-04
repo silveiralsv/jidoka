@@ -33,7 +33,7 @@ with ToolSearch when they are deferred.
 ## Find the Paper file
 
 The Paper file has the same name as the repository, in lowercase, with each
-space changed to a hyphen: `meridian-app`, `jidoka`. Never look for a Paper
+space changed to a hyphen: `acme-app`, `jidoka`. Never look for a Paper
 id in the repository, and never write one there.
 
 1. `list_resources` and pick the file whose name equals the normalized

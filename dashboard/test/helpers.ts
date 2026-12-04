@@ -6,8 +6,8 @@ export const FIXTURES = fileURLToPath(new URL("./fixtures/", import.meta.url));
 export const VAULT = `${FIXTURES}vault/`;
 // 2026-12-01 18:00 at -03:00. With days = 14 the period is 2026-11-18 .. 2026-12-01 (local days, today included).
 export const NOW = new Date("2026-12-01T18:00:00-03:00");
-export const SP_OLYMPUS = "sp0a1b2c3d4e5f60718293a4b5c6d7e8f9";
-export const SP_AFFINITY = "sp9f8e7d6c5b4a39281706f5e4d3c2b1a0";
+export const SP_GAMA = "sp0a1b2c3d4e5f60718293a4b5c6d7e8f9";
+export const SP_ALFA = "sp9f8e7d6c5b4a39281706f5e4d3c2b1a0";
 
 // The runner contract of lib/sources/herdr.ts and lib/sources/github.ts: run a command, resolve with its stdout.
 export type Run = (cmd: string, args: string[]) => Promise<string>;
