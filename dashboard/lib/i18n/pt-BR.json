@@ -432,7 +432,9 @@
       "resume": "Retomar",
       "resumeSent": "RESUME enviado",
       "groupTitle": "{title} · {n} filhas esperando",
-      "seeAll": "Ver todas ›"
+      "seeAll": "Ver todas ›",
+      "blockWaiting": "Esperando · {n} filhas",
+      "loose": "Tickets soltos"
     },
     "need": {
       "pr": "PR {pr} espera a sua revisão",

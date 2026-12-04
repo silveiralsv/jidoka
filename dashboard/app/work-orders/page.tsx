@@ -36,9 +36,7 @@ export default async function WorkOrdersPage({ searchParams }: { searchParams: P
         <DoneList b={b} ctx={ctx} />
       ) : (
         <div className="flex flex-col gap-[18px] md:gap-5">
-          <RunningList list={b.running} ctx={ctx} />
-          <NeedsList list={b.needsYou} ctx={ctx} />
-          <WaitingList b={b} ctx={ctx} />
+          <Blocks b={b} ctx={ctx} />
           <Link
             href={doneHref}
             prefetch={false}
@@ -120,7 +118,8 @@ function Counts({ b, ctx, doneHref }: { b: Board; ctx: Ctx; doneHref: string }) 
 }
 
 // A list with its title: the dot and the count below md, the subtitle from md. No rows: one line.
-function Section(p: { tone: Tone; title: string; sub: React.ReactNode; count: number; rows?: number; empty: string; red?: boolean; children: React.ReactNode }) {
+function Section(p: { tone: Tone; title: string; sub: React.ReactNode; count: number; rows?: number; empty: string; red?: boolean; hideEmpty?: boolean; children: React.ReactNode }) {
+  if (p.hideEmpty && (p.rows ?? p.count) === 0) return null;
   return (
     <section className="flex flex-col gap-2">
       <header className="flex items-center gap-2 md:items-baseline md:gap-2.5">
@@ -143,10 +142,10 @@ function Section(p: { tone: Tone; title: string; sub: React.ReactNode; count: nu
 const row = "flex items-center gap-2.5 border-b border-neutral-100 px-3.5 py-3 last:border-b-0 md:gap-4 md:px-4";
 const ticketCls = "font-mono text-xs leading-4 text-auto md:w-24 md:shrink-0 md:text-[13px]";
 
-function RunningList({ list, ctx }: { list: Running[]; ctx: Ctx }) {
+function RunningList({ list, ctx, hideEmpty }: { list: Running[]; ctx: Ctx; hideEmpty?: boolean }) {
   const { t, fmt, now, query } = ctx;
   return (
-    <Section tone="running" title={t("wo.now.running")} sub={t("wo.board.runningSub")} count={list.length} empty={t("wo.board.emptyRunning")}>
+    <Section tone="running" hideEmpty={hideEmpty} title={t("wo.now.running")} sub={t("wo.board.runningSub")} count={list.length} empty={t("wo.board.emptyRunning")}>
       {list.map((r) => {
         const open = woHref(r.ticket, query);
         const who = `${r.who === "lead" ? "Lead" : "Planner"} · ${statusLabel(t, r.phase)}`;
@@ -169,7 +168,7 @@ function RunningList({ list, ctx }: { list: Running[]; ctx: Ctx }) {
               <Link href={open} prefetch={false} className="truncate text-sm leading-[18px] font-medium">
                 {r.title ?? r.ticket}
               </Link>
-              <span className="truncate text-xs leading-4 text-muted-foreground max-md:hidden">{itemSub(t, r)}</span>
+              {!hideEmpty && <span className="truncate text-xs leading-4 text-muted-foreground max-md:hidden">{itemSub(t, r)}</span>}
               {last && <span className="truncate text-xs leading-4 text-muted-foreground md:hidden">{last}</span>}
             </div>
             <span className="w-[190px] shrink-0 text-[13px] leading-4 max-md:hidden">{who}</span>
@@ -181,10 +180,10 @@ function RunningList({ list, ctx }: { list: Running[]; ctx: Ctx }) {
   );
 }
 
-function NeedsList({ list, ctx }: { list: Need[]; ctx: Ctx }) {
+function NeedsList({ list, ctx, hideEmpty }: { list: Need[]; ctx: Ctx; hideEmpty?: boolean }) {
   const { t, query } = ctx;
   return (
-    <Section tone="needs" red title={t("wo.now.needs_you")} sub={t("wo.board.needsYouSub")} count={list.length} empty={t("wo.board.emptyNeedsYou")}>
+    <Section tone="needs" red hideEmpty={hideEmpty} title={t("wo.now.needs_you")} sub={t("wo.board.needsYouSub")} count={list.length} empty={t("wo.board.emptyNeedsYou")}>
       {list.map((n, i) => (
         <div key={`${n.ticket}-${n.kind}-${n.ref ?? i}`} className={cn(row, "border-destructive-muted md:h-[52px] md:py-0")}>
           <span className="size-2.5 shrink-0 rounded-full bg-destructive max-md:hidden" aria-hidden />
@@ -228,6 +227,79 @@ function NeedAction({ n, ctx }: { n: Need; ctx: Ctx }) {
       </Link>
     );
   return null;
+}
+
+// One block per open parent, with its children inside (running, needs you, a waiting summary); then the tickets
+// without a parent in the three lists. Blocks that need you come first, then the ones running.
+function Blocks({ b, ctx }: { b: Board; ctx: Ctx }) {
+  const { t, fmt, query, owner } = ctx;
+  const of = (ticket: string) => b.parentOf[ticket] ?? null;
+  const blocks = b.blocks
+    .map((p) => {
+      const running = b.running.filter((r) => of(r.ticket) === p.ticket);
+      const needs = b.needsYou.filter((n) => n.ticket === p.ticket || of(n.ticket) === p.ticket);
+      const waiting = b.waiting.items.filter((w) => of(w.ticket) === p.ticket);
+      return { p, running, needs, waiting };
+    })
+    .filter((x) => x.running.length + x.needs.length + x.waiting.length + x.p.paused > 0)
+    .sort((a, c) => Number(c.needs.length > 0) - Number(a.needs.length > 0) || Number(c.running.length > 0) - Number(a.running.length > 0));
+  const loose = {
+    running: b.running.filter((r) => !of(r.ticket)),
+    needs: b.needsYou.filter((n) => !of(n.ticket) && !b.blocks.some((p) => p.ticket === n.ticket)),
+    waiting: (() => {
+      const items = b.waiting.items.filter((w) => !of(w.ticket));
+      return { ...b, counts: { ...b.counts, waiting: items.length }, waiting: { parents: [], items } };
+    })(),
+  };
+  return (
+    <>
+      {blocks.map(({ p, running, needs, waiting }) => {
+        const open = woHref(p.ticket, query);
+        const why = REASONS.map((k) => [k, waiting.filter((w) => w.reason.kind === k).length] as const)
+          .filter(([, n]) => n > 0)
+          .map(([k, n]) => `${n} ${t(`wo.reason.short.${k}`)}`)
+          .join(" · ");
+        const waitCount = waiting.length + p.paused;
+        return (
+          <section key={p.ticket} className="flex flex-col gap-3 rounded-2xl border p-3 md:p-4">
+            <header className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <Link href={open} prefetch={false} className="font-mono text-xs leading-4 text-auto">
+                {p.ticket}
+              </Link>
+              <Link href={open} prefetch={false} className="min-w-0 grow truncate text-base leading-5 font-semibold">
+                {p.title ?? p.ticket}
+              </Link>
+              <span className="text-xs leading-4 text-muted-foreground">
+                {[p.repo, t("wo.now.doneOf", { done: p.done, total: p.total })].filter(Boolean).join(" · ")}
+              </span>
+            </header>
+            <RunningList list={running} ctx={ctx} hideEmpty />
+            <NeedsList list={needs} ctx={ctx} hideEmpty />
+            {waitCount > 0 && (
+              <RowLink href={open} className={cn(row, "rounded-xl border md:h-[52px] md:py-0")}>
+                <Dot tone="waiting" className="size-2.5" />
+                <div className="flex min-w-0 grow flex-col gap-0.5">
+                  <span className="text-sm leading-[18px] font-medium">{t("wo.board.blockWaiting", { n: waitCount })}</span>
+                  <span className="truncate text-xs leading-4 text-neutral-600">
+                    {p.onHold ? [p.since ? t("wo.board.since", { when: fmt.date(p.since) }) : t("wo.reason.project_on_hold"), p.holdText].filter(Boolean).join(": ") : why}
+                  </span>
+                </div>
+                {p.onHold && owner ? <ResumeButton ticket={p.ticket} /> : <span className="shrink-0 text-xs font-medium">{t("wo.board.seeAll")}</span>}
+              </RowLink>
+            )}
+          </section>
+        );
+      })}
+      {(loose.running.length + loose.needs.length + loose.waiting.waiting.items.length > 0 || blocks.length === 0) && (
+        <>
+          {blocks.length > 0 && <h2 className="pt-2 text-base leading-5 font-semibold">{t("wo.board.loose")}</h2>}
+          <RunningList list={loose.running} ctx={ctx} />
+          <NeedsList list={loose.needs} ctx={ctx} />
+          <WaitingList b={loose.waiting} ctx={ctx} />
+        </>
+      )}
+    </>
+  );
 }
 
 function WaitingList({ b, ctx }: { b: Board; ctx: Ctx }) {

@@ -432,7 +432,9 @@
       "resume": "Resume",
       "resumeSent": "RESUME sent",
       "groupTitle": "{title} · {n} children waiting",
-      "seeAll": "See all ›"
+      "seeAll": "See all ›",
+      "blockWaiting": "Waiting · {n} children",
+      "loose": "Tickets without a project"
     },
     "need": {
       "pr": "PR {pr} waits for your review",

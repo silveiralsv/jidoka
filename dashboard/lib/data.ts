@@ -773,6 +773,26 @@ export async function getBoard({ cto, days, now = new Date() }: Query) {
       };
     });
   done.sort((a, b) => (b.at?.getTime() ?? 0) - (a.at?.getTime() ?? 0));
+  // One block per open parent: its children are shown inside it on the board. parentOf: child ticket -> parent.
+  const parentOf: Record<string, string> = {};
+  for (const s of mine) if (s.parent && !isParent(s)) parentOf[s.ticket] = s.parent;
+  const blocks = mine
+    .filter((s) => isParent(s) && !CLOSED.has(s.status))
+    .map((s) => {
+      const kids = childrenOf(ctx.states, s).filter(notDropped);
+      const hold = s.status === "on_hold" ? said(s, "on_hold") : null;
+      return {
+        ticket: s.ticket,
+        title: s.title,
+        repo: s.repo ? basename(s.repo) : null,
+        onHold: s.status === "on_hold",
+        since: hold?.at ?? null,
+        holdText: hold?.text ?? null,
+        done: kids.filter((c) => c.status === "done").length,
+        total: kids.length,
+        paused: s.status === "on_hold" ? kids.filter((c) => !CLOSED.has(c.status)).length : 0,
+      };
+    });
   const today = dayKey(now);
   return {
     counts: {
@@ -786,6 +806,8 @@ export async function getBoard({ cto, days, now = new Date() }: Query) {
     running,
     needsYou,
     waiting: { parents, items },
+    blocks,
+    parentOf,
     doneCount: done.length,
     done,
   };
