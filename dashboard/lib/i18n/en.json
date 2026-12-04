@@ -9,7 +9,7 @@
   },
   "nav": {
     "overview": "Overview",
-    "plans": "Plans",
+    "workOrders": "Work orders",
     "prs": "PRs",
     "costs": "Costs",
     "log": "Log"
@@ -49,7 +49,7 @@
       },
       "waiting": {
         "label": "Waiting for you now",
-        "title": "{plans} plans, {blocked} blockers, {asks} CTO asks",
+        "title": "{plans} plans, {blocked} blockers, {asks} asks",
         "oldest": "oldest {ago}",
         "none": "nothing waiting"
       },
@@ -106,40 +106,6 @@
       "planGate": "plan · gate {gate}",
       "open": "open"
     }
-  },
-  "plans": {
-    "search": "Search by ticket or title…",
-    "filter": {
-      "all": "All",
-      "waiting": "Waiting for you",
-      "approved": "Approved",
-      "parents": "Parents"
-    },
-    "source": "read from",
-    "noVault": {
-      "title": "No vault",
-      "description": "Set JIDOKA_VAULT to the folder of your Obsidian vault to see the plans."
-    },
-    "autoIntake": "auto-intake",
-    "status": {
-      "approved": "approved",
-      "draft": "draft",
-      "closed": "closed",
-      "done": "done",
-      "waiting": "waiting for you",
-      "blocked": "blocker"
-    },
-    "kind": {
-      "ticket": "ticket",
-      "parent-ticket": "parent ticket",
-      "project": "project"
-    },
-    "children": "children · {done} done",
-    "gate": "gate {gate}: said no",
-    "updated": "updated {when}",
-    "open": "Open in Obsidian ↗",
-    "ac": "AC",
-    "goal": "goal.md"
   },
   "prs": {
     "allRepos": "All repositories",
@@ -333,7 +299,9 @@
       "not_found": "The ask was answered or changed. Close the panel and open it again.",
       "not_cto": "The CTO of this ask is not live in Herdr.",
       "hc_failed": "hc send failed: the CTO may be waiting for a permission in its tab.",
-      "network": "Could not reach the dashboard. Try again."
+      "network": "Could not reach the dashboard. Try again.",
+      "no_terminal": "The Lead or the Planner of this work order is not live in Herdr.",
+      "not_allowed": "This action is not open for this work order now."
     },
     "position": "{n} of {total}",
     "where": "Where: {where}",
@@ -348,5 +316,154 @@
     "answeredAt": "Answered at {time}:",
     "answeredNoTime": "Answered:",
     "answeredFooter": "This ask was already answered"
+  },
+  "wo": {
+    "search": "Search work order or ticket…",
+    "filter": {
+      "all": "All",
+      "needs-you": "Needs you",
+      "parents": "Parents",
+      "singles": "Singles"
+    },
+    "rule": "score 8 or more runs on its own · below that it waits for you",
+    "column": {
+      "planning": "Planning · Planner",
+      "approval": "Waiting for approval",
+      "running": "Running",
+      "review": "In review",
+      "done": "Done · {n} days"
+    },
+    "section": {
+      "needsYou": "Needs you",
+      "alone": "Running on their own",
+      "done": "Done in the last {n} days · {count}"
+    },
+    "stage": {
+      "planning": "planning",
+      "approval": "waiting for approval",
+      "running": "running",
+      "review": "in review",
+      "done": "done"
+    },
+    "shape": {
+      "single": "single",
+      "parent": "parent",
+      "child": "child",
+      "project": "project"
+    },
+    "status": {
+      "ready": "ready",
+      "running": "running",
+      "waiting_approval": "waiting for approval"
+    },
+    "kind": {
+      "question": "question",
+      "deviation": "plan deviation",
+      "decision": "decision",
+      "deploy": "deploy"
+    },
+    "needsYou": "needs you",
+    "forYou": "{n} for you",
+    "v1": "v1 · read only",
+    "v1Note": "v1 state file: read only, without a score.",
+    "score": {
+      "notAlone": "does not run on its own: {why}",
+      "alone": "runs on its own · veto window",
+      "low": "score under 8",
+      "value": "score {n}",
+      "ranAlone": "ran on its own, score {n}"
+    },
+    "viewPlan": "View plan",
+    "approve": "Approve and run",
+    "reviewPr": "Review the PR ↗",
+    "childrenDone": "children done",
+    "leads": "{n} Leads · the CTO starts the next",
+    "held": "queued · held by the CTO",
+    "step": "step {n} of {total}",
+    "closed": "closed {when}",
+    "steps": {
+      "title": "Steps",
+      "sub": "the Planner builds up to the plan; the Lead does the rest",
+      "handoff": "hands over to the Lead",
+      "skipped": "skipped",
+      "youReview": "you review",
+      "understand": "Understand",
+      "prototype": "Prototype",
+      "plan": "Plan",
+      "tests": "Tests",
+      "implement": "Implement",
+      "verify": "Verify",
+      "pr": "PR"
+    },
+    "detail": {
+      "openIn": "Open in {site} ↗",
+      "openPr": "Open the PR ↗",
+      "activeLeads": "{n} Leads running",
+      "childrenCount": "{done} of {total} children",
+      "acCount": "{n} AC",
+      "needsYou": "Needs you",
+      "needsYouSub": "straight from the Leads of this work order, in real time",
+      "noneTitle": "Nothing now",
+      "noneBody": "The Lead asks only when something leaves the plan or the finish line. The PR comes here for you to review.",
+      "approval": "The plan waits for your approval · score {n}/10",
+      "approvalNoScore": "The plan waits for your approval",
+      "seeScore": "See the score",
+      "review": "The PR waits for your review",
+      "from": "{role} · {title}",
+      "answered": "Answered · {n}",
+      "children": "Child work orders · {done} of {total} done",
+      "childrenShort": "Children · {done} of {total} done",
+      "childrenSub": "one per ticket of the project",
+      "col": {
+        "ticket": "Ticket",
+        "title": "Title",
+        "stage": "Stage",
+        "pr": "PR"
+      },
+      "forYou": "{kind} for you",
+      "finishLine": "Finish line",
+      "finishLineNote": "goal.md has {n} AC; the evidence of each one comes with the PR.",
+      "noGoal": "No goal.md in the vault for this ticket.",
+      "log": "Log of this work order",
+      "fullLog": "Full Log ↗",
+      "plannedFiles": "Planned files",
+      "notFound": "This work order does not exist, or it is a CTO asks file."
+    },
+    "reply": {
+      "toLead": "Reply to the Lead of {ticket}…",
+      "toPlanner": "Reply to the Planner of {ticket}…",
+      "sendLead": "Send to the Lead",
+      "sendPlanner": "Send to the Planner",
+      "sent": "Sent via hc send at {time}.",
+      "readOnly": "Only the dashboard owner can answer the Lead or the Planner."
+    },
+    "panel": {
+      "alone": "Runs on its own",
+      "notAlone": "Does not run on its own",
+      "rule": "8 or more runs under auto-intake, with a veto window",
+      "noScore": "The Planner has not scored this plan yet.",
+      "criteria": {
+        "clear-goal": "Clear goal",
+        "finish-line": "Measurable finish line",
+        "bounded-impact": "Bounded impact",
+        "blast-radius": "Blast radius {blast}",
+        "no-product-decision": "No product decision"
+      },
+      "blast": {
+        "green": "green",
+        "yellow": "yellow",
+        "red": "red"
+      },
+      "answerFirst": "Answer the open ask and the score can go up",
+      "openWorkOrder": "Open the work order",
+      "vetoOpen": "Veto window open: without a STOP the Planner approves it on its own.",
+      "openPlan": "Open the plan",
+      "approveAnyway": "Approve anyway",
+      "stop": "Stop (STOP)",
+      "sent": {
+        "approve": "APPROVED sent to the Planner.",
+        "stop": "STOP sent to the Planner."
+      }
+    }
   }
 }

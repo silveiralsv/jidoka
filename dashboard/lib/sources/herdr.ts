@@ -1,5 +1,5 @@
 // herdr-core (`hc`): the live CTOs (`hc ls --json`, then `hc get <address> --json` per terminal), a terminal's
-// screen (`hc read`) and the one write the dashboard makes, `hc send` to a CTO.
+// screen (`hc read`), the terminal of a name, and the one write the dashboard makes, `hc send` to a CTO, a Lead or a Planner.
 import { execRun, memo, type Run } from "./run";
 
 // JIDOKA_HC names the binary (a fake hc for checks), else `hc` on the PATH. Read at call time.
@@ -44,6 +44,16 @@ export const readScreen = (address: string, lines = 150) => run(hc(), ["read", a
 // Pastes `text` into the terminal and presses Enter. No flags: never --force, so a CTO waiting on a
 // permission dialog makes the send fail instead of answering the dialog.
 export const sendText = (address: string, text: string) => run(hc(), ["send", address, text]);
+
+// The address of the terminal whose `name` in `hc ls --json` is exactly `name`; null when none, or hc fails.
+export async function findTerminal(name: string): Promise<string | null> {
+  try {
+    const ls = JSON.parse(await run(hc(), ["ls", "--json"])) as { terminals?: { address: string; name?: string }[] };
+    return ls.terminals?.find((t) => t.name === name)?.address ?? null;
+  } catch {
+    return null;
+  }
+}
 
 export function setRunner(r: Run) {
   run = r;

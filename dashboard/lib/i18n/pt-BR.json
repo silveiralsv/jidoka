@@ -9,7 +9,7 @@
   },
   "nav": {
     "overview": "Visão geral",
-    "plans": "Planos",
+    "workOrders": "Work orders",
     "prs": "PRs",
     "costs": "Custos",
     "log": "Log"
@@ -49,7 +49,7 @@
       },
       "waiting": {
         "label": "Esperando você agora",
-        "title": "{plans} planos, {blocked} blockers, {asks} pedidos do CTO",
+        "title": "{plans} planos, {blocked} blockers, {asks} pedidos",
         "oldest": "mais antigo {ago}",
         "none": "nada esperando"
       },
@@ -106,40 +106,6 @@
       "planGate": "plano · gate {gate}",
       "open": "abrir"
     }
-  },
-  "plans": {
-    "search": "Buscar por ticket ou título…",
-    "filter": {
-      "all": "Todos",
-      "waiting": "Esperando você",
-      "approved": "Aprovados",
-      "parents": "Pais"
-    },
-    "source": "lido de",
-    "noVault": {
-      "title": "Sem vault",
-      "description": "Defina JIDOKA_VAULT com a pasta do vault do Obsidian para ver os planos."
-    },
-    "autoIntake": "auto-intake",
-    "status": {
-      "approved": "aprovado",
-      "draft": "rascunho",
-      "closed": "fechado",
-      "done": "feito",
-      "waiting": "esperando você",
-      "blocked": "blocker"
-    },
-    "kind": {
-      "ticket": "ticket",
-      "parent-ticket": "ticket pai",
-      "project": "projeto"
-    },
-    "children": "filhos · {done} feitos",
-    "gate": "gate {gate}: disse não",
-    "updated": "atualizado {when}",
-    "open": "Abrir no Obsidian ↗",
-    "ac": "AC",
-    "goal": "goal.md"
   },
   "prs": {
     "allRepos": "Todos os repositórios",
@@ -333,7 +299,9 @@
       "not_found": "O pedido foi respondido ou mudou. Feche o painel e abra de novo.",
       "not_cto": "O CTO deste pedido não está vivo no Herdr.",
       "hc_failed": "O hc send falhou: o CTO pode estar esperando uma permissão na aba.",
-      "network": "Não deu para falar com o dashboard. Tente de novo."
+      "network": "Não deu para falar com o dashboard. Tente de novo.",
+      "no_terminal": "O Lead ou o Planner desta work order não está vivo no Herdr.",
+      "not_allowed": "Esta ação não está aberta para esta work order agora."
     },
     "position": "{n} de {total}",
     "where": "Onde: {where}",
@@ -348,5 +316,154 @@
     "answeredAt": "Respondido às {time}:",
     "answeredNoTime": "Respondido:",
     "answeredFooter": "Este pedido já foi respondido"
+  },
+  "wo": {
+    "search": "Buscar work order ou ticket…",
+    "filter": {
+      "all": "Todas",
+      "needs-you": "Precisa de você",
+      "parents": "Pais",
+      "singles": "Únicas"
+    },
+    "rule": "nota 8 ou mais roda sozinha · abaixo disso espera você",
+    "column": {
+      "planning": "Planejando · Planner",
+      "approval": "Esperando aprovação",
+      "running": "Em execução",
+      "review": "Em revisão",
+      "done": "Feitas · {n} dias"
+    },
+    "section": {
+      "needsYou": "Precisa de você",
+      "alone": "Rodando sozinhas",
+      "done": "Feitas nos últimos {n} dias · {count}"
+    },
+    "stage": {
+      "planning": "planejando",
+      "approval": "esperando aprovação",
+      "running": "em execução",
+      "review": "em revisão",
+      "done": "feita"
+    },
+    "shape": {
+      "single": "única",
+      "parent": "pai",
+      "child": "filha",
+      "project": "projeto"
+    },
+    "status": {
+      "ready": "pronta",
+      "running": "rodando",
+      "waiting_approval": "esperando aprovação"
+    },
+    "kind": {
+      "question": "pergunta",
+      "deviation": "desvio do plano",
+      "decision": "decisão",
+      "deploy": "deploy"
+    },
+    "needsYou": "precisa de você",
+    "forYou": "{n} para você",
+    "v1": "v1 · só leitura",
+    "v1Note": "Arquivo de estado v1: só leitura, sem nota.",
+    "score": {
+      "notAlone": "não roda sozinha: {why}",
+      "alone": "roda sozinha · janela de veto",
+      "low": "nota abaixo de 8",
+      "value": "nota {n}",
+      "ranAlone": "rodou sozinha, nota {n}"
+    },
+    "viewPlan": "Ver plano",
+    "approve": "Aprovar e rodar",
+    "reviewPr": "Revisar a PR ↗",
+    "childrenDone": "filhas feitas",
+    "leads": "{n} Leads · o CTO começa a próxima",
+    "held": "na fila · CTO segurou",
+    "step": "etapa {n} de {total}",
+    "closed": "fechada {when}",
+    "steps": {
+      "title": "Etapas",
+      "sub": "o Planner monta até o plano; o Lead faz o resto",
+      "handoff": "passa para o Lead",
+      "skipped": "pulado",
+      "youReview": "você revisa",
+      "understand": "Entender",
+      "prototype": "Protótipo",
+      "plan": "Plano",
+      "tests": "Testes",
+      "implement": "Implementar",
+      "verify": "Verificar",
+      "pr": "PR"
+    },
+    "detail": {
+      "openIn": "Abrir no {site} ↗",
+      "openPr": "Abrir a PR ↗",
+      "activeLeads": "{n} Leads ativos",
+      "childrenCount": "{done} de {total} filhas",
+      "acCount": "{n} AC",
+      "needsYou": "Precisa de você",
+      "needsYouSub": "direto dos Leads desta work order, em tempo real",
+      "noneTitle": "Nada agora",
+      "noneBody": "O Lead só pergunta se algo desviar do plano ou da linha de chegada. A PR chega aqui para você revisar.",
+      "approval": "O plano espera a sua aprovação · nota {n}/10",
+      "approvalNoScore": "O plano espera a sua aprovação",
+      "seeScore": "Ver a nota",
+      "review": "A PR espera a sua revisão",
+      "from": "{role} · {title}",
+      "answered": "Respondidas · {n}",
+      "children": "Work orders filhas · {done} de {total} feitas",
+      "childrenShort": "Filhas · {done} de {total} feitas",
+      "childrenSub": "uma por ticket do projeto",
+      "col": {
+        "ticket": "Ticket",
+        "title": "Título",
+        "stage": "Etapa",
+        "pr": "PR"
+      },
+      "forYou": "{kind} para você",
+      "finishLine": "Linha de chegada",
+      "finishLineNote": "O goal.md tem {n} AC; a evidência de cada um vem com a PR.",
+      "noGoal": "Sem goal.md no vault para este ticket.",
+      "log": "Log desta work order",
+      "fullLog": "Log completo ↗",
+      "plannedFiles": "Arquivos planejados",
+      "notFound": "Esta work order não existe, ou é um arquivo de pedidos do CTO."
+    },
+    "reply": {
+      "toLead": "Responder ao Lead de {ticket}…",
+      "toPlanner": "Responder ao Planner de {ticket}…",
+      "sendLead": "Enviar ao Lead",
+      "sendPlanner": "Enviar ao Planner",
+      "sent": "Enviado via hc send às {time}.",
+      "readOnly": "Responder ao Lead ou ao Planner fica liberado só para o dono do dashboard."
+    },
+    "panel": {
+      "alone": "Roda sozinha",
+      "notAlone": "Não roda sozinha",
+      "rule": "8 ou mais roda no auto-intake, com janela de veto",
+      "noScore": "O Planner ainda não deu nota a este plano.",
+      "criteria": {
+        "clear-goal": "Objetivo claro",
+        "finish-line": "Linha de chegada medível",
+        "bounded-impact": "Impacto limitado",
+        "blast-radius": "Raio de impacto {blast}",
+        "no-product-decision": "Sem decisão de produto"
+      },
+      "blast": {
+        "green": "verde",
+        "yellow": "amarelo",
+        "red": "vermelho"
+      },
+      "answerFirst": "Responda a pergunta aberta e a nota pode subir",
+      "openWorkOrder": "Abrir a work order",
+      "vetoOpen": "Janela de veto aberta: sem STOP o Planner aprova sozinho.",
+      "openPlan": "Abrir o plano",
+      "approveAnyway": "Aprovar mesmo assim",
+      "stop": "Parar (STOP)",
+      "sent": {
+        "approve": "APPROVED enviado ao Planner.",
+        "stop": "STOP enviado ao Planner."
+      }
+    }
   }
 }

@@ -2,7 +2,7 @@
 import { cookies, headers } from "next/headers";
 import { toLocale } from "@/lib/i18n";
 import { canSend } from "@/lib/auth";
-import { sendReply } from "@/lib/reply";
+import { sendPlannerAction, sendReply, sendWorkOrderReply } from "@/lib/reply";
 
 // Saves the language the user picked in the header.
 export async function setLanguage(value: string) {
@@ -18,14 +18,34 @@ export async function sendToCto(input: { ref: string; at: string | null; ask: st
   const ref = String(input?.ref ?? "");
   const text = String(input?.text ?? "");
   const result = await sendReply({ ref, text, headers: h, at: typeof input?.at === "string" ? input.at : null, ask: String(input?.ask ?? "") });
-  const line = {
-    at: new Date().toISOString(),
-    login: h["tailscale-user-login"] ?? (canSend(h) ? "local" : "none"), // no login: a local request, or none
-    cto: ref.replace(/:a?\d+$/, ""),
-    ref,
-    chars: text.trim().length,
-    result: "ok" in result ? "ok" : result.error,
-  };
+  logSend(h, { cto: ref.replace(/:a?\d+$/, ""), ref, chars: text.trim().length }, result);
+  return result;
+}
+
+// One server log line per send, never the text.
+function logSend(h: Record<string, string>, fields: Record<string, string | number>, result: { ok: true } | { error: string }) {
+  const login = h["tailscale-user-login"] ?? (canSend(h) ? "local" : "none"); // no login: a local request, or none
+  const line = { at: new Date().toISOString(), login, ...fields, result: "ok" in result ? "ok" : result.error };
   console.log(`[jidoka] send ${JSON.stringify(line)}`);
+}
+
+// Sends the user's answer to a work-order ask (`hc send`) to its Lead, or its Planner while it is planned. The
+// terminal comes from `ref` on the server.
+export async function sendToWorkOrder(input: { ref: string; text: string }) {
+  const h = Object.fromEntries(await headers());
+  const ref = String(input?.ref ?? "");
+  const text = String(input?.text ?? "");
+  const result = await sendWorkOrderReply({ ref, text, headers: h });
+  logSend(h, { workOrder: ref.replace(/:a\d+$/, ""), ref, chars: text.trim().length }, result);
+  return result;
+}
+
+// "approve" sends APPROVED, "stop" sends STOP to the Planner of a work order.
+export async function sendToPlanner(input: { ticket: string; action: string }) {
+  const h = Object.fromEntries(await headers());
+  const ticket = String(input?.ticket ?? "");
+  const action = String(input?.action ?? "");
+  const result = await sendPlannerAction({ ticket, action, headers: h });
+  logSend(h, { workOrder: ticket, action }, result);
   return result;
 }

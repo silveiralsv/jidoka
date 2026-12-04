@@ -66,7 +66,7 @@ export function QuerySelect({
 }
 
 // A segmented control: one value of `param`. Below md it is a row of chips that scrolls sideways.
-export function QuerySegments({ param, value, fallback, options }: { param: string; value: string; fallback: string; options: Option[] }) {
+export function QuerySegments({ param, value, fallback, options }: { param: string; value: string; fallback: string; options: { value: string; label: React.ReactNode }[] }) {
   const setQuery = useSetQuery();
   const pick = (v: unknown[]) => v[0] !== undefined && setQuery({ [param]: v[0] === fallback ? null : String(v[0]) });
   return (

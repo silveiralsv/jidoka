@@ -12,7 +12,8 @@ import { dayKey, period, periodDays } from "./period";
 export type Query = { cto: string; days: number; now?: Date };
 export type Bucket = { key: string; cost: number; tokens: number };
 
-const WAITING = new Set(["plan_ready", "design_ready", "blocked"]);
+// waiting_approval: a work order's plan waits for your approval.
+const WAITING = new Set(["plan_ready", "design_ready", "waiting_approval", "blocked"]);
 // on_hold: the ticket waits for another person (a teammate, another team), not for you and not for a Lead.
 const IDLE = new Set(["", "done", "cancelled", "queued", "on_hold"]);
 
@@ -192,6 +193,12 @@ export async function getOverview({ cto, days, now = new Date() }: Query) {
     )
     .sort((a, b) => (a.at?.getTime() ?? 0) - (b.at?.getTime() ?? 0));
 
+  // The open asks of the work orders (a Lead's or a Planner's hard block), oldest first. They open the work order page.
+  const woAsks = mine
+    .filter((s) => s.kind === "work_order")
+    .flatMap((s) => s.asks.map((i, n) => ({ cto: ctx.ctoOf(s), at: i.at ?? s.updatedAt, ticket: s.ticket, url: s.url, status: s.status, text: i.text, ref: `${s.ticket}:${i.id ?? n}` })))
+    .sort((a, b) => (a.at?.getTime() ?? 0) - (b.at?.getTime() ?? 0));
+
   const series = periodDays(days, now).map((date) => ({ date, auto: 0, stopped: 0 }));
   const index = new Map(series.map((d, i) => [d.date, i]));
   for (const [list, field] of [
@@ -214,7 +221,8 @@ export async function getOverview({ cto, days, now = new Date() }: Query) {
       const c = count(list);
       const tickets = [...c.waiting].sort((a, b) => (b.updatedAt?.getTime() ?? 0) - (a.updatedAt?.getTime() ?? 0));
       const mineAsks = asks.filter((a) => a.cto === name);
-      const waiting = c.waiting.length + mineAsks.length;
+      const mineWo = woAsks.filter((a) => a.cto === name);
+      const waiting = c.waiting.length + mineAsks.length + mineWo.length;
       const leads = list.filter((s) => !IDLE.has(s.status)).length;
       return {
         cto: name,
@@ -230,8 +238,9 @@ export async function getOverview({ cto, days, now = new Date() }: Query) {
         state: waiting ? "waiting" : leads ? "working" : "idle",
         // The CTO's asks first (`text` = the item), then the tickets.
         needsYou: [
-          ...mineAsks.map((a) => ({ ticket: a.ticket, url: a.url, status: a.status, gates: [] as string[], text: a.text as string | null, ref: a.ref as string | null })),
-          ...tickets.map((s) => ({ ticket: s.ticket, url: s.url, status: s.status, gates: s.gates, text: null, ref: null })),
+          ...mineAsks.map((a) => ({ ticket: a.ticket, url: a.url, status: a.status, gates: [] as string[], text: a.text as string | null, ref: a.ref as string | null, workOrder: false })),
+          ...mineWo.map((a) => ({ ticket: a.ticket, url: a.url, status: a.status, gates: [] as string[], text: a.text as string | null, ref: a.ref as string | null, workOrder: true })),
+          ...tickets.map((s) => ({ ticket: s.ticket, url: s.url, status: s.status, gates: s.gates, text: null, ref: null, workOrder: s.kind === "work_order" })),
         ],
       };
     }),
@@ -252,18 +261,19 @@ export async function getOverview({ cto, days, now = new Date() }: Query) {
   ];
 
   const costs = await getCosts({ cto, days, now });
-  const oldest = [...all.waiting.map((s) => s.updatedAt), ...asks.map((a) => a.at)]
+  const oldest = [...all.waiting.map((s) => s.updatedAt), ...asks.map((a) => a.at), ...woAsks.map((a) => a.at)]
     .map((d) => d?.getTime() ?? Infinity)
     .reduce((a, b) => Math.min(a, b), Infinity);
   return {
     autoIntake: all.auto.length,
     stopped: all.stopped.length,
     delivered: all.delivered.length,
-    waiting: all.waiting.length + asks.length,
+    waiting: all.waiting.length + asks.length + woAsks.length,
     stoppedByGate: all.stopped.filter((s) => s.gates.length).length,
     waitingPlans: all.waiting.filter((s) => s.status !== "blocked").length,
     waitingBlocked: all.waiting.filter((s) => s.status === "blocked").length,
     waitingAsks: asks.length,
+    waitingWorkOrderAsks: woAsks.length,
     oldestWaiting: Number.isFinite(oldest) ? new Date(oldest) : null,
     cost: costs.total.cost,
     costs,
@@ -456,12 +466,15 @@ export function stageOf(line: string): string | null {
 export type LogKind = "all" | "you" | "gates" | "prs";
 const KIND: Record<LogKind, (e: { stage: string | null; text: string; status: string; ask: AskState }, s: State) => boolean> = {
   all: () => true,
-  // What needs you now: from a CTO asks file, its open asks; from a ticket, its latest line while its status waits for
-  // you (as Overview "waiting"; getLog keeps one line per ticket).
-  you: (e, s) => (s.type === "cto" ? e.ask === "open" : WAITING.has(e.status)),
+  // What needs you now: from a CTO asks file or a work order, its open asks; from a v1 ticket, its latest line while its
+  // status waits for you (as Overview "waiting"; getLog keeps one line per ticket).
+  you: (e, s) => (hasAsks(s) ? e.ask === "open" : WAITING.has(e.status)),
   gates: (e) => /\bgates?\b/i.test(e.text),
   prs: (e) => e.stage === "pr_open" || e.stage === "merged" || /\/pull\/\d+|\bmerg/i.test(e.text),
 };
+
+// A file whose needs_you lines are asks with ids: a CTO asks file or a work order.
+const hasAsks = (s: State) => s.type === "cto" || s.kind === "work_order";
 
 // Lowercase words of 3+ characters.
 const words = (s: string) => new Set((s.toLowerCase().match(/[a-z0-9\u00e0-\u00ff]+/g) ?? []).filter((w) => w.length >= 3));
@@ -473,7 +486,7 @@ type AskState = "open" | "answered" | "history" | null;
 type RowAsk = { id: string | null; ask: AskState; ref: string | null; answer: Said | null };
 const NONE: RowAsk = { id: null, ask: null, ref: null, answer: null };
 function askOf(s: State, ids: ReturnType<typeof logIds>, line: { at: Date; text: string }, stage: string | null): RowAsk {
-  if (s.type !== "cto") return NONE;
+  if (!hasAsks(s)) return NONE;
   const m = LOG_ID.exec(line.text);
   if (m) {
     const [, verb, id] = m;
@@ -519,13 +532,202 @@ export async function getLog({ cto, days, now = new Date(), q, kind = "all" }: Q
         .filter((l): l is { at: Date; text: string } => p.has(l.at))
         .map((l) => {
           const stage = stageOf(l.text);
-          return { at: l.at, text: l.text, ticket: s.ticket, cto: ctx.ctoOf(s) ?? "", url: s.url, status: s.status, stage, ...askOf(s, ids, l, stage) };
+          return { at: l.at, text: l.text, ticket: s.ticket, cto: ctx.ctoOf(s) ?? "", url: s.url, status: s.status, stage, workOrder: s.kind === "work_order", ...askOf(s, ids, l, stage) };
         })
         .filter((e) => keep(e, s));
       // A ticket that waits for you is one thing to do: only its latest line, so the count is the number of tickets.
-      if (kind !== "you" || s.type === "cto" || rows.length < 2) return rows;
+      if (kind !== "you" || hasAsks(s) || rows.length < 2) return rows;
       return [rows.reduce((a, b) => (b.at >= a.at ? b : a))];
     })
     .filter((e) => !needle || e.text.toLowerCase().includes(needle) || e.ticket.toLowerCase().includes(needle))
     .sort((a, b) => b.at.getTime() - a.at.getTime());
+}
+
+// ---- Work orders (jidoka v2): a state.md with `kind: work_order`, or a v1 state file shown read-only. ----
+
+export type Stage = "planning" | "approval" | "running" | "review" | "done";
+// A status's board column; null (cancelled, failed, closed) keeps it off the board. An unknown status is running.
+const STAGE: Record<string, Stage | null> = {
+  queued: "planning",
+  planning: "planning",
+  designing: "planning",
+  waiting_approval: "approval",
+  plan_ready: "approval",
+  design_ready: "approval",
+  pr_open: "review",
+  promoting: "review",
+  monitoring: "review",
+  done: "done",
+  cancelled: null,
+  failed: null,
+  closed: null,
+};
+export const stageOfStatus = (status: string): Stage | null => (status in STAGE ? STAGE[status] : "running");
+
+// The statuses of a work order still with its Planner: an answer goes to the Planner, not to a Lead.
+export const PLANNED = new Set(["planning", "designing", "waiting_approval"]);
+
+export type Blast = "green" | "yellow" | "red";
+export type Criterion = { key: string; points: number; text: string; blast: Blast | null };
+export type Score = { value: number; blast: Blast | null; autoRuns: boolean; criteria: Criterion[] };
+
+// The Planner's score: the frontmatter number and the "## Score" bullets, "<key> <points>: <text>"; the blast-radius
+// text starts with its class, "green · ...". It runs on its own (auto-intake, with the veto window) at 8 or more, with
+// a blast radius that is not red and no criterion at 0. Null without a number, and for a v1 file.
+export function scoreOf(s: State): Score | null {
+  if (s.kind !== "work_order" || s.score === null) return null;
+  const criteria = s.scoreLines.flatMap((l): Criterion[] => {
+    const m = /^([\w-]+)\s+(\d+):\s*(.*)$/.exec(l);
+    if (!m) return [];
+    const b = m[1] === "blast-radius" ? /^(green|yellow|red)\s*·\s*(.*)$/i.exec(m[3]) : null;
+    return [{ key: m[1], points: Number(m[2]), text: b ? b[2] : m[3], blast: b ? (b[1].toLowerCase() as Blast) : null }];
+  });
+  const blast = criteria.find((c) => c.blast)?.blast ?? null;
+  return { value: s.score, blast, autoRuns: s.score >= 8 && blast !== "red" && criteria.every((c) => c.points > 0), criteria };
+}
+
+// The seven steps of a work order: understand, prototype, plan (the Planner), tests, implement, verify, PR (the Lead).
+// A status's step; a status off the path (blocked, on_hold) keeps the step of the latest Log line that names one.
+// 7 is past the last step (done).
+export const STEPS = ["understand", "prototype", "plan", "tests", "implement", "verify", "pr"] as const;
+const STEP: Record<string, number> = {
+  queued: 0, planning: 0, designing: 1, design_ready: 1, waiting_approval: 2, plan_ready: 2, ready: 3, testing: 3,
+  implementing: 4, verifying: 5, publishing: 6, pr_open: 6, promoting: 6, monitoring: 6, done: 7,
+};
+// The step a Log line starts ("score 9: ..." closes the plan).
+const LINE_STEP: Record<string, number> = { ...STEP, score: 2, ready: 2, done: 6 };
+export const lineStep = (text: string): number | undefined => LINE_STEP[/^([a-z_]+)/i.exec(text)?.[1].toLowerCase() ?? ""];
+const stepOf = (s: State) => STEP[s.status] ?? s.log.map((l) => lineStep(l.text)).findLast((n) => n !== undefined) ?? 0;
+
+// What waits for the user in one state file: its open asks, a plan to approve, a PR to review.
+const ownNeeds = (s: State) => s.asks.length + Number(s.status === "waiting_approval") + Number(s.status === "pr_open");
+// The text after "held by CTO:" when the last Log line starts with it.
+const heldOf = (s: State) => /^held by CTO:\s*(.*)$/i.exec(s.log.at(-1)?.text ?? "")?.[1].trim() ?? null;
+// The kind of the first open ask ("deviation"), else the status.
+const stateOf = (s: State) => (s.asks[0] ? splitAsk(s.asks[0].text).kind || s.status : s.status);
+// A v1 state file (no kind) is a read-only single; `parent:` of v1 is a project, not a work order.
+const shapeOf = (s: State) => (s.kind === "work_order" ? (s.shape ?? "single") : "single");
+const isTop = (s: State) => s.type !== "cto" && (s.kind !== "work_order" || s.shape !== "child");
+const childrenOf = (states: State[], s: State) =>
+  s.kind === "work_order" && s.shape === "parent"
+    ? states.filter((c) => c.kind === "work_order" && c.shape === "child" && c.parent === s.ticket).sort((a, b) => a.ticket.localeCompare(b.ticket))
+    : [];
+
+// The fields a board card and a detail share.
+function workOrderOf(s: State, children: State[], cto: string | null) {
+  const counted = children.filter((c) => c.status !== "cancelled" && c.status !== "failed");
+  const parent = shapeOf(s) === "parent";
+  return {
+    ticket: s.ticket,
+    title: s.title,
+    url: s.url,
+    pr: s.pr,
+    type: s.type, // the tracker kind: bug, feature, project
+    shape: shapeOf(s) as "single" | "parent" | "child",
+    status: s.status,
+    stage: stageOfStatus(s.status),
+    readOnly: s.kind !== "work_order",
+    cto,
+    repo: s.repo ? basename(s.repo) : null,
+    updatedAt: s.updatedAt,
+    last: s.log.at(-1) ?? null,
+    step: stepOf(s),
+    held: heldOf(s),
+    needsYou: ownNeeds(s) + children.reduce((n, c) => n + ownNeeds(c), 0),
+    score: scoreOf(s),
+    progress: parent
+      ? {
+          done: counted.filter((c) => c.status === "done").length,
+          total: counted.length,
+          active: counted.filter((c) => c.status !== "done").map((c) => ({ ticket: c.ticket, status: c.status, state: stateOf(c), held: heldOf(c), lead: c.lead })),
+        }
+      : null,
+  };
+}
+
+export type WorkOrderFilter = "all" | "needs-you" | "parents" | "singles";
+const WO_FILTER: Record<WorkOrderFilter, (w: { shape: string; needsYou: number }) => boolean> = {
+  all: () => true,
+  "needs-you": (w) => w.needsYou > 0,
+  parents: (w) => w.shape === "parent",
+  singles: (w) => w.shape === "single",
+};
+
+// The board: one card per top-level work order (single or parent; children nest in their parent), a done one only
+// within the period. `counts` are over the whole board; `filter` narrows `workOrders`.
+export async function getWorkOrders({ cto, days, now = new Date(), filter = "all" }: Query & { filter?: WorkOrderFilter }) {
+  const ctx = await context();
+  const p = period(days, now);
+  const board = ctx.states
+    .filter((s) => isTop(s) && inCto(cto, ctx.ctoOf(s)))
+    .map((s) => workOrderOf(s, childrenOf(ctx.states, s), ctx.ctoOf(s)))
+    .filter((w) => w.stage && (w.stage !== "done" || p.has(w.updatedAt)));
+  const counts = {
+    all: board.length,
+    needsYou: board.filter(WO_FILTER["needs-you"]).length,
+    parents: board.filter(WO_FILTER.parents).length,
+    singles: board.filter(WO_FILTER.singles).length,
+  };
+  return { counts, workOrders: board.filter(WO_FILTER[filter] ?? WO_FILTER.all) };
+}
+
+// One work order: its card fields, the links (ticket, PR, goal.md and plan.md of the vault plan for its ticket), the
+// planned files, its asks and its children's (open and answered), the children, and the Log of both, newest first.
+// Null for an unknown ticket and for a CTO asks file.
+export async function getWorkOrder({ ticket }: { ticket: string }) {
+  const [ctx, vault] = await Promise.all([context(), readPlans()]);
+  const s = ctx.byTicket.get(ticket);
+  if (!s) return null;
+  const children = childrenOf(ctx.states, s);
+  const plan = vault.plans.find((f) => f.ticket === ticket);
+  const asks = [s, ...children].flatMap((f) =>
+    [...f.asks.map((i) => ({ i, open: true })), ...f.answered.map((i) => ({ i, open: false }))].map(({ i, open }, n) => {
+      const { kind, text, where } = splitAsk(i.text);
+      return {
+        ref: `${f.ticket}:${i.id ?? n}`,
+        owner: f.ticket,
+        ownerTitle: f.title,
+        id: i.id,
+        kind,
+        text,
+        where: where ?? null,
+        status: (open ? "open" : "answered") as "open" | "answered",
+        at: i.at,
+        why: i.why,
+        recommendation: i.recommendation,
+        after: i.after,
+        answer: open ? null : i.answer,
+        // Who gets the answer: the Planner while the work order is planned, else its Lead.
+        to: PLANNED.has(f.status) ? ("planner" as const) : ("lead" as const),
+      };
+    }),
+  );
+  const log = [s, ...children]
+    .flatMap((f) => f.log.map((l) => ({ at: l.at, ticket: f.ticket, text: l.text })))
+    .sort((a, b) => (b.at?.getTime() ?? 0) - (a.at?.getTime() ?? 0));
+  return {
+    ...workOrderOf(s, children, ctx.ctoOf(s)),
+    parent: s.parent,
+    parentTitle: s.parent ? (ctx.byTicket.get(s.parent)?.title ?? null) : null,
+    dependsOn: s.dependsOn,
+    planner: s.planner,
+    lead: s.lead,
+    links: { url: s.url, pr: s.pr, goal: plan ? obsidian(plan.goalPath) : null, plan: plan ? obsidian(plan.path) : null },
+    acs: plan ? plan.acs.length : null,
+    plannedFiles: s.plannedFiles,
+    asks,
+    children: children.map((c) => ({
+      ticket: c.ticket,
+      title: c.title,
+      url: c.url,
+      pr: c.pr,
+      status: c.status,
+      state: stateOf(c),
+      lead: c.lead,
+      dependsOn: c.dependsOn,
+      held: heldOf(c),
+      needsYou: ownNeeds(c),
+    })),
+    log,
+  };
 }

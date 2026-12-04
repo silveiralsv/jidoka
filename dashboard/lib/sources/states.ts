@@ -21,6 +21,13 @@ export type Ask = {
 export type State = {
   ticket: string;
   type: string | null; // "cto" for a CTO asks file, which is not a ticket
+  kind: string | null; // "work_order" for a jidoka v2 work order; null for a v1 state file
+  shape: string | null; // a work order's single | parent | child
+  dependsOn: string[]; // a child's `depends_on` tickets; [] for none
+  planner: string | null; // the Planner's terminal name
+  score: number | null; // the Planner's score, 0-10; null for none
+  scoreLines: string[]; // the bullets of "## Score": "<criterion> <points>: <text>"
+  plannedFiles: string[]; // the bullets of "## Planned files"
   title: string | null;
   url: string | null;
   status: string;
@@ -35,8 +42,8 @@ export type State = {
   gates: string[]; // "4" for "gate 4 said no"
   updatedAt: Date | null;
   log: LogLine[];
-  asks: Ask[]; // a CTO asks file's open items; [] for a ticket
-  answered: Ask[]; // a CTO asks file's answered items (the last ones the CTO keeps); [] for a ticket
+  asks: Ask[]; // the open items of a CTO asks file or a work order; [] for a v1 ticket
+  answered: Ask[]; // their answered items (the last ones the file keeps); [] for a v1 ticket
 };
 
 type Raw = Record<string, string | undefined> & { pr: string | null; updatedAt: Date | null; log: LogLine[]; url: string | null; title: string | null };
@@ -88,30 +95,53 @@ function asksOf(text: string) {
   return items;
 }
 
+// The top-level bullets under "## <name>".
+function bullets(text: string, name: string) {
+  const out: string[] = [];
+  let inside = false;
+  for (const l of text.split(/\r?\n/)) {
+    const h = /^##\s+(.+?)\s*$/.exec(l);
+    if (h) inside = h[1] === name;
+    else if (inside && l.startsWith("- ")) out.push(l.slice(2).trim());
+  }
+  return out;
+}
+
+// A frontmatter value where "none" means nothing.
+const some = (v?: string) => (v && v !== "none" ? v : null);
+
 const PR_URL = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+/g;
 const GATE_NO = /gate\s+(\w+)\s+said\s+no/gi;
 
 export function toState(text: string, folder: string): State {
   const s = parseState(text, folder);
   const path = (v?: string) => (v ? expandHome(v.split(" ")[0]) : null);
+  const score = Number(s.score);
   return {
     ticket: s.ticket ?? folder,
     type: s.type || null,
+    kind: s.kind || null,
+    shape: s.shape || null,
+    dependsOn: some(s.depends_on)?.split(/[\s,]+/).filter(Boolean) ?? [],
+    planner: some(s.planner),
+    score: some(s.score) && Number.isFinite(score) ? score : null,
+    scoreLines: bullets(text, "Score"),
+    plannedFiles: bullets(text, "Planned files"),
     title: s.title || null,
     url: s.url,
     status: (s.status ?? "").split(" ")[0],
     auto: s.auto === "true",
-    parent: s.parent || null,
+    parent: some(s.parent),
     space: s.space || null,
     repo: path(s.repo),
     worktree: path(s.worktree),
-    lead: s.lead || null,
+    lead: some(s.lead),
     pr: s.pr,
     prs: [...new Set(text.match(PR_URL) ?? [])],
     gates: [...new Set([...text.matchAll(GATE_NO)].map((m) => m[1]))],
     updatedAt: s.updatedAt,
     log: s.log,
-    ...(s.type === "cto" ? asksOf(text) : { asks: [], answered: [] }),
+    ...(s.type === "cto" || s.kind === "work_order" ? asksOf(text) : { asks: [], answered: [] }),
   };
 }
 

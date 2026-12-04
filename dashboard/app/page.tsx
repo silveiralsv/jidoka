@@ -21,7 +21,9 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
   const query = readQuery(sp);
   const now = new Date();
   const [{ t, fmt }, o] = await Promise.all([getI18n(), getOverview({ ...query, now })]);
-  const openAsk = (ref: string) => askHref("/", sp, ref);
+  // A CTO ask opens the ask panel; a work-order ask opens its work order, on that ask.
+  const openAsk = (ref: string, workOrder = false) =>
+    workOrder ? href(`/work-orders/${encodeURIComponent(ref.replace(/:[^:]+$/, ""))}`, query, { ask: ref }) : askHref("/", sp, ref);
   const plans = o.autoIntake + o.stopped;
   const share = (n: number) => fmt.percent(plans ? n / plans : 0);
   const tickets = o.costs.byTicket;
@@ -44,7 +46,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
 
   const maxReason = Math.max(1, ...o.reasons.map((r) => r.count));
 
-  const waitingTitle = t("overview.kpi.waiting.title", { plans: o.waitingPlans, blocked: o.waitingBlocked, asks: o.waitingAsks });
+  const waitingTitle = t("overview.kpi.waiting.title", { plans: o.waitingPlans, blocked: o.waitingBlocked, asks: o.waitingAsks + o.waitingWorkOrderAsks });
   const waitingSub = o.oldestWaiting ? t("overview.kpi.waiting.oldest", { ago: fmt.ago(o.oldestWaiting, now) }) : t("overview.kpi.waiting.none");
 
   return (
@@ -250,7 +252,7 @@ function StateBadge({ row, t }: { row: Row; t: T }) {
 }
 
 // Below md: one card per CTO; a tap selects that CTO, like a table row.
-type ListProps = { rows: Row[]; query: { cto: string; days: number }; t: T; openAsk: (ref: string) => string };
+type ListProps = { rows: Row[]; query: { cto: string; days: number }; t: T; openAsk: (ref: string, workOrder?: boolean) => string };
 
 function ByCtoList({ rows, query, t, openAsk }: ListProps) {
   return (
@@ -298,7 +300,7 @@ function ByCtoList({ rows, query, t, openAsk }: ListProps) {
                   </span>
                 </div>
                 {asks.map((a) => (
-                  <Ask key={a.ref} text={a.text} href={openAsk(a.ref)} t={t} className="text-xs text-muted-foreground" />
+                  <Ask key={a.ref} text={a.text} href={openAsk(a.ref, a.workOrder)} t={t} className="text-xs text-muted-foreground" />
                 ))}
               </>
             )}
@@ -381,7 +383,7 @@ function ByCtoTable({ rows, query, t, openAsk }: ListProps) {
                     <Badge className="bg-destructive text-background">{r.needsYou.length}</Badge>
                     <div className="flex min-w-0 flex-1 flex-col gap-0.5 text-base text-muted-foreground">
                       {asks.map((a) => (
-                        <Ask key={a.ref} text={a.text} href={openAsk(a.ref)} t={t} />
+                        <Ask key={a.ref} text={a.text} href={openAsk(a.ref, a.workOrder)} t={t} />
                       ))}
                       {ticket && (
                         <span className="flex min-w-0 items-center gap-2">

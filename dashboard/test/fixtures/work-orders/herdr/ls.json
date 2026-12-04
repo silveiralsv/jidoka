@@ -1,0 +1,10 @@
+{"hidden_finished":0,"machines":[],"terminals":[
+{"address":"t13t","agent":"claude-code","cwd":"/Users/dev/www/app-gama","state":"live","status":"done","turn":12,"where":"app-gama / cto"},
+{"address":"t401","agent":"claude-code","cwd":"/Users/dev/www/app-gama-acm-9401","name":"lead-acm-9401","parent":"t13t","state":"live","status":"working","turn":3,"where":"app-gama / ACM-9401 lead"},
+{"address":"t410","agent":"claude-code","cwd":"/Users/dev/www/app-gama","name":"planner-acm-9410","parent":"t13t","state":"live","status":"done","turn":9,"where":"app-gama / ACM-9410 planner"},
+{"address":"t412","agent":"claude-code","cwd":"/Users/dev/www/mail-service-acm-9412","name":"lead-acm-9412","parent":"t13t","state":"live","status":"working","turn":4,"where":"app-gama / ACM-9412 lead"},
+{"address":"t499","agent":"claude-code","cwd":"/Users/dev/www/mail-service","name":"lead-acm-9413-old","parent":"t13t","state":"live","status":"done","turn":1,"where":"app-gama / ACM-9413 old lead"},
+{"address":"t413","agent":"claude-code","cwd":"/Users/dev/www/mail-service-acm-9413","name":"lead-acm-9413","parent":"t13t","state":"live","status":"blocked","turn":6,"where":"app-gama / ACM-9413 lead"},
+{"address":"t420","agent":"claude-code","cwd":"/Users/dev/www/app-gama","name":"planner-acm-9420","parent":"t13t","state":"live","status":"blocked","turn":5,"where":"app-gama / ACM-9420 planner"},
+{"address":"t430","agent":"claude-code","cwd":"/Users/dev/www/app-gama","name":"planner-acm-9430","parent":"t13t","state":"live","status":"working","turn":2,"where":"app-gama / ACM-9430 planner"}
+]}

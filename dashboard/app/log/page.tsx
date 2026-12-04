@@ -7,7 +7,7 @@ import { TicketLink } from "@/components/ticket-link";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getLog, type LogKind } from "@/lib/data";
 import { getI18n } from "@/lib/i18n/server";
-import { askHref, readQuery, type SearchParams } from "@/lib/query";
+import { askHref, href, readQuery, type SearchParams } from "@/lib/query";
 import { cn } from "@/lib/utils";
 
 const KINDS: LogKind[] = ["all", "you", "gates", "prs"];
@@ -85,7 +85,9 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
     getLog({ ...query, now, q: query.q, kind: "you" }),
   ]);
   const shown = lines.slice(0, LIMIT);
-  const openAsk = (ref: string | null) => (ref ? askHref("/log", sp, ref) : null);
+  // A CTO ask opens the ask panel; a work-order ask opens its work order, on that ask.
+  const openAsk = (e: Row) =>
+    !e.ref ? null : e.workOrder ? href(`/work-orders/${encodeURIComponent(e.ticket)}`, query, { ask: e.ref }) : askHref("/log", sp, e.ref);
   const stage = (key: string) => {
     const label = t(`log.stage.${key}`);
     return label.startsWith("log.stage.") ? key : label;
@@ -148,7 +150,7 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
               {stageBadge(e)}
             </div>
             <div className="flex flex-col gap-0.5 text-sm leading-normal wrap-anywhere">
-              <Line e={e} ask={openAsk(e.ref)} />
+              <Line e={e} ask={openAsk(e)} />
             </div>
             <span className="truncate text-xs text-muted-foreground">{e.cto || "—"}</span>
           </div>
@@ -186,7 +188,7 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
                 </TableCell>
                 <TableCell>{stageBadge(e)}</TableCell>
                 <TableCell className="max-w-0" title={e.answer ? `${e.text}\n${e.answer.text}` : e.text}>
-                  <Line e={e} ask={openAsk(e.ref)} truncate />
+                  <Line e={e} ask={openAsk(e)} truncate />
                 </TableCell>
               </TableRow>
             ))}

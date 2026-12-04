@@ -15,7 +15,7 @@ import { PERIODS, href, readQuery } from "@/lib/query";
 
 const TABS = [
   ["/", "nav.overview"],
-  ["/plans", "nav.plans"],
+  ["/work-orders", "nav.workOrders"],
   ["/prs", "nav.prs"],
   ["/costs", "nav.costs"],
   ["/log", "nav.log"],
@@ -27,7 +27,8 @@ export function Header({ ctos, withData, total }: { ctos: string[]; withData: nu
   const router = useRouter();
   const query = readQuery(Object.fromEntries(useSearchParams()));
   const [, startTransition] = useTransition();
-  const tab = TABS.find(([path]) => path === pathname)?.[0] ?? "/";
+  // A tab's page or a page under it (/work-orders/ACM-1).
+  const tab = TABS.find(([path]) => pathname === path || (path !== "/" && pathname.startsWith(`${path}/`)))?.[0] ?? "/";
 
   const ctoOptions = [{ value: "all", label: t("header.allCtos") }, ...ctos.map((name) => ({ value: name, label: name }))];
   const logo = (
