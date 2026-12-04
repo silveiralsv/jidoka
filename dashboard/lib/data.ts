@@ -665,7 +665,7 @@ export type Reason = { kind: (typeof REASONS)[number]; text?: string | null; ids
 export type Need = { ticket: string; kind: "pr" | "ask" | "approval" | "blocked"; text?: string | null; pr?: string | null; ref?: string; askKind?: string; readOnly?: boolean };
 type Item = { ticket: string; title: string | null; parentTitle: string | null; repo: string | null };
 export type Running = Item & { who: "lead" | "planner"; phase: string; sessionState: string | null; last: { at: Date | null; text: string } | null };
-export type Waiting = Item & { reason: Reason };
+export type Waiting = Item & { reason: Reason; parent?: string | null };
 
 const itemOf = (s: State, ctx: Ctx): Item => ({
   ticket: s.ticket,
@@ -727,7 +727,7 @@ function placeOf(s: State, ctx: Ctx): Place {
   const needs = needsOf(s);
   if (needs.length) return { bucket: "needs", needs };
   const run = runOf(s, ctx);
-  return run ? { bucket: "running", item: run } : { bucket: "waiting", item: { ...itemOf(s, ctx), reason: reasonOf(s, ctx) } };
+  return run ? { bucket: "running", item: run } : { bucket: "waiting", item: { ...itemOf(s, ctx), reason: reasonOf(s, ctx), parent: s.parent ?? null } };
 }
 
 const doneOf = (s: State, ctx: Ctx) => ({ ...itemOf(s, ctx), at: s.updatedAt });

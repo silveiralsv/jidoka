@@ -430,7 +430,9 @@
       "parentTitle": "{title} · {n} filhas prontas",
       "since": "Projeto em espera desde {when}",
       "resume": "Retomar",
-      "resumeSent": "RESUME enviado"
+      "resumeSent": "RESUME enviado",
+      "groupTitle": "{title} · {n} filhas esperando",
+      "seeAll": "Ver todas ›"
     },
     "need": {
       "pr": "PR {pr} espera a sua revisão",

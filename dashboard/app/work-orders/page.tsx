@@ -232,8 +232,14 @@ function NeedAction({ n, ctx }: { n: Need; ctx: Ctx }) {
 
 function WaitingList({ b, ctx }: { b: Board; ctx: Ctx }) {
   const { t, fmt, query, owner } = ctx;
-  const { parents, items } = b.waiting;
-  const rows = parents.length + items.length;
+  const { parents } = b.waiting;
+  // Children of the same parent are one row (the parent, with its counts by reason); the rest stay one row each.
+  const byParent = new Map<string, Waiting[]>();
+  for (const w of b.waiting.items) if (w.parent) byParent.set(w.parent, [...(byParent.get(w.parent) ?? []), w]);
+  const groups = [...byParent].filter(([, ws]) => ws.length > 1);
+  const grouped = new Set(groups.flatMap(([, ws]) => ws.map((w) => w.ticket)));
+  const items = b.waiting.items.filter((w) => !grouped.has(w.ticket));
+  const rows = parents.length + groups.length + items.length;
   // Below md, the rows after the first PHONE_ROWS open with "+ N waiting" (a checkbox, no script).
   const extra = (i: number) => i >= PHONE_ROWS && "max-md:hidden peer-checked:flex";
   const reason = "line-clamp-2 w-[330px] shrink-0 text-[13px] leading-4 text-neutral-600 max-md:hidden";
@@ -267,8 +273,32 @@ function WaitingList({ b, ctx }: { b: Board; ctx: Ctx }) {
           </RowLink>
         );
       })}
+      {groups.map(([parent, ws], i) => {
+        const open = woHref(parent, query);
+        const why = REASONS.map((k) => [k, ws.filter((w) => w.reason.kind === k).length] as const)
+          .filter(([, n]) => n > 0)
+          .map(([k, n]) => `${n} ${t(`wo.reason.short.${k}`)}`)
+          .join(" · ");
+        return (
+          <RowLink key={parent} href={open} className={cn(row, "md:h-[52px] md:py-0", extra(parents.length + i))}>
+            <Dot tone="waiting" className="size-2.5 max-md:hidden" />
+            <Link href={open} prefetch={false} className={cn(ticketCls, "max-md:hidden")}>
+              {parent}
+            </Link>
+            <div className="flex min-w-0 grow flex-col gap-0.5">
+              <Link href={open} prefetch={false} className="truncate text-sm leading-[18px] font-medium">
+                {t("wo.board.groupTitle", { title: ws[0].parentTitle ?? parent, n: ws.length })}
+              </Link>
+              <span className="truncate text-xs leading-4 text-muted-foreground max-md:hidden">{ws[0].repo ?? ""}</span>
+              <span className="text-xs leading-4 text-neutral-600 md:hidden">{why}</span>
+            </div>
+            <span className={reason}>{why}</span>
+            <span className="w-20 shrink-0 text-xs font-medium max-md:hidden">{t("wo.board.seeAll")}</span>
+          </RowLink>
+        );
+      })}
       {items.map((w, i) => (
-        <WaitingRow key={w.ticket} w={w} ctx={ctx} className={cn(extra(parents.length + i) || undefined)} reasonCls={reason} />
+        <WaitingRow key={w.ticket} w={w} ctx={ctx} className={cn(extra(parents.length + groups.length + i) || undefined)} reasonCls={reason} />
       ))}
     </Section>
   );

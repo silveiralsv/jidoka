@@ -430,7 +430,9 @@
       "parentTitle": "{title} · {n} children ready",
       "since": "Project on hold since {when}",
       "resume": "Resume",
-      "resumeSent": "RESUME sent"
+      "resumeSent": "RESUME sent",
+      "groupTitle": "{title} · {n} children waiting",
+      "seeAll": "See all ›"
     },
     "need": {
       "pr": "PR {pr} waits for your review",
