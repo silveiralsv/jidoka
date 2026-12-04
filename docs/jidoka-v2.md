@@ -22,7 +22,7 @@ a person must act.
 | D2 | The Planner gives each plan a **score from 0 to 10**, from the auto-intake gates. A score of 8 or more runs under auto-intake, with its veto window. A lower score waits for the user. |
 | D3 | Two shapes. A **single** work order is one ticket and one Lead. A **parent** work order (Linear project, Shortcut epic, or a ticket with sub-tickets) has one child work order per ticket, each with its own Lead. There is no orchestrator per work order. |
 | D4 | A Lead asks the user only on a **hard block**: something is stuck, or the work leaves the plan or the finish line, and a person must act. Everything else runs on its own. |
-| D5 | A work order is **finished at the pull request merge**. The Lead always marks it finished at the end of its loop, then closes its own Herdr tab. |
+| D5 | A work order is **finished at the pull request merge**. The Lead always marks it finished at the end of its loop and sends `DONE` to the CTO. The CTO closes the Lead's tab and decides which work order starts next, as in v1. |
 | D6 | **One CTO per Herdr space** runs N work orders, parents and children. Its only job is orchestration: it sees when a work order finishes, checks when two work orders touch the same files, and decides which one starts. |
 | D7 | The 30-minute check-in goes away. Alerts come from the Leads, in real time. |
 | D8 | The user answers in the dashboard. The Herdr tab still works, but it is not the main path. |
@@ -32,9 +32,9 @@ a person must act.
 
 | Role | Runs as | Does | Never does |
 | --- | --- | --- | --- |
-| Planner | One Herdr tab per work order, opened by the CTO | Steps 1–3 of `orchestrated-development`, the parent split, the score, the veto window | Code, tests, pull requests |
-| CTO | One long-lived tab per space | Queue, file-conflict check, starting Planners and Leads, closing what finished | Planning, relaying questions, reading code |
-| Lead | One Herdr tab per single or child work order | Steps 4–10 of `orchestrated-development` with the approved plan, the hard-block asks, the finished mark | Planning a new scope, starting other Leads |
+| Planner | An agent, `opus-high-planner` (latest Opus, effort high). The CTO opens one Herdr tab per work order with `claude --agent opus-high-planner --effort high`, so the Planner is a main session and can still call the Paper designer as a subagent | Steps 1–3 of `orchestrated-development`, the parent split, the score, the veto window | Code, tests, pull requests |
+| CTO | One long-lived tab per space | Queue, file-conflict check, starting Planners and Leads, closing their tabs when they finish | Planning, relaying questions, reading code |
+| Lead | One Herdr tab per single or child work order | Steps 4–10 of `orchestrated-development` with the approved plan, the hard-block asks, the finished mark and `DONE` | Planning a new scope, starting other Leads, closing its own tab |
 | Workers | Subagents of the Planner or the Lead | Unchanged: designer, TDD expert, implementer, evidence verifier, PR writer | — |
 
 ## 4. Flow
@@ -50,16 +50,17 @@ a person must act.
      window. With no `STOP`, it sets `approved`.
    - Lower score: `status: waiting_approval`. The dashboard card turns red
      and shows the score panel. The user answers or approves there.
-5. The Planner sets `ready` and closes its tab.
+5. The Planner sets `ready` and sends `READY` to the CTO. The CTO closes the Planner's tab.
 6. The CTO starts a ready work order when the Lead limit allows it and its
    planned files do not overlap a running work order (section 7). For a
    parent, it starts the children in the order of the plan's `B · Tickets`.
 7. The Lead runs the loop. On a hard block it writes an ask to its state file
    (section 5) and waits. The user answers in the dashboard, which sends the
    answer to that Lead with `hc send`.
-8. After the merge, the Lead sets `done`, appends the Log line, and closes
-   its tab.
-9. The CTO sees `done`, frees the files, and starts the next work order.
+8. After the merge, the Lead sets `done`, appends the Log line, and sends
+   `DONE` to the CTO.
+9. The CTO closes the Lead's tab, frees the files, and starts the next work
+   order.
    A parent is `done` when all its children are `done`.
 
 ## 5. Files
@@ -122,11 +123,11 @@ or at the merge, as two pull requests are today.
 
 | File | Change |
 | --- | --- |
-| `skills/planner/SKILL.md` | New. Steps 1–3, the parent split, the score, the veto window. |
+| `agents/opus-high-planner.md` | New agent (latest Opus, effort high). Steps 1–3, the parent split, the score, the veto window. Runs as the main session of its tab. |
 | `skills/jidoka/SKILL.md` | The CTO: remove the relay, the plan gate relay, the check-in, and the asks file; add the work-order queue and the file-conflict check. |
-| `skills/orchestrated-development/SKILL.md` | "Running as a Lead": start at step 4 with an approved plan; hard-block asks in `## Needs you`; `done` and close the tab after the merge. Steps 1–3 move to the Planner when it runs under a CTO. |
+| `skills/orchestrated-development/SKILL.md` | "Running as a Lead": start at step 4 with an approved plan; hard-block asks in `## Needs you`; `done` and `DONE` after the merge. Steps 1–3 move to the Planner when it runs under a CTO. |
 | `skills/auto-intake/SKILL.md` | Becomes the score rubric and the veto window that the Planner uses. |
-| `agents/*` | No change expected. |
+| other `agents/*` | No change expected. |
 | `dashboard/` | Work orders tab (board, details, score panel), Lead asks, replies to a Lead with `hc send`, the phone layout. |
 
 ## 9. Rollout
@@ -143,10 +144,22 @@ The live CTO uses `~/.claude*/skills/*` symlinks to the main checkout. v2 must n
   variable instead of the fixed `~/claude-workflows` path.
 - The second Mac (SSH) gets nothing until the local test passes.
 
-## 10. Open questions
+### Work that is already running in v1
 
-1. One Planner tab per work order, or one long-lived Planner per space?
-   Proposal: one per work order. Its context ends with the plan.
-2. v1 never auto-approves a parent's plan. Can a parent with a score of 8 or
-   more run on its own in v2? Proposal: yes. A deviation of a child still
-   goes to the user.
+A v1 state file has no `kind`, `shape`, `score`, or `planned_files`, and a v1
+Lead follows the v1 rules (it relays through the CTO and waits for the 30-min
+check-in). Changing the skills under a running v1 session would mix the two
+sets of rules in one session. So there is no migration of running work:
+
+1. While v2 is tested, v1 keeps running from `main`, untouched.
+2. At the switch, the v1 CTO takes no new tickets. New work goes to the v2
+   CTO only.
+3. The v1 work finishes under v1 (drain). The v2 dashboard can also show v1
+   state files as read-only cards, without a score.
+4. When no v1 Lead is live, `main` gets v2, and the v1 CTO closes.
+
+## 10. Answered
+
+1. One Planner tab per work order.
+2. A parent work order with a score of 8 or more runs on its own. A deviation
+   of a child still goes to the user.
