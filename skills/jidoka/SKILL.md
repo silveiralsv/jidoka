@@ -142,7 +142,8 @@ Run these steps on every `/jidoka`.
    - The CTO asks file (`type: cto`) is not a work order: never an orphan,
      never queued. Read its open items, and show them in step 7.
    - A file without `kind: work_order` is v1 work: see "v1 Leads". A v1
-     `queued` ticket never started: take it again as a new intake.
+     `queued` ticket that never started: convert it as "v1 Leads" says.
+     Never open a Planner for a child of a parent whose plan is approved.
    - A `ready` work order goes back to the queue. A `running` parent needs
      nothing: its children carry the work.
    - An orphan is a work order with no live session of its own: `planning`,
@@ -378,6 +379,7 @@ A work order can run now when all of these are true:
 
 - its shape is `single` or `child`, its status is `ready`, and it has no
   live Lead;
+- for a child, its parent is not `on_hold` or `cancelled`;
 - each ticket in `depends_on` has `status: done` in its state file;
 - its `## Planned files` share no path with the `## Planned files` or the
   `## Files touched` of a work order on the same repo that has a live Lead;
@@ -546,6 +548,29 @@ Until it closes, handle its messages as v1 did. New tickets always go v2.
   `DONE <plan.md>`: start each child as a v1 Lead, with
   `Parent: <plan.md>` and no `Work order:` in the brief, in the order of
   `B · Tickets` and its dependencies.
+
+### Convert a v1 queued ticket
+
+A v1 ticket with `status: queued` and no live Lead moves to v2 in place.
+Keep its title, URL, decisions, and Log. Add the v2 fields and a Log line
+`converted to v2 by the CTO`.
+
+- Child of a parent whose `plan.md` has `status: approved` (its Log or brief
+  names the parent, for example `child of P-ACM-300`): it is planned
+  already. Set `kind: work_order`, `shape: child`, `parent: <parent>`,
+  `depends_on` from its row in the parent's `B · Tickets`, `score: none`,
+  `planner: none`, `lead: none`, and `status: ready`. Copy its row's files,
+  when the plan lists them, to `## Planned files`. No Planner. Convert the
+  parent too: `kind: work_order`, `shape: parent`, `status: running` when a
+  child is live or done, else `ready`.
+- Any other queued ticket: a new intake (a Planner).
+- A paused parent stays paused: set the parent `on_hold` with the reason in
+  its Log, and start none of its children until the user resumes it. A
+  child that waits for an outside event (a date, a metric) is `on_hold` with
+  the reason, not `ready`.
+
+Convert a whole parent at once, and tell the user the counts (ready,
+on_hold, done) in one line.
 
 ## Rules
 
