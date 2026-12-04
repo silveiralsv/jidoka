@@ -15,7 +15,7 @@ export type Bucket = { key: string; cost: number; tokens: number };
 // waiting_approval: a work order's plan waits for your approval.
 const WAITING = new Set(["plan_ready", "design_ready", "waiting_approval", "blocked"]);
 // on_hold: the ticket waits for another person (a teammate, another team), not for you and not for a Lead.
-const IDLE = new Set(["", "done", "cancelled", "queued", "on_hold"]);
+export const IDLE = new Set(["", "done", "cancelled", "queued", "on_hold"]);
 
 const obsidian = (path: string) => `obsidian://open?path=${encodeURIComponent(path)}`;
 

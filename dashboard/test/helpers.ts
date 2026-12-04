@@ -1,5 +1,6 @@
 // Shared fixture paths, the fixed "now" and recorded command runners for the tests.
-import { readFileSync } from "node:fs";
+import { lstatSync, readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const FIXTURES = fileURLToPath(new URL("./fixtures/", import.meta.url));
@@ -46,4 +47,15 @@ export function ghRecorded(calls: string[][] = []): Run {
     }
     throw new Error(`unexpected command: ${cmd} ${args.join(" ")}`);
   };
+}
+
+// Every file under `dir` (symlinks not followed), relative path -> content ("<symlink>" for a symlink).
+export function snapshot(dir: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const rel of readdirSync(dir, { recursive: true }) as string[]) {
+    const st = lstatSync(join(dir, rel));
+    if (st.isFile()) out[rel] = readFileSync(join(dir, rel), "utf8");
+    else if (st.isSymbolicLink()) out[rel] = "<symlink>";
+  }
+  return out;
 }

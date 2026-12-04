@@ -19,6 +19,7 @@ const TABS = [
   ["/prs", "nav.prs"],
   ["/costs", "nav.costs"],
   ["/log", "nav.log"],
+  ["/settings", "nav.settings"],
 ] as const;
 
 export function Header({ ctos, withData, total }: { ctos: string[]; withData: number; total: number }) {

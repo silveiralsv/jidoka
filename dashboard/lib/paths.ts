@@ -10,6 +10,10 @@ export const expandHome = (p: string) => (p === "~" ? home() : p.startsWith("~/"
 // <root>/<TICKET>/state.md
 export const workflowsRoot = () => expandHome(process.env.JIDOKA_WORKFLOWS || join(home(), "claude-workflows"));
 
+// <root>/<skill>/SKILL.md: JIDOKA_SKILLS_DIR, else ${CLAUDE_CONFIG_DIR:-~/.claude}/skills.
+export const skillsRoot = () =>
+  expandHome(process.env.JIDOKA_SKILLS_DIR || join(process.env.CLAUDE_CONFIG_DIR || join(home(), ".claude"), "skills"));
+
 // The Obsidian vault, or null when unset.
 export const vaultRoot = () => (process.env.JIDOKA_VAULT ? expandHome(process.env.JIDOKA_VAULT) : null);
 

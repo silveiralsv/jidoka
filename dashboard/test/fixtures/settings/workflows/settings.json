@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "repos": {
+    "app-gama": {
+      "onPrOpen": { "skill": "acme-pr-autopilot" },
+      "updated": "2026-11-30T13:00:00.000Z",
+      "by": "dev@example.com",
+      "note": "set by Alex"
+    },
+    "billing-service": {
+      "onPrOpen": { "skill": "acme-babysit-pr" },
+      "updated": "2026-11-29T12:00:00.000Z",
+      "by": "local"
+    }
+  }
+}

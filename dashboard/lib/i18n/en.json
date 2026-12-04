@@ -12,7 +12,8 @@
     "workOrders": "Work orders",
     "prs": "PRs",
     "costs": "Costs",
-    "log": "Log"
+    "log": "Log",
+    "settings": "Settings"
   },
   "header": {
     "allCtos": "All CTOs",
@@ -464,6 +465,46 @@
         "approve": "APPROVED sent to the Planner.",
         "stop": "STOP sent to the Planner."
       }
+    }
+  },
+  "settings": {
+    "title": "Settings",
+    "intro": "Per repository. When you save, the dashboard tells the CTO of that repository, and the rule applies to the next PR and to the Leads that are running.",
+    "introPhone": "When a PR opens: the skill the Lead runs until the merge, per repository.",
+    "onPrOpen": {
+      "title": "When a PR opens",
+      "hint": "The skill the Lead runs after it opens the PR, until the merge. Default: the Lead follows the PR on its own (pr-watch)."
+    },
+    "cto": {
+      "live": "CTO live",
+      "lead": "CTO live · 1 Lead",
+      "leads": "CTO live · {n} Leads",
+      "none": "no CTO now"
+    },
+    "default": "Default: the Lead follows the PR (pr-watch)",
+    "defaultShort": "Default: pr-watch",
+    "defaultDescription": "The Lead watches the PR with pr-watch and fixes CI and review comments until the merge.",
+    "noCtoHint": "Saved in the file. The CTO reads it when it opens again.",
+    "missingSkill": "This skill is not installed anymore.",
+    "never": "never changed",
+    "changed": "changed {when}",
+    "saved": {
+      "notified": "saved · CTO told {time}",
+      "noCto": "saved · no CTO now (applies when it opens)",
+      "notNotified": "saved · the CTO did not get the notice (hc send failed)"
+    },
+    "undo": "Undo",
+    "save": "Save",
+    "readOnly": "Read-only: only the dashboard owner can save.",
+    "invalidJson": "{file} is not valid JSON. Every repository shows the default, and saving is off until you fix the file.",
+    "empty": "No repository yet: no live CTO and no state file names one.",
+    "footer": "The list shows the skills installed in {dir}. Only the dashboard owner can save. Others see the settings read-only.",
+    "error": {
+      "forbidden": "Only the dashboard owner can save.",
+      "unknown_skill": "This skill is not installed. Reload the page.",
+      "not_found": "This repository is not in the list anymore. Reload the page.",
+      "invalid_settings": "settings.json is not valid JSON. Fix the file, then save again.",
+      "network": "Could not reach the dashboard. Try again."
     }
   }
 }

@@ -3,6 +3,7 @@ import { cookies, headers } from "next/headers";
 import { toLocale } from "@/lib/i18n";
 import { canSend } from "@/lib/auth";
 import { sendPlannerAction, sendReply, sendWorkOrderReply } from "@/lib/reply";
+import { saveRepoSetting } from "@/lib/settings";
 
 // Saves the language the user picked in the header.
 export async function setLanguage(value: string) {
@@ -23,7 +24,7 @@ export async function sendToCto(input: { ref: string; at: string | null; ask: st
 }
 
 // One server log line per send, never the text.
-function logSend(h: Record<string, string>, fields: Record<string, string | number>, result: { ok: true } | { error: string }) {
+function logSend(h: Record<string, string>, fields: Record<string, string | number | boolean>, result: { ok: true } | { error: string }) {
   const login = h["tailscale-user-login"] ?? (canSend(h) ? "local" : "none"); // no login: a local request, or none
   const line = { at: new Date().toISOString(), login, ...fields, result: "ok" in result ? "ok" : result.error };
   console.log(`[jidoka] send ${JSON.stringify(line)}`);
@@ -47,5 +48,16 @@ export async function sendToPlanner(input: { ticket: string; action: string }) {
   const action = String(input?.action ?? "");
   const result = await sendPlannerAction({ ticket, action, headers: h });
   logSend(h, { workOrder: ticket, action }, result);
+  return result;
+}
+
+// Saves what a Lead of `repo` runs when it opens a PR (`skill`, or null for the default pr-watch) and tells that
+// repo's CTO. The owner check, the CTO and its address are on the server (lib/settings.ts).
+export async function saveSetting(input: { repo: string; skill: string | null }) {
+  const h = Object.fromEntries(await headers());
+  const repo = String(input?.repo ?? "");
+  const skill = input?.skill == null ? null : String(input.skill);
+  const result = await saveRepoSetting({ repo, skill, headers: h });
+  logSend(h, { setting: repo, skill: skill ?? "default", ...("ok" in result ? { notified: result.notified } : {}) }, result);
   return result;
 }
