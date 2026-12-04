@@ -51,7 +51,7 @@ export default async function WorkOrderPage({ params, searchParams }: { params: 
   const leads = p ? p.active.filter((a) => a.lead && a.status !== "ready").length : 0;
   const scoreText = w.score && (w.score.autoRuns && w.stage !== "planning" && w.stage !== "approval" ? t("wo.score.ranAlone", { n: w.score.value }) : t("wo.score.value", { n: w.score.value }));
   const summary = [scoreText, p && w.stage === "running" ? t("wo.detail.activeLeads", { n: leads }) : null].filter(Boolean).join(" · ");
-  const shapeText = [shapeLabel(t, { shape: w.shape, type: null }), w.type && (w.type === "project" ? t("wo.shape.project") : w.type)].filter(Boolean).join(" · ");
+  const shapeText = [shapeLabel(t, { shape: w.shape, type: null }), w.type && w.type !== "plan-only" && (w.type === "project" ? t("wo.shape.project") : w.type)].filter(Boolean).join(" · ");
   const counts = [p && t("wo.detail.childrenCount", { done: p.done, total: p.total }), w.acs !== null && t("wo.detail.acCount", { n: w.acs })].filter(Boolean).join(" · ");
 
   const links = [
@@ -88,7 +88,7 @@ export default async function WorkOrderPage({ params, searchParams }: { params: 
           </p>
           <h1 className="text-[22px] leading-7 font-bold tracking-tight wrap-anywhere md:text-3xl md:leading-9">{w.title ?? w.ticket}</h1>
           <div className="flex flex-wrap items-center gap-1.5">
-            {w.stage && <Badge>{t(`wo.stage.${w.stage}`)}</Badge>}
+            {w.stage && <Badge>{w.status === "on_hold" ? statusLabel(t, w.status) : t(`wo.stage.${w.stage}`)}</Badge>}
             <NeedsYouBadge n={w.needsYou} t={t} />
             <Badge variant="secondary">{shapeText}</Badge>
             {w.repo && <Badge variant="outline">{w.repo}</Badge>}
