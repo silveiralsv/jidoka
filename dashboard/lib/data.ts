@@ -3,7 +3,7 @@
 import { basename } from "node:path";
 import { extractConversation, forAsk } from "./conversation";
 import { listPrs, type Pr } from "./sources/github";
-import { listCtos, readScreen, type Cto } from "./sources/herdr";
+import { listCtos, listTerminals, readScreen, type Cto } from "./sources/herdr";
 import { readPlans } from "./sources/plans";
 import { readStates, type State } from "./sources/states";
 import { readUsage, type UsageRow } from "./sources/usage";
@@ -23,7 +23,7 @@ const obsidian = (path: string) => `obsidian://open?path=${encodeURIComponent(pa
 // else the basename of the space's most common repo.
 // A CTO asks file (frontmatter `type: cto`) names its space and has a Log, but it is not a ticket.
 async function context() {
-  const [files, herdr] = await Promise.all([readStates(), listCtos()]);
+  const [files, herdr, terminals] = await Promise.all([readStates(), listCtos(), listTerminals()]);
   const states = files.filter((s) => s.type !== "cto");
   const asks = files.filter((s) => s.type === "cto");
   const live = new Map<string, Cto>(herdr.ctos.map((c) => [c.space, c]));
@@ -41,7 +41,9 @@ async function context() {
   }
   const ctoOf = (s: State | undefined) => (s?.space ? (nameOf.get(s.space) ?? null) : null);
   const byTicket = new Map(states.map((s) => [s.ticket, s]));
-  return { states, asks, herdr, live, nameOf, ctoOf, byTicket };
+  // The live terminals by name, with their session status (working, idle, done, blocked).
+  const sessions = new Map(terminals.filter((t) => t.name).map((t) => [t.name!, t.status ?? null]));
+  return { states, asks, herdr, live, nameOf, ctoOf, byTicket, sessions };
 }
 
 const inCto = (cto: string, name: string | null) => cto === "all" || name === cto;
@@ -545,8 +547,8 @@ export async function getLog({ cto, days, now = new Date(), q, kind = "all" }: Q
 
 // ---- Work orders (jidoka v2): a state.md with `kind: work_order`, or a v1 state file shown read-only. ----
 
-export type Stage = "planning" | "approval" | "running" | "review" | "done";
-// A status's board column; null (cancelled, failed, closed) keeps it off the board. An unknown status is running.
+type Stage = "planning" | "approval" | "running" | "review" | "done";
+// A status's stage on the detail; null for cancelled, failed and closed. An unknown status is running.
 const STAGE: Record<string, Stage | null> = {
   queued: "planning",
   planning: "planning",
@@ -562,7 +564,7 @@ const STAGE: Record<string, Stage | null> = {
   failed: null,
   closed: null,
 };
-export const stageOfStatus = (status: string): Stage | null => (status in STAGE ? STAGE[status] : "running");
+const stageOfStatus = (status: string): Stage | null => (status in STAGE ? STAGE[status] : "running");
 
 // The statuses of a work order still with its Planner: an answer goes to the Planner, not to a Lead.
 export const PLANNED = new Set(["planning", "designing", "waiting_approval"]);
@@ -607,13 +609,12 @@ const heldOf = (s: State) => /^held by CTO:\s*(.*)$/i.exec(s.log.at(-1)?.text ??
 const stateOf = (s: State) => (s.asks[0] ? splitAsk(s.asks[0].text).kind || s.status : s.status);
 // A v1 state file (no kind) is a read-only single; `parent:` of v1 is a project, not a work order.
 const shapeOf = (s: State) => (s.kind === "work_order" ? (s.shape ?? "single") : "single");
-const isTop = (s: State) => s.type !== "cto" && (s.kind !== "work_order" || s.shape !== "child");
 const childrenOf = (states: State[], s: State) =>
   s.kind === "work_order" && s.shape === "parent"
     ? states.filter((c) => c.kind === "work_order" && c.shape === "child" && c.parent === s.ticket).sort((a, b) => a.ticket.localeCompare(b.ticket))
     : [];
 
-// The fields a board card and a detail share.
+// The header fields of a detail.
 function workOrderOf(s: State, children: State[], cto: string | null) {
   const counted = children.filter((c) => c.status !== "cancelled" && c.status !== "failed");
   const parent = shapeOf(s) === "parent";
@@ -645,33 +646,186 @@ function workOrderOf(s: State, children: State[], cto: string | null) {
   };
 }
 
-export type WorkOrderFilter = "all" | "needs-you" | "parents" | "singles";
-const WO_FILTER: Record<WorkOrderFilter, (w: { shape: string; needsYou: number }) => boolean> = {
-  all: () => true,
-  "needs-you": (w) => w.needsYou > 0,
-  parents: (w) => w.shape === "parent",
-  singles: (w) => w.shape === "single",
-};
+// ---- What runs now: every open single, child and v1 file in exactly one bucket, needs you > running > waiting. ----
 
-// The board: one card per top-level work order (single or parent; children nest in their parent), a done one only
-// within the period. `counts` are over the whole board; `filter` narrows `workOrders`.
-export async function getWorkOrders({ cto, days, now = new Date(), filter = "all" }: Query & { filter?: WorkOrderFilter }) {
-  const ctx = await context();
-  const p = period(days, now);
-  const board = ctx.states
-    .filter((s) => isTop(s) && inCto(cto, ctx.ctoOf(s)))
-    .map((s) => workOrderOf(s, childrenOf(ctx.states, s), ctx.ctoOf(s)))
-    .filter((w) => w.stage && (w.stage !== "done" || p.has(w.updatedAt)));
-  const counts = {
-    all: board.length,
-    needsYou: board.filter(WO_FILTER["needs-you"]).length,
-    parents: board.filter(WO_FILTER.parents).length,
-    singles: board.filter(WO_FILTER.singles).length,
-  };
-  return { counts, workOrders: board.filter(WO_FILTER[filter] ?? WO_FILTER.all) };
+type Ctx = Awaited<ReturnType<typeof context>>;
+
+// A parent is a container: never an item of a bucket.
+const isParent = (s: State) => s.kind === "work_order" && s.shape === "parent";
+const CLOSED = new Set(["done", "cancelled", "failed", "closed"]);
+// A plan that waits for your approval (plan_ready and design_ready: v1 files).
+const APPROVAL = new Set(["waiting_approval", "plan_ready", "design_ready"]);
+// The statuses with no phase in progress. Any other status (planning ... promoting) is a phase a session works in.
+const AT_REST = new Set(["", "queued", "ready", "on_hold", "pr_open", "blocked", ...APPROVAL, ...CLOSED]);
+
+// Why a work order waits, in the order they apply.
+export const REASONS = ["project_on_hold", "on_hold", "dependency", "cto_held", "queue", "no_session"] as const;
+export type Reason = { kind: (typeof REASONS)[number]; text?: string | null; ids?: string[] };
+// One thing to do: answer an ask (`ref`, `askKind`, `text`), approve a plan, review a PR, unblock a work order (`text`).
+export type Need = { ticket: string; kind: "pr" | "ask" | "approval" | "blocked"; text?: string | null; pr?: string | null; ref?: string; askKind?: string; readOnly?: boolean };
+type Item = { ticket: string; title: string | null; parentTitle: string | null; repo: string | null };
+export type Running = Item & { who: "lead" | "planner"; phase: string; sessionState: string | null; last: { at: Date | null; text: string } | null };
+export type Waiting = Item & { reason: Reason };
+
+const itemOf = (s: State, ctx: Ctx): Item => ({
+  ticket: s.ticket,
+  title: s.title,
+  parentTitle: (s.parent && ctx.byTicket.get(s.parent)?.title) || null,
+  repo: s.repo ? basename(s.repo) : null,
+});
+
+// The last Log line that mentions `word`, without its "<word>:" prefix (null text when nothing is left); null when none.
+function said(s: State, word: string) {
+  const l = s.log.findLast((x) => new RegExp(`\\b${word}\\b`, "i").test(x.text));
+  return l ? { at: l.at, text: l.text.replace(new RegExp(`^${word}:?\\s*`, "i"), "").trim() || null } : null;
 }
 
-// One work order: its card fields, the links (ticket, PR, goal.md and plan.md of the vault plan for its ticket), the
+function needsOf(s: State): Need[] {
+  const ticket = s.ticket;
+  const needs: Need[] = s.asks.map((a, n) => {
+    const { kind, text } = splitAsk(a.text);
+    return { ticket, kind: "ask", ref: `${ticket}:${a.id ?? n}`, text, askKind: kind };
+  });
+  if (APPROVAL.has(s.status)) needs.push({ ticket, kind: "approval", readOnly: s.kind !== "work_order" });
+  if (s.status === "pr_open") needs.push({ ticket, kind: "pr", pr: s.pr });
+  if (s.status === "blocked") needs.push({ ticket, kind: "blocked", text: said(s, "blocked")?.text ?? s.log.at(-1)?.text ?? null });
+  return needs;
+}
+
+// Its live terminal: the Planner's while it plans, else the Lead's, by exact name; its state is the `hc ls` status.
+function sessionOf(s: State, ctx: Ctx) {
+  if (s.planner && PLANNED.has(s.status) && ctx.sessions.has(s.planner)) return { who: "planner" as const, state: ctx.sessions.get(s.planner) ?? null };
+  if (s.lead && ctx.sessions.has(s.lead)) return { who: "lead" as const, state: ctx.sessions.get(s.lead) ?? null };
+  return null;
+}
+
+// Running: a live session with a phase in progress, or a working terminal.
+function runOf(s: State, ctx: Ctx): Running | null {
+  const session = sessionOf(s, ctx);
+  if (!session || (AT_REST.has(s.status) && session.state !== "working")) return null;
+  const l = s.log.at(-1);
+  return { ...itemOf(s, ctx), who: session.who, phase: s.status, sessionState: session.state, last: l ? { at: l.at, text: l.text } : null };
+}
+
+// Why it waits: the first reason that applies. A child of a parent on hold waits for its parent.
+function reasonOf(s: State, ctx: Ctx): Reason {
+  const parent = s.parent ? ctx.byTicket.get(s.parent) : undefined;
+  if (parent && isParent(parent) && parent.status === "on_hold") return { kind: "project_on_hold", text: said(parent, "on_hold")?.text ?? null };
+  if (s.status === "on_hold") return { kind: "on_hold", text: said(s, "on_hold")?.text ?? null };
+  const ids = s.dependsOn.filter((t) => ctx.byTicket.get(t)?.status !== "done");
+  if (ids.length) return { kind: "dependency", ids };
+  const held = heldOf(s);
+  if (held !== null) return { kind: "cto_held", text: held };
+  return { kind: AT_REST.has(s.status) ? "queue" : "no_session" };
+}
+
+type Place = { bucket: "needs"; needs: Need[] } | { bucket: "running"; item: Running } | { bucket: "waiting"; item: Waiting } | { bucket: "done" | "closed" };
+
+// The bucket of one single, child or v1 file.
+function placeOf(s: State, ctx: Ctx): Place {
+  if (CLOSED.has(s.status)) return { bucket: s.status === "done" ? "done" : "closed" };
+  const needs = needsOf(s);
+  if (needs.length) return { bucket: "needs", needs };
+  const run = runOf(s, ctx);
+  return run ? { bucket: "running", item: run } : { bucket: "waiting", item: { ...itemOf(s, ctx), reason: reasonOf(s, ctx) } };
+}
+
+const doneOf = (s: State, ctx: Ctx) => ({ ...itemOf(s, ctx), at: s.updatedAt });
+const notDropped = (c: State) => c.status !== "cancelled" && c.status !== "failed";
+
+// The Work orders board. `waiting.parents`: one row per parent on hold (its waiting children count in
+// waitingByReason.project_on_hold, never as items). `done`: done in the period, newest first.
+export async function getBoard({ cto, days, now = new Date() }: Query) {
+  const ctx = await context();
+  const p = period(days, now);
+  const running: Running[] = [];
+  const needsYou: Need[] = [];
+  const items: Waiting[] = [];
+  const done: ReturnType<typeof doneOf>[] = [];
+  const waitingByReason = Object.fromEntries(REASONS.map((r) => [r, 0])) as Record<Reason["kind"], number>;
+  const mine = ctx.states.filter((s) => inCto(cto, ctx.ctoOf(s))).sort((a, b) => a.ticket.localeCompare(b.ticket));
+  for (const s of mine) {
+    if (isParent(s)) {
+      if (!CLOSED.has(s.status)) needsYou.push(...needsOf(s));
+      continue;
+    }
+    const at = placeOf(s, ctx);
+    if (at.bucket === "needs") needsYou.push(...at.needs);
+    else if (at.bucket === "running") running.push(at.item);
+    else if (at.bucket === "waiting") {
+      waitingByReason[at.item.reason.kind]++;
+      if (at.item.reason.kind !== "project_on_hold") items.push(at.item);
+    } else if (at.bucket === "done" && p.has(s.updatedAt)) done.push(doneOf(s, ctx));
+  }
+  const parents = mine
+    .filter((s) => isParent(s) && s.status === "on_hold")
+    .map((s) => {
+      const kids = childrenOf(ctx.states, s).filter(notDropped);
+      const hold = said(s, "on_hold");
+      return {
+        ticket: s.ticket,
+        title: s.title,
+        readyChildren: kids.filter((c) => c.status === "ready").length,
+        done: kids.filter((c) => c.status === "done").length,
+        total: kids.length,
+        since: hold?.at ?? null,
+        reason: { kind: "project_on_hold" as const, text: hold?.text ?? null },
+      };
+    });
+  done.sort((a, b) => (b.at?.getTime() ?? 0) - (a.at?.getTime() ?? 0));
+  const today = dayKey(now);
+  return {
+    counts: {
+      running: running.length,
+      needsYou: needsYou.length,
+      waiting: Object.values(waitingByReason).reduce((a, n) => a + n, 0),
+      done: done.length,
+      doneToday: done.filter((d) => d.at && dayKey(d.at) === today).length,
+      waitingByReason,
+    },
+    running,
+    needsYou,
+    waiting: { parents, items },
+    doneCount: done.length,
+    done,
+  };
+}
+
+// The first waiting child (by ticket) that depends on no other waiting child, else the first one; null when none.
+function nextOf(waiting: Waiting[], ctx: Ctx) {
+  const ids = new Set(waiting.map((w) => w.ticket));
+  const w = waiting.find((x) => !(ctx.byTicket.get(x.ticket)?.dependsOn ?? []).some((t) => ids.has(t))) ?? waiting[0];
+  return w ? { ticket: w.ticket, reason: w.reason } : null;
+}
+
+// What runs now in one work order. A single, child or v1 file: its own bucket (`run`, `needs`, `now.reason`). A
+// parent: its children by bucket (`groups`, its own Planner's session and needs included); it needs you when any of
+// them does, else runs when any runs, else waits (done when closed), and `next` names the child to start next.
+function nowOf(s: State, children: State[], ctx: Ctx) {
+  if (!isParent(s)) {
+    const at = placeOf(s, ctx);
+    const state = ({ needs: "needs_you", running: "running", waiting: "waiting", done: "done", closed: "done" } as const)[at.bucket];
+    return {
+      now: { state, reason: at.bucket === "waiting" ? at.item.reason : null, next: null },
+      run: at.bucket === "running" ? at.item : null,
+      needs: at.bucket === "needs" ? at.needs : [],
+      groups: null,
+    };
+  }
+  const kids = children.map((c) => placeOf(c, ctx));
+  const own = CLOSED.has(s.status) ? null : runOf(s, ctx);
+  const groups = {
+    running: [...(own ? [own] : []), ...kids.flatMap((k) => (k.bucket === "running" ? [k.item] : []))],
+    needsYou: [...(CLOSED.has(s.status) ? [] : needsOf(s)), ...kids.flatMap((k) => (k.bucket === "needs" ? k.needs : []))],
+    waiting: kids.flatMap((k) => (k.bucket === "waiting" ? [k.item] : [])),
+    done: children.filter((c) => c.status === "done").map((c) => doneOf(c, ctx)),
+  };
+  const state = groups.needsYou.length ? "needs_you" : groups.running.length ? "running" : CLOSED.has(s.status) ? "done" : "waiting";
+  const reason: Reason | null = s.status === "on_hold" ? { kind: "project_on_hold", text: said(s, "on_hold")?.text ?? null } : null;
+  return { now: { state, reason, next: nextOf(groups.waiting, ctx) }, run: null, needs: groups.needsYou, groups };
+}
+
+// One work order: its header fields, the links (ticket, PR, goal.md and plan.md of the vault plan for its ticket), the
 // planned files, its asks and its children's (open and answered), the children, and the Log of both, newest first.
 // Null for an unknown ticket and for a CTO asks file.
 export async function getWorkOrder({ ticket }: { ticket: string }) {
@@ -707,13 +861,15 @@ export async function getWorkOrder({ ticket }: { ticket: string }) {
     .sort((a, b) => (b.at?.getTime() ?? 0) - (a.at?.getTime() ?? 0));
   return {
     ...workOrderOf(s, children, ctx.ctoOf(s)),
+    ...nowOf(s, children, ctx),
+    // When the parent went on hold: its last on_hold Log line.
+    heldSince: isParent(s) && s.status === "on_hold" ? (said(s, "on_hold")?.at ?? null) : null,
     parent: s.parent,
     parentTitle: s.parent ? (ctx.byTicket.get(s.parent)?.title ?? null) : null,
     dependsOn: s.dependsOn,
     planner: s.planner,
     lead: s.lead,
     links: { url: s.url, pr: s.pr, goal: plan ? obsidian(plan.goalPath) : null, plan: plan ? obsidian(plan.path) : null },
-    acs: plan ? plan.acs.length : null,
     plannedFiles: s.plannedFiles,
     asks,
     children: children.map((c) => ({

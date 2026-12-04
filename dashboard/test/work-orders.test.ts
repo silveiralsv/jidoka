@@ -1,5 +1,5 @@
 // WORK-ORDERS: the Work orders tab (jidoka v2, docs/jidoka-v2.md sections 2, 4, 5, 6, 7).
-// - lib/data.ts `getWorkOrders({ cto, days, now, filter? })`: the board, `{ counts, workOrders }`.
+// The board (stage columns, filters) was replaced by JIDOKA-NOW: lib/data.ts `getBoard`, tested in now.test.ts.
 // - lib/data.ts `getWorkOrder({ ticket })`: one work order's detail, null when unknown.
 // - lib/reply.ts `sendWorkOrderReply({ ref, text, headers })`: an answer to a work-order ask, to its Lead or Planner.
 // - lib/reply.ts `sendPlannerAction({ ticket, action, headers })`: "approve" sends APPROVED, "stop" sends STOP.
@@ -18,19 +18,18 @@
 // - ACM-9450 single, done in the period; ACM-9460 done before the period; ACM-9470 cancelled.
 // - ACM-9480 a v1 state file (no kind), implementing, in the app-alfa space.
 // - CTO-app-gama a CTO asks file (type: cto), not a work order.
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setRunner as setHerdrRunner } from "../lib/sources/herdr";
-import { FIXTURES, NOW, missing, type Run } from "./helpers";
+import { FIXTURES, missing, type Run } from "./helpers";
 
 const data = () => import("../lib/data");
 const reply = () => import("../lib/reply");
 
 const ROOT = `${FIXTURES}work-orders/workflows`;
 const VAULT = `${FIXTURES}work-orders/vault`;
-const q = { cto: "all", days: 14, now: NOW };
 const at = (s: string) => new Date(`${s}-03:00`);
 const obsidian = (path: string) => `obsidian://open?path=${encodeURIComponent(path)}`;
 const LOCAL = { host: "127.0.0.1:4400" };
@@ -50,8 +49,9 @@ type Card = {
   score: Score | null;
   progress: { done: number; total: number; active: Active[] } | null;
 };
-const byTicket = (list: Card[]) => Object.fromEntries(list.map((w) => [w.ticket, w]));
-const tickets = (list: { ticket: string }[]) => list.map((w) => w.ticket).sort();
+// One work order's detail, and several by ticket (the score and the progress are read from the detail).
+const detail = async (ticket: string) => (await data()).getWorkOrder({ ticket });
+const cards = async (list: string[]) => Object.fromEntries(await Promise.all(list.map(async (t) => [t, (await detail(t)) as Card])));
 
 // A recorded hc: `ls` from fixtures/work-orders/herdr (minus the `drop` addresses), `get` from fixtures/herdr
 // (a terminal without a fixture has no labels), `read` is empty, `send` resolves (or fails with `sendFails`).
@@ -105,151 +105,9 @@ afterEach(() => {
 });
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
 
-// A root with one single work order per status, each updated today: "<status>" -> ACM-95NN.
-function statusRoot(statuses: string[]) {
-  const root = join(tmp, `statuses-${Math.random().toString(36).slice(2)}`);
-  statuses.forEach((status, i) => {
-    const ticket = `ACM-95${String(i).padStart(2, "0")}`;
-    mkdirSync(join(root, ticket), { recursive: true });
-    writeFileSync(
-      join(root, ticket, "state.md"),
-      [
-        "---",
-        `ticket: ${ticket}`,
-        `title: "Status ${status}"`,
-        "kind: work_order",
-        "shape: single",
-        "parent: none",
-        "depends_on: none",
-        "score: none",
-        `planner: planner-${ticket.toLowerCase()}`,
-        "lead: none",
-        "space: sp0a1b2c3d4e5f60718293a4b5c6d7e8f9",
-        "repo: /Users/dev/www/app-gama",
-        `status: ${status}`,
-        "updated: 2026-12-01T12:00:00-0300",
-        "---",
-        "",
-        "## Log",
-        "",
-        `- 2026-12-01T12:00:00-0300 ${status}: set by the test`,
-        "",
-      ].join("\n"),
-    );
-  });
-  return root;
-}
-
-describe("WO1: the board", () => {
-  it("WO1: one entry per top-level work order, with its stage; children nest, the CTO asks file is not a work order", async () => {
-    const { getWorkOrders } = await data();
-    const { workOrders } = await getWorkOrders(q);
-    const stages = Object.fromEntries((workOrders as Card[]).map((w) => [w.ticket, w.stage]));
-    // Children ACM-9411..9414 are not top-level; ACM-9460 is done before the period; ACM-9470 is cancelled.
-    expect(stages).toEqual({
-      "ACM-9401": "running",
-      "ACM-9410": "running",
-      "ACM-9420": "approval",
-      "ACM-9430": "planning",
-      "ACM-9440": "review",
-      "ACM-9450": "done",
-      "ACM-9480": "running",
-    });
-    const w = byTicket(workOrders as Card[]);
-    expect(w["ACM-9410"].shape).toBe("parent");
-    for (const t of ["ACM-9401", "ACM-9420", "ACM-9430", "ACM-9440", "ACM-9450", "ACM-9480"]) expect(w[t].shape).toBe("single");
-    expect(w["ACM-9401"]).toMatchObject({ title: "Billing: round the invoice totals", status: "implementing", cto: "app-gama", readOnly: false });
-  });
-
-  it("WO1: status -> stage; cancelled and failed work orders are not on the board", async () => {
-    const statuses = [
-      "planning", "designing", "waiting_approval", "ready", "testing", "implementing", "verifying", "publishing",
-      "blocked", "on_hold", "pr_open", "promoting", "done", "cancelled", "failed",
-    ];
-    process.env.JIDOKA_WORKFLOWS = statusRoot(statuses);
-    const { getWorkOrders } = await data();
-    const { workOrders } = await getWorkOrders(q);
-    const got = Object.fromEntries((workOrders as Card[]).map((w) => [w.status, w.stage]));
-    expect(got).toEqual({
-      planning: "planning",
-      designing: "planning",
-      waiting_approval: "approval",
-      ready: "running",
-      testing: "running",
-      implementing: "running",
-      verifying: "running",
-      publishing: "running",
-      blocked: "running",
-      on_hold: "running",
-      pr_open: "review",
-      promoting: "review",
-      done: "done",
-    });
-  });
-
-  it("WO1: a done work order shows only within the selected period", async () => {
-    const { getWorkOrders } = await data();
-    const month = byTicket((await getWorkOrders({ ...q, days: 60 })).workOrders as Card[]);
-    expect(month["ACM-9460"]).toMatchObject({ stage: "done" }); // done 2026-11-01
-    expect(month["ACM-9470"]).toBeUndefined(); // cancelled, whatever the period
-    const week = byTicket((await getWorkOrders(q)).workOrders as Card[]);
-    expect(week["ACM-9460"]).toBeUndefined();
-  });
-
-  it("WO1: a v1 state file (no kind) is a read-only single work order without a score, even with a parent field", async () => {
-    const { getWorkOrders } = await data();
-    const w = byTicket((await getWorkOrders(q)).workOrders as Card[]);
-    expect(w["ACM-9480"]).toMatchObject({ shape: "single", stage: "running", readOnly: true, score: null, needsYou: 0, cto: "app-alfa" });
-  });
-
-  it("WO1: the cto filter keeps only that space", async () => {
-    const { getWorkOrders } = await data();
-    const alfa = await getWorkOrders({ ...q, cto: "app-alfa" });
-    expect(tickets(alfa.workOrders)).toEqual(["ACM-9480"]);
-    expect(alfa.counts).toEqual({ all: 1, needsYou: 0, parents: 0, singles: 1 });
-  });
-});
-
-describe("WO2: needs you and the board filters", () => {
-  it("WO2: needsYou = own open asks + open asks of the children + 1 when waiting_approval + 1 when pr_open", async () => {
-    const { getWorkOrders } = await data();
-    const w = byTicket((await getWorkOrders(q)).workOrders as Card[]);
-    const needs = Object.fromEntries(Object.values(w).map((c) => [c.ticket, c.needsYou]));
-    expect(needs).toEqual({
-      "ACM-9401": 0,
-      "ACM-9410": 1, // ACM-9413 a3; its own a1 and ACM-9413 a2 are answered
-      "ACM-9420": 2, // a1 + waiting_approval
-      "ACM-9430": 0,
-      "ACM-9440": 1, // pr_open
-      "ACM-9450": 0,
-      "ACM-9480": 0,
-    });
-  });
-
-  it("WO2: counts for all, needs-you, parents and singles; the filter keeps the counts and narrows the list", async () => {
-    const { getWorkOrders } = await data();
-    const counts = { all: 7, needsYou: 3, parents: 1, singles: 6 };
-    const all = await getWorkOrders(q);
-    expect(all.counts).toEqual(counts);
-    expect(all.workOrders).toHaveLength(7);
-
-    const needs = await getWorkOrders({ ...q, filter: "needs-you" });
-    expect(needs.counts).toEqual(counts);
-    expect(tickets(needs.workOrders)).toEqual(["ACM-9410", "ACM-9420", "ACM-9440"]);
-
-    expect(tickets((await getWorkOrders({ ...q, filter: "parents" })).workOrders)).toEqual(["ACM-9410"]);
-    expect(tickets((await getWorkOrders({ ...q, filter: "singles" })).workOrders)).toEqual([
-      "ACM-9401", "ACM-9420", "ACM-9430", "ACM-9440", "ACM-9450", "ACM-9480",
-    ]);
-    expect(tickets((await getWorkOrders({ ...q, filter: "all" })).workOrders)).toHaveLength(7);
-  });
-});
-
 describe("WO3: parent progress", () => {
   it("WO3: children done / total, and every child not done with its state and its held reason", async () => {
-    const { getWorkOrders } = await data();
-    const w = byTicket((await getWorkOrders(q)).workOrders as Card[]);
-    const p = w["ACM-9410"].progress!;
+    const p = ((await detail("ACM-9410")) as Card).progress!;
     expect({ done: p.done, total: p.total }).toEqual({ done: 1, total: 4 });
     // state: the type of the child's first open ask, else its status. held: the text after "held by CTO:" when the
     // last Log line starts with it, else null.
@@ -261,10 +119,8 @@ describe("WO3: parent progress", () => {
   });
 
   it("WO3: a single work order has no progress", async () => {
-    const { getWorkOrders } = await data();
-    const w = byTicket((await getWorkOrders(q)).workOrders as Card[]);
-    expect(w["ACM-9401"].progress).toBeNull();
-    expect(w["ACM-9480"].progress).toBeNull();
+    expect(((await detail("ACM-9401")) as Card).progress).toBeNull();
+    expect(((await detail("ACM-9480")) as Card).progress).toBeNull();
   });
 });
 
@@ -272,8 +128,7 @@ describe("WO4: the score", () => {
   const criteria = (s: Score) => s.criteria.map(({ key, points, text, blast }) => ({ key, points, text, blast }));
 
   it("WO4: the number and the five criteria in file order; the blast class comes out of the blast-radius text", async () => {
-    const { getWorkOrders } = await data();
-    const w = byTicket((await getWorkOrders(q)).workOrders as Card[]);
+    const w = await cards(["ACM-9401", "ACM-9410", "ACM-9420", "ACM-9430", "ACM-9440"]);
     const s = w["ACM-9401"].score!;
     expect(s).toMatchObject({ value: 9, blast: "green", autoRuns: true });
     expect(criteria(s)).toEqual([
@@ -286,8 +141,7 @@ describe("WO4: the score", () => {
   });
 
   it("WO4: autoRuns = score >= 8 and a blast radius that is not red", async () => {
-    const { getWorkOrders } = await data();
-    const w = byTicket((await getWorkOrders(q)).workOrders as Card[]);
+    const w = await cards(["ACM-9401", "ACM-9410", "ACM-9420", "ACM-9430", "ACM-9440"]);
     expect(w["ACM-9410"].score).toMatchObject({ value: 8, blast: "yellow", autoRuns: true });
     expect(w["ACM-9420"].score).toMatchObject({ value: 6, blast: "yellow", autoRuns: false });
     expect(w["ACM-9430"].score).toMatchObject({ value: 9, blast: "green", autoRuns: true });

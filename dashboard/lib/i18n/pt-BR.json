@@ -319,33 +319,6 @@
     "answeredFooter": "Este pedido já foi respondido"
   },
   "wo": {
-    "search": "Buscar work order ou ticket…",
-    "filter": {
-      "all": "Todas",
-      "needs-you": "Precisa de você",
-      "parents": "Pais",
-      "singles": "Únicas"
-    },
-    "rule": "nota 8 ou mais roda sozinha · abaixo disso espera você",
-    "column": {
-      "planning": "Planejando · Planner",
-      "approval": "Esperando aprovação",
-      "running": "Em execução",
-      "review": "Em revisão",
-      "done": "Feitas · {n} dias"
-    },
-    "section": {
-      "needsYou": "Precisa de você",
-      "alone": "Rodando sozinhas",
-      "done": "Feitas nos últimos {n} dias · {count}"
-    },
-    "stage": {
-      "planning": "planejando",
-      "approval": "esperando aprovação",
-      "running": "em execução",
-      "review": "em revisão",
-      "done": "feita"
-    },
     "shape": {
       "single": "única",
       "parent": "pai",
@@ -363,24 +336,14 @@
       "decision": "decisão",
       "deploy": "deploy"
     },
-    "needsYou": "precisa de você",
-    "forYou": "{n} para você",
-    "v1": "v1 · só leitura",
     "v1Note": "Arquivo de estado v1: só leitura, sem nota.",
     "score": {
-      "notAlone": "não roda sozinha: {why}",
-      "alone": "roda sozinha · janela de veto",
-      "low": "nota abaixo de 8",
       "value": "nota {n}",
       "ranAlone": "rodou sozinha, nota {n}"
     },
     "viewPlan": "Ver plano",
     "approve": "Aprovar e rodar",
     "reviewPr": "Revisar a PR ↗",
-    "childrenDone": "filhas feitas",
-    "leads": "{n} Leads · o CTO começa a próxima",
-    "held": "na fila · CTO segurou",
-    "step": "etapa {n} de {total}",
     "closed": "fechada {when}",
     "steps": {
       "title": "Etapas",
@@ -399,32 +362,12 @@
     "detail": {
       "openIn": "Abrir no {site} ↗",
       "openPr": "Abrir a PR ↗",
-      "activeLeads": "{n} Leads ativos",
-      "childrenCount": "{done} de {total} filhas",
-      "acCount": "{n} AC",
-      "needsYou": "Precisa de você",
       "needsYouSub": "direto dos Leads desta work order, em tempo real",
       "noneTitle": "Nada agora",
       "noneBody": "O Lead só pergunta se algo desviar do plano ou da linha de chegada. A PR chega aqui para você revisar.",
       "approval": "O plano espera a sua aprovação · nota {n}/10",
-      "approvalNoScore": "O plano espera a sua aprovação",
       "seeScore": "Ver a nota",
-      "review": "A PR espera a sua revisão",
-      "from": "{role} · {title}",
       "answered": "Respondidas · {n}",
-      "children": "Work orders filhas · {done} de {total} feitas",
-      "childrenShort": "Filhas · {done} de {total} feitas",
-      "childrenSub": "uma por ticket do projeto",
-      "col": {
-        "ticket": "Ticket",
-        "title": "Título",
-        "stage": "Etapa",
-        "pr": "PR"
-      },
-      "forYou": "{kind} para você",
-      "finishLine": "Linha de chegada",
-      "finishLineNote": "O goal.md tem {n} AC; a evidência de cada um vem com a PR.",
-      "noGoal": "Sem goal.md no vault para este ticket.",
       "log": "Log desta work order",
       "fullLog": "Log completo ↗",
       "plannedFiles": "Arquivos planejados",
@@ -465,6 +408,79 @@
         "approve": "APPROVED enviado ao Planner.",
         "stop": "STOP enviado ao Planner."
       }
+    },
+    "board": {
+      "runningSub": "uma sessão trabalhando neste momento",
+      "needsYouSub": "parado até você agir",
+      "waitingSub": "ninguém trabalhando; o motivo de cada um",
+      "runningShort": "Rodando",
+      "needsYouShort": "Você",
+      "runningCard": "{leads} Leads trabalhando · {planners} Planners",
+      "done": "Feitas · {n} dias",
+      "doneCard": "{n} hoje · ver lista ›",
+      "doneRow": "Feitas · {n} dias · {count}",
+      "doneTitle": "Feitas nos últimos {n} dias",
+      "none": "nada agora",
+      "emptyRunning": "Nada rodando agora.",
+      "emptyNeedsYou": "Nada precisa de você agora.",
+      "emptyWaiting": "Nada esperando.",
+      "emptyDone": "Nada feito neste período.",
+      "more": "+ {n} esperando",
+      "childOf": "filha de {title}",
+      "parentTitle": "{title} · {n} filhas prontas",
+      "since": "Projeto em espera desde {when}",
+      "resume": "Retomar",
+      "resumeSent": "RESUME enviado"
+    },
+    "need": {
+      "pr": "PR {pr} espera a sua revisão",
+      "prNone": "A PR espera a sua revisão",
+      "approval": "O plano espera a sua aprovação",
+      "blocked": "Bloqueada: {text}",
+      "blockedNone": "Bloqueada",
+      "answer": "Responder",
+      "review": "Revisar ↗",
+      "short": {
+        "pr": "PR para revisar",
+        "ask": "pergunta",
+        "approval": "plano para aprovar",
+        "blocked": "bloqueada"
+      }
+    },
+    "reason": {
+      "project_on_hold": "Projeto em espera",
+      "on_hold": "Data/outra pessoa",
+      "dependency": "Depende de",
+      "cto_held": "CTO segurou",
+      "queue": "Na fila do CTO",
+      "no_session": "Sem sessão",
+      "short": {
+        "project_on_hold": "projeto em espera",
+        "on_hold": "data/outra pessoa",
+        "dependency": "dependência",
+        "cto_held": "CTO segurou",
+        "queue": "na fila",
+        "no_session": "sem sessão"
+      }
+    },
+    "now": {
+      "running": "Rodando agora",
+      "needs_you": "Precisa de você",
+      "waiting": "Esperando · nada rodando agora",
+      "done": "Feita",
+      "waitingGroup": "Esperando",
+      "doneGroup": "Feitas",
+      "childrenRunning": "{n} rodando, veja abaixo",
+      "needs": "{n} para você abaixo",
+      "next": "A próxima é a",
+      "nothing": "Nenhuma filha esperando.",
+      "doneOf": "{done} de {total} feitas",
+      "ofDone": "de {total} feitas",
+      "none": "nada",
+      "emptyRunning": "Nenhuma filha com Lead trabalhando.",
+      "emptyWaiting": "Nenhuma filha esperando.",
+      "show": "Mostrar",
+      "lastDone": "a última: {ticket}, {when}"
     }
   },
   "settings": {

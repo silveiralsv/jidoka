@@ -1,4 +1,4 @@
-// herdr-core (`hc`): the live CTOs (`hc ls --json`, then `hc get <address> --json` per terminal), a terminal's
+// herdr-core (`hc`): the live terminals and CTOs (`hc ls --json`, then `hc get <address> --json` per terminal), a terminal's
 // screen (`hc read`), the terminal of a name, and the one write the dashboard makes, `hc send` to a CTO, a Lead or a Planner.
 import { execRun, memo, type Run } from "./run";
 
@@ -10,11 +10,14 @@ export type Cto = { name: string; space: string; address: string; status: string
 
 type Terminal = { address: string; status?: { state?: string; msg?: string } | null; labels?: Record<string, string> };
 
+// A terminal of `hc ls --json`: its name (a Lead's or a Planner's) and its session status (working, idle, done, blocked).
+export type Listed = { address: string; name?: string; status?: string };
+
 let run: Run = execRun;
 
-const ctos = memo(30_000, async (): Promise<{ available: boolean; ctos: Cto[] }> => {
+const ctos = memo(30_000, async (): Promise<{ available: boolean; ctos: Cto[]; terminals: Listed[] }> => {
   try {
-    const ls = JSON.parse(await run(hc(), ["ls", "--json"])) as { terminals?: { address: string }[] };
+    const ls = JSON.parse(await run(hc(), ["ls", "--json"])) as { terminals?: Listed[] };
     const terminals = await Promise.all(
       (ls.terminals ?? []).map((t) =>
         run(hc(), ["get", t.address, "--json"])
@@ -30,13 +33,15 @@ const ctos = memo(30_000, async (): Promise<{ available: boolean; ctos: Cto[] }>
       if (!t || labels.role !== "cto" || !space || found.some((c) => c.space === space)) continue;
       found.push({ name: (labels.where ?? "").split(" / ")[0] || space, space, address: t.address, status: t.status?.state ?? null, msg: t.status?.msg || null });
     }
-    return { available: true, ctos: found };
+    return { available: true, ctos: found, terminals: ls.terminals ?? [] };
   } catch {
-    return { available: false, ctos: [] }; // hc missing or failing
+    return { available: false, ctos: [], terminals: [] }; // hc missing or failing
   }
 });
 
-export const listCtos = () => ctos.get();
+export const listCtos = () => ctos.get().then(({ available, ctos }) => ({ available, ctos }));
+// Every terminal of `hc ls --json`; [] when hc is missing or failing. Same call as listCtos.
+export const listTerminals = () => ctos.get().then((r) => r.terminals);
 
 // The terminal's screen with `lines` lines of history above it, as plain text.
 export const readScreen = (address: string, lines = 150) => run(hc(), ["read", address, "--lines", String(lines)]);

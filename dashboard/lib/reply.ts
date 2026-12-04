@@ -1,5 +1,5 @@
 // The core of the dashboard's server actions: `hc send <CTO of the ask> "Re: <ask>: <text>"`, the same to the Lead or
-// the Planner of a work-order ask, and APPROVED / STOP to a Planner. The address comes from the state files and
+// the Planner of a work-order ask, APPROVED / STOP to a Planner, and "<TICKET> RESUME" to the CTO of a parent on hold. The address comes from the state files and
 // `hc ls` on the server, never from the browser.
 import { canSend } from "./auth";
 import { PLANNED, findAsk, scoreOf, splitAsk } from "./data";
@@ -51,6 +51,22 @@ export async function sendPlannerAction(input: { ticket: string; action: string;
     ((input.action === "approve" && s.status === "waiting_approval") || (input.action === "stop" && s.status === "planning" && !!scoreOf(s)?.autoRuns));
   if (!allowed) return { error: "not_allowed" };
   return sendTo(s.planner, input.action === "approve" ? "APPROVED" : "STOP");
+}
+
+// "<TICKET> RESUME" to the live CTO of a parent on hold. The owner, the ticket and its status are checked before any hc call.
+export async function sendResumeParent(input: { ticket: string; headers: Headers | Record<string, string> }): Result {
+  if (!canSend(input.headers)) return { error: "forbidden" };
+  const s = (await readStates()).find((f) => f.type !== "cto" && f.ticket === input.ticket);
+  if (!s) return { error: "not_found" };
+  if (s.kind !== "work_order" || s.shape !== "parent" || s.status !== "on_hold") return { error: "not_allowed" };
+  const cto = (await listCtos()).ctos.find((c) => c.space === s.space);
+  if (!cto) return { error: "no_terminal" };
+  try {
+    await sendText(cto.address, `${s.ticket} RESUME`);
+    return { ok: true };
+  } catch {
+    return { error: "hc_failed" };
+  }
 }
 
 // `at` and `ask`: the time and text of the ask the panel showed. A positional ref (an item without id) moves when an

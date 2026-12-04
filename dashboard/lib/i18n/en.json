@@ -319,33 +319,6 @@
     "answeredFooter": "This ask was already answered"
   },
   "wo": {
-    "search": "Search work order or ticket…",
-    "filter": {
-      "all": "All",
-      "needs-you": "Needs you",
-      "parents": "Parents",
-      "singles": "Singles"
-    },
-    "rule": "score 8 or more runs on its own · below that it waits for you",
-    "column": {
-      "planning": "Planning · Planner",
-      "approval": "Waiting for approval",
-      "running": "Running",
-      "review": "In review",
-      "done": "Done · {n} days"
-    },
-    "section": {
-      "needsYou": "Needs you",
-      "alone": "Running on their own",
-      "done": "Done in the last {n} days · {count}"
-    },
-    "stage": {
-      "planning": "planning",
-      "approval": "waiting for approval",
-      "running": "running",
-      "review": "in review",
-      "done": "done"
-    },
     "shape": {
       "single": "single",
       "parent": "parent",
@@ -363,24 +336,14 @@
       "decision": "decision",
       "deploy": "deploy"
     },
-    "needsYou": "needs you",
-    "forYou": "{n} for you",
-    "v1": "v1 · read only",
     "v1Note": "v1 state file: read only, without a score.",
     "score": {
-      "notAlone": "does not run on its own: {why}",
-      "alone": "runs on its own · veto window",
-      "low": "score under 8",
       "value": "score {n}",
       "ranAlone": "ran on its own, score {n}"
     },
     "viewPlan": "View plan",
     "approve": "Approve and run",
     "reviewPr": "Review the PR ↗",
-    "childrenDone": "children done",
-    "leads": "{n} Leads · the CTO starts the next",
-    "held": "queued · held by the CTO",
-    "step": "step {n} of {total}",
     "closed": "closed {when}",
     "steps": {
       "title": "Steps",
@@ -399,32 +362,12 @@
     "detail": {
       "openIn": "Open in {site} ↗",
       "openPr": "Open the PR ↗",
-      "activeLeads": "{n} Leads running",
-      "childrenCount": "{done} of {total} children",
-      "acCount": "{n} AC",
-      "needsYou": "Needs you",
       "needsYouSub": "straight from the Leads of this work order, in real time",
       "noneTitle": "Nothing now",
       "noneBody": "The Lead asks only when something leaves the plan or the finish line. The PR comes here for you to review.",
       "approval": "The plan waits for your approval · score {n}/10",
-      "approvalNoScore": "The plan waits for your approval",
       "seeScore": "See the score",
-      "review": "The PR waits for your review",
-      "from": "{role} · {title}",
       "answered": "Answered · {n}",
-      "children": "Child work orders · {done} of {total} done",
-      "childrenShort": "Children · {done} of {total} done",
-      "childrenSub": "one per ticket of the project",
-      "col": {
-        "ticket": "Ticket",
-        "title": "Title",
-        "stage": "Stage",
-        "pr": "PR"
-      },
-      "forYou": "{kind} for you",
-      "finishLine": "Finish line",
-      "finishLineNote": "goal.md has {n} AC; the evidence of each one comes with the PR.",
-      "noGoal": "No goal.md in the vault for this ticket.",
       "log": "Log of this work order",
       "fullLog": "Full Log ↗",
       "plannedFiles": "Planned files",
@@ -465,6 +408,79 @@
         "approve": "APPROVED sent to the Planner.",
         "stop": "STOP sent to the Planner."
       }
+    },
+    "board": {
+      "runningSub": "a session working right now",
+      "needsYouSub": "stopped until you act",
+      "waitingSub": "nobody working; the reason of each one",
+      "runningShort": "Running",
+      "needsYouShort": "You",
+      "runningCard": "{leads} Leads working · {planners} Planners",
+      "done": "Done · {n} days",
+      "doneCard": "{n} today · see the list ›",
+      "doneRow": "Done · {n} days · {count}",
+      "doneTitle": "Done in the last {n} days",
+      "none": "nothing now",
+      "emptyRunning": "Nothing running now.",
+      "emptyNeedsYou": "Nothing needs you now.",
+      "emptyWaiting": "Nothing waiting.",
+      "emptyDone": "Nothing done in this period.",
+      "more": "+ {n} waiting",
+      "childOf": "child of {title}",
+      "parentTitle": "{title} · {n} children ready",
+      "since": "Project on hold since {when}",
+      "resume": "Resume",
+      "resumeSent": "RESUME sent"
+    },
+    "need": {
+      "pr": "PR {pr} waits for your review",
+      "prNone": "The PR waits for your review",
+      "approval": "The plan waits for your approval",
+      "blocked": "Blocked: {text}",
+      "blockedNone": "Blocked",
+      "answer": "Reply",
+      "review": "Review ↗",
+      "short": {
+        "pr": "PR to review",
+        "ask": "question",
+        "approval": "plan to approve",
+        "blocked": "blocked"
+      }
+    },
+    "reason": {
+      "project_on_hold": "Project on hold",
+      "on_hold": "Date/another person",
+      "dependency": "Depends on",
+      "cto_held": "Held by the CTO",
+      "queue": "In the CTO's queue",
+      "no_session": "No session",
+      "short": {
+        "project_on_hold": "project on hold",
+        "on_hold": "date/another person",
+        "dependency": "dependency",
+        "cto_held": "held by the CTO",
+        "queue": "in the queue",
+        "no_session": "no session"
+      }
+    },
+    "now": {
+      "running": "Running now",
+      "needs_you": "Needs you",
+      "waiting": "Waiting · nothing running now",
+      "done": "Done",
+      "waitingGroup": "Waiting",
+      "doneGroup": "Done",
+      "childrenRunning": "{n} running, see below",
+      "needs": "{n} for you below",
+      "next": "The next one is",
+      "nothing": "No child waits.",
+      "doneOf": "{done} of {total} done",
+      "ofDone": "of {total} done",
+      "none": "none",
+      "emptyRunning": "No child with a Lead working.",
+      "emptyWaiting": "No child waits.",
+      "show": "Show",
+      "lastDone": "the last: {ticket}, {when}"
     }
   },
   "settings": {

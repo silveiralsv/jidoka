@@ -1,289 +1,336 @@
-// The Work orders board: five columns (planning, approval, running, review, done in the period). Below md, sections:
-// what needs you, what runs on its own, what the Planner plans, and the done ones behind a row.
-import { ChevronRightIcon } from "lucide-react";
+// The Work orders board around what runs now: four count cards, then what runs now, what needs you (one row per
+// action, with its button) and what waits (a parent on hold as one row, then each work order with its reason). Every
+// open work order is in exactly one list (lib/data.ts getBoard). ?show=done lists the done ones in the period.
 import { headers } from "next/headers";
 import Link from "next/link";
-import { QuerySearch, QuerySegments } from "@/components/query-controls";
 import { RowLink } from "@/components/row-link";
-import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
-import { ApproveButton } from "@/components/work-order-client";
-import { NeedsYouBadge, ScoreBox, ScorePanel, StepBar, kindLabel, shapeLabel, statusLabel, woHref, type T } from "@/components/work-orders";
+import { ApproveButton, ResumeButton } from "@/components/work-order-client";
+import { Dot, ScorePanel, itemSub, needText, reasonLine, statusLabel, woHref, type T, type Tone } from "@/components/work-orders";
 import { canSend } from "@/lib/auth";
-import { STEPS, getWorkOrders, type Stage, type WorkOrderFilter } from "@/lib/data";
+import { REASONS, getBoard, type Need, type Running, type Waiting } from "@/lib/data";
 import type { Fmt } from "@/lib/i18n";
 import { getI18n } from "@/lib/i18n/server";
-import { askHref, readQuery, type SearchParams } from "@/lib/query";
+import { askHref, href, readQuery, type SearchParams } from "@/lib/query";
 import { cn } from "@/lib/utils";
 
-type Card = Awaited<ReturnType<typeof getWorkOrders>>["workOrders"][number];
-type Ctx = { t: T; fmt: Fmt; now: Date; query: { cto: string; days: number }; scoreHref: (ticket: string) => string; owner: boolean };
+type Board = Awaited<ReturnType<typeof getBoard>>;
+type Ctx = { t: T; fmt: Fmt; now: Date; query: { cto: string; days: number }; owner: boolean; sp: SearchParams };
 
-const FILTERS: WorkOrderFilter[] = ["all", "needs-you", "parents", "singles"];
-const COUNT: Record<WorkOrderFilter, "all" | "needsYou" | "parents" | "singles"> = { all: "all", "needs-you": "needsYou", parents: "parents", singles: "singles" };
-const COLUMNS: Stage[] = ["planning", "approval", "running", "review", "done"];
+const NEEDS: Need["kind"][] = ["pr", "ask", "approval", "blocked"];
+// Waiting rows shown below md before "+ N waiting".
+const PHONE_ROWS = 3;
 
 export default async function WorkOrdersPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const sp = await searchParams;
   const query = readQuery(sp);
-  const filter = (FILTERS as string[]).includes(query.get("filter")) ? (query.get("filter") as WorkOrderFilter) : "all";
   const now = new Date();
-  const [{ t, fmt }, r, h] = await Promise.all([getI18n(), getWorkOrders({ ...query, now, filter }), headers()]);
-  const needle = query.q.toLowerCase();
-  const shown = r.workOrders.filter((w) => !needle || `${w.ticket} ${w.title ?? ""}`.toLowerCase().includes(needle));
-  const ctx: Ctx = { t, fmt, now, query, scoreHref: (ticket) => askHref("/work-orders", sp, ticket, "score"), owner: canSend(Object.fromEntries(h)) };
-  const at = (stage: Stage) => shown.filter((w) => w.stage === stage);
-
-  // Below md: what needs you (an approval always does), what runs on its own, what the Planner plans.
-  const notDone = shown.filter((w) => w.stage !== "done");
-  const mine = (w: Card) => w.needsYou > 0 || w.stage === "approval";
-  const sections = [
-    { key: "needsYou", title: t("wo.section.needsYou"), list: notDone.filter(mine) },
-    { key: "alone", title: t("wo.section.alone"), list: notDone.filter((w) => !mine(w) && w.stage !== "planning") },
-    { key: "planning", title: t("wo.column.planning"), list: notDone.filter((w) => !mine(w) && w.stage === "planning") },
-  ];
-  const done = at("done");
+  const [{ t, fmt }, b, h] = await Promise.all([getI18n(), getBoard({ ...query, now }), headers()]);
+  const ctx: Ctx = { t, fmt, now, query, owner: canSend(Object.fromEntries(h)), sp };
+  const doneHref = href("/work-orders", query, { show: "done" });
 
   return (
     <>
-      <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-center md:justify-between">
-        <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-center">
-          <QuerySearch value={query.q} placeholder={t("wo.search")} className="max-md:hidden" />
-          <QuerySegments
-            param="filter"
-            value={filter}
-            fallback="all"
-            options={FILTERS.map((f) => ({
-              value: f,
-              label: (
-                <>
-                  {f === "needs-you" && <span className="size-1.5 rounded-full bg-destructive" />}
-                  {t(`wo.filter.${f}`)} · {r.counts[COUNT[f]]}
-                </>
-              ),
-            }))}
-          />
+      <Counts b={b} ctx={ctx} doneHref={doneHref} />
+      {query.get("show") === "done" ? (
+        <DoneList b={b} ctx={ctx} />
+      ) : (
+        <div className="flex flex-col gap-[18px] md:gap-5">
+          <RunningList list={b.running} ctx={ctx} />
+          <NeedsList list={b.needsYou} ctx={ctx} />
+          <WaitingList b={b} ctx={ctx} />
+          <Link
+            href={doneHref}
+            prefetch={false}
+            className="flex h-11 items-center justify-between rounded-lg bg-primary-foreground px-3.5 text-sm leading-[18px] text-neutral-600 md:hidden"
+          >
+            {t("wo.board.doneRow", { n: query.days, count: b.counts.done })}
+            <span className="text-neutral-400">›</span>
+          </Link>
         </div>
-        <span className="hidden text-[13px] leading-4 text-muted-foreground md:inline">{t("wo.rule")}</span>
-      </div>
-
-      {shown.length === 0 && <p className="text-sm text-muted-foreground">{t("common.empty")}</p>}
-
-      <div className="hidden items-start gap-4 overflow-x-auto pb-2 md:flex">
-        {COLUMNS.map((stage) => (
-          <section key={stage} className="flex min-w-[240px] flex-1 basis-0 flex-col gap-3 rounded-xl bg-primary-foreground p-3">
-            <header className="flex items-center justify-between px-1 pt-1">
-              <h2 className="text-sm leading-[18px] font-semibold">{t(`wo.column.${stage}`, { n: query.days })}</h2>
-              <span className="font-mono text-[13px] leading-4 text-muted-foreground">{at(stage).length}</span>
-            </header>
-            {at(stage).map((w) => (
-              <WorkOrderCard key={w.ticket} w={w} ctx={ctx} />
-            ))}
-          </section>
-        ))}
-      </div>
-
-      <div className="flex flex-col gap-5 md:hidden">
-        {sections.map(
-          (s) =>
-            s.list.length > 0 && (
-              <section key={s.key} className="flex flex-col gap-3">
-                <header className="flex items-center justify-between">
-                  <h2 className="text-base leading-5 font-semibold">{s.title}</h2>
-                  <span className="font-mono text-[13px] text-muted-foreground">{s.list.length}</span>
-                </header>
-                {s.list.map((w) => (
-                  <WorkOrderCard key={w.ticket} w={w} ctx={ctx} />
-                ))}
-              </section>
-            ),
-        )}
-        {done.length > 0 && (
-          <details className="group rounded-xl bg-primary-foreground">
-            <summary className="flex h-12 cursor-pointer list-none items-center justify-between px-3.5 text-sm text-neutral-600 [&::-webkit-details-marker]:hidden">
-              {t("wo.section.done", { n: query.days, count: done.length })}
-              <ChevronRightIcon className="size-4 text-muted-foreground transition-transform group-open:rotate-90" aria-hidden />
-            </summary>
-            <div className="flex flex-col gap-3 px-3 pb-3">
-              {done.map((w) => (
-                <WorkOrderCard key={w.ticket} w={w} ctx={ctx} />
-              ))}
-            </div>
-          </details>
-        )}
-      </div>
+      )}
       {query.get("score") && <ScorePanel ticket={query.get("score")} query={query} fromBoard />}
     </>
   );
 }
 
-const Foot = ({ children, className }: { children: React.ReactNode; className?: string }) => (
-  <div className={cn("border-t border-neutral-100 pt-2.5 text-xs leading-4 text-muted-foreground", className)}>{children}</div>
-);
+const CARD: Record<Tone, string> = {
+  running: "border-green-200 bg-green-50 text-green-700",
+  needs: "border-red-200 bg-red-50 text-red-700",
+  waiting: "bg-primary-foreground text-neutral-600",
+  done: "bg-primary-foreground text-neutral-600",
+};
 
-function Dot({ tone }: { tone: "red" | "green" | "blue" | "hollow" }) {
-  const cls = { red: "bg-destructive", green: "bg-success", blue: "bg-auto", hollow: "border border-neutral-400" }[tone];
-  return <span className={cn("size-1.5 shrink-0 rounded-full", cls)} aria-hidden />;
-}
-
-// A child that is not done, on its parent's card: an open ask (red), held by the CTO (hollow), or running (green).
-function ActiveChild({ a, t }: { a: NonNullable<Card["progress"]>["active"][number]; t: T }) {
-  const asks = a.state !== a.status;
+function Counts({ b, ctx, doneHref }: { b: Board; ctx: Ctx; doneHref: string }) {
+  const { t, query } = ctx;
+  const c = b.counts;
+  const by = <K extends string>(keys: readonly K[], count: (k: K) => number, label: (k: K) => string) =>
+    keys.filter((k) => count(k) > 0).map((k) => `${count(k)} ${label(k)}`).join(" · ") || t("wo.board.none");
+  const cards: { tone: Tone; label: string; short: string; value: number; sub: string; href?: string }[] = [
+    {
+      tone: "running",
+      label: t("wo.now.running"),
+      short: t("wo.board.runningShort"),
+      value: c.running,
+      sub: t("wo.board.runningCard", { leads: b.running.filter((r) => r.who === "lead").length, planners: b.running.filter((r) => r.who === "planner").length }),
+    },
+    {
+      tone: "needs",
+      label: t("wo.now.needs_you"),
+      short: t("wo.board.needsYouShort"),
+      value: c.needsYou,
+      sub: by(NEEDS, (k) => b.needsYou.filter((n) => n.kind === k).length, (k) => t(`wo.need.short.${k}`)),
+    },
+    {
+      tone: "waiting",
+      label: t("wo.now.waitingGroup"),
+      short: t("wo.now.waitingGroup"),
+      value: c.waiting,
+      sub: by(REASONS, (k) => c.waitingByReason[k], (k) => t(`wo.reason.short.${k}`)),
+    },
+    { tone: "done", label: t("wo.board.done", { n: query.days }), short: t("wo.now.doneGroup"), value: c.done, sub: t("wo.board.doneCard", { n: c.doneToday }), href: doneHref },
+  ];
   return (
-    <div className="flex items-center gap-2 text-xs leading-4">
-      <Dot tone={asks ? "red" : a.held ? "hollow" : "green"} />
-      <span className="min-w-[68px] shrink-0 font-mono">{a.ticket}</span>
-      <span className={cn("truncate", asks ? "text-red-700" : a.held ? "text-muted-foreground" : "text-neutral-600")}>
-        {asks ? kindLabel(t, a.state) : a.held ? t("wo.held") : statusLabel(t, a.status)}
-      </span>
-    </div>
-  );
-}
-
-function Progress({ p, t, green }: { p: NonNullable<Card["progress"]>; t: T; green?: boolean }) {
-  const pct = (n: number) => `${p.total ? Math.round((n / p.total) * 100) : 0}%`;
-  const running = p.active.filter((a) => !a.held && a.status !== "ready").length;
-  return (
-    <div className="flex flex-col gap-1.5">
-      <div className="flex justify-between text-xs leading-4">
-        <span className="text-neutral-600">{t("wo.childrenDone")}</span>
-        <span className="font-mono">
-          {p.done} / {p.total}
-        </span>
-      </div>
-      <div className={cn("flex h-1.5 overflow-hidden rounded-[3px]", green ? "bg-success" : "bg-neutral-100")}>
-        {!green && (
+    <div className="flex gap-2 md:gap-3">
+      {cards.map((k) => {
+        const body = (
           <>
-            <div className="bg-primary" style={{ width: pct(p.done) }} />
-            <div className="bg-neutral-400" style={{ width: pct(running) }} />
+            <span className="flex items-center gap-2 text-[11px] leading-[14px] font-medium md:text-[13px] md:leading-4">
+              <Dot tone={k.tone} className="max-md:hidden" />
+              <span className="md:hidden">{k.short}</span>
+              <span className="max-md:hidden">{k.label}</span>
+            </span>
+            <span className="font-mono text-[22px] leading-7 font-semibold text-foreground md:text-3xl md:leading-9">{k.value}</span>
+            <span className="text-xs leading-4 text-neutral-600 max-md:hidden">{k.sub}</span>
           </>
-        )}
-      </div>
+        );
+        const cls = cn("flex min-w-0 flex-1 basis-0 flex-col gap-0.5 rounded-lg border px-3 py-2.5 md:gap-1 md:rounded-xl md:px-[18px] md:py-4", CARD[k.tone]);
+        return k.href ? (
+          <Link key={k.tone} href={k.href} prefetch={false} className={cn(cls, "hover:border-neutral-300")}>
+            {body}
+          </Link>
+        ) : (
+          <div key={k.tone} className={cls}>
+            {body}
+          </div>
+        );
+      })}
     </div>
   );
 }
 
-function WorkOrderCard({ w, ctx }: { w: Card; ctx: Ctx }) {
-  const { t, fmt, now, query } = ctx;
-  const open = woHref(w.ticket, query);
-  const p = w.progress;
-  const score = w.score && (
-    <Link href={ctx.scoreHref(w.ticket)} scroll={false} prefetch={false}>
-      <ScoreBox score={w.score} t={t} />
-    </Link>
-  );
-  const last = w.last && `${w.last.text}${w.last.at ? ` · ${fmt.ago(w.last.at, now)}` : ""}`;
-  // The Planner's three steps; a scored plan is on its last one.
-  const planStep = w.status === "planning" && w.score ? 2 : Math.min(w.step, 2);
-
-  let body: React.ReactNode = null;
-  let foot: React.ReactNode = last && <Foot>{last}</Foot>;
-  if (w.stage === "planning") {
-    body = (
-      <>
-        <div className="flex flex-col gap-1.5">
-          <StepBar step={planStep} to={3} />
-          <span className="text-xs leading-4 text-neutral-600">
-            {STEPS.slice(0, 3).map((k, i) => (
-              <span key={k}>
-                {i > 0 && " · "}
-                <span className={cn(i === planStep && "font-semibold text-foreground")}>{t(`wo.steps.${k}`)}</span>
-              </span>
-            ))}
-          </span>
-        </div>
-        {score}
-      </>
-    );
-  } else if (w.stage === "approval") {
-    body = score;
-    foot = (
-      <Foot className="flex flex-wrap gap-2">
-        <Link href={ctx.scoreHref(w.ticket)} scroll={false} prefetch={false} className={cn(buttonVariants({ variant: "outline" }), "h-[30px] px-2.5 text-xs text-foreground")}>
-          {t("wo.viewPlan")}
-        </Link>
-        {ctx.owner && !w.readOnly && w.status === "waiting_approval" && <ApproveButton ticket={w.ticket} />}
-      </Foot>
-    );
-  } else if ((w.stage === "running" || w.stage === "done") && p) {
-    const leads = p.active.filter((a) => a.lead && a.status !== "ready").length;
-    body = (
-      <>
-        <Progress p={p} t={t} green={w.stage === "done"} />
-        {p.active.length > 0 && (
-          <div className="flex flex-col gap-1.5 border-t border-neutral-100 pt-2.5">
-            {p.active.slice(0, 4).map((a) => (
-              <ActiveChild key={a.ticket} a={a} t={t} />
-            ))}
-          </div>
-        )}
-      </>
-    );
-    foot = <Foot>{w.stage === "done" ? (w.updatedAt ? t("wo.closed", { when: fmt.when(w.updatedAt, now) }) : last) : t("wo.leads", { n: leads })}</Foot>;
-  } else if (w.stage === "running") {
-    const scoreText = w.score && (w.score.autoRuns ? t("wo.score.ranAlone", { n: w.score.value }) : t("wo.score.value", { n: w.score.value }));
-    body = <StepBar step={w.step} />;
-    foot = (
-      <Foot>
-        {w.held ?? [scoreText, t("wo.step", { n: Math.min(w.step + 1, STEPS.length), total: STEPS.length })].filter(Boolean).join(" · ")}
-      </Foot>
-    );
-  } else if (w.stage === "review") {
-    body = w.pr && (
-      <span className="flex items-center gap-1.5 text-xs leading-4 text-neutral-600">
-        <Dot tone="blue" />
-        PR #{w.pr.split("/").at(-1)}
-      </span>
-    );
-    foot = w.pr && (
-      <Foot>
-        <a href={w.pr} target="_blank" rel="noreferrer" className={cn(buttonVariants(), "h-[30px] px-2.5 text-xs")}>
-          {t("wo.reviewPr")}
-        </a>
-      </Foot>
-    );
-  } else if (w.stage === "done") {
-    foot = w.updatedAt && <Foot>{t("wo.closed", { when: fmt.when(w.updatedAt, now) })}</Foot>;
-  }
-
+// A list with its title: the dot and the count below md, the subtitle from md. No rows: one line.
+function Section(p: { tone: Tone; title: string; sub: React.ReactNode; count: number; rows?: number; empty: string; red?: boolean; children: React.ReactNode }) {
   return (
-    <RowLink
-      href={open}
-      className={cn(
-        "flex flex-col gap-2.5 rounded-lg border bg-background p-3.5 shadow-xs hover:bg-background",
-        w.needsYou > 0 && "border-red-300",
-        w.stage === "done" && "shadow-none",
+    <section className="flex flex-col gap-2">
+      <header className="flex items-center gap-2 md:items-baseline md:gap-2.5">
+        <Dot tone={p.tone} className="md:hidden" />
+        <h2 className="text-[15px] leading-[18px] font-semibold md:text-base md:leading-5">
+          {p.title}
+          <span className="md:hidden"> · {p.count}</span>
+        </h2>
+        <span className="text-[13px] leading-4 text-muted-foreground max-md:hidden">{p.sub}</span>
+      </header>
+      {(p.rows ?? p.count) === 0 ? (
+        <p className="rounded-lg border border-dashed border-neutral-300 px-4 py-3 text-[13px] leading-4 text-muted-foreground">{p.empty}</p>
+      ) : (
+        <div className={cn("flex flex-col overflow-hidden rounded-xl border", p.red && "border-red-200")}>{p.children}</div>
       )}
-    >
-      <div className="flex flex-wrap gap-1.5">
-        {w.stage === "done" && (
-          <Badge variant="secondary" className="text-muted-foreground">
-            {t("wo.stage.done")}
-          </Badge>
-        )}
-        <NeedsYouBadge n={w.needsYou} t={t} />
-        <Badge variant="secondary">{shapeLabel(t, w)}</Badge>
-        {w.repo && <Badge variant="outline">{w.repo}</Badge>}
-        {w.readOnly && (
-          <Badge variant="outline" className="text-muted-foreground">
-            {t("wo.v1")}
-          </Badge>
-        )}
-      </div>
-      <div className="flex flex-col gap-0.5">
-        {w.url ? (
-          <a href={w.url} target="_blank" rel="noreferrer" className="w-fit font-mono text-xs leading-4 text-auto underline underline-offset-2">
-            {w.ticket}
-          </a>
-        ) : (
-          <span className="font-mono text-xs leading-4 text-auto">{w.ticket}</span>
-        )}
-        <Link href={open} prefetch={false} className={cn("text-sm leading-5 font-semibold", w.stage === "done" && "text-neutral-600")}>
+    </section>
+  );
+}
+
+const row = "flex items-center gap-2.5 border-b border-neutral-100 px-3.5 py-3 last:border-b-0 md:gap-4 md:px-4";
+const ticketCls = "font-mono text-xs leading-4 text-auto md:w-24 md:shrink-0 md:text-[13px]";
+
+function RunningList({ list, ctx }: { list: Running[]; ctx: Ctx }) {
+  const { t, fmt, now, query } = ctx;
+  return (
+    <Section tone="running" title={t("wo.now.running")} sub={t("wo.board.runningSub")} count={list.length} empty={t("wo.board.emptyRunning")}>
+      {list.map((r) => {
+        const open = woHref(r.ticket, query);
+        const who = `${r.who === "lead" ? "Lead" : "Planner"} · ${statusLabel(t, r.phase)}`;
+        const last = r.last && [r.last.text, r.last.at && fmt.ago(r.last.at, now)].filter(Boolean).join(" · ");
+        return (
+          <RowLink key={r.ticket} href={open} className={cn(row, "md:h-14 md:py-0")}>
+            <span
+              title={r.sessionState ?? undefined}
+              className={cn("size-2.5 shrink-0 rounded-full bg-success max-md:hidden", r.sessionState === "working" ? "ring-[3px] ring-green-100" : "opacity-50")}
+              aria-hidden
+            />
+            <Link href={open} prefetch={false} className={cn(ticketCls, "max-md:hidden")}>
+              {r.ticket}
+            </Link>
+            <div className="flex min-w-0 grow flex-col gap-[3px] md:gap-0.5">
+              <span className="flex justify-between gap-2 text-xs leading-4 md:hidden">
+                <span className="font-mono text-auto">{r.ticket}</span>
+                <span className="truncate text-green-700">{who}</span>
+              </span>
+              <Link href={open} prefetch={false} className="truncate text-sm leading-[18px] font-medium">
+                {r.title ?? r.ticket}
+              </Link>
+              <span className="truncate text-xs leading-4 text-muted-foreground max-md:hidden">{itemSub(t, r)}</span>
+              {last && <span className="truncate text-xs leading-4 text-muted-foreground md:hidden">{last}</span>}
+            </div>
+            <span className="w-[190px] shrink-0 text-[13px] leading-4 max-md:hidden">{who}</span>
+            <span className="line-clamp-2 w-[280px] shrink-0 text-xs leading-4 text-neutral-600 max-md:hidden">{last}</span>
+          </RowLink>
+        );
+      })}
+    </Section>
+  );
+}
+
+function NeedsList({ list, ctx }: { list: Need[]; ctx: Ctx }) {
+  const { t, query } = ctx;
+  return (
+    <Section tone="needs" red title={t("wo.now.needs_you")} sub={t("wo.board.needsYouSub")} count={list.length} empty={t("wo.board.emptyNeedsYou")}>
+      {list.map((n, i) => (
+        <div key={`${n.ticket}-${n.kind}-${n.ref ?? i}`} className={cn(row, "border-destructive-muted md:h-[52px] md:py-0")}>
+          <span className="size-2.5 shrink-0 rounded-full bg-destructive max-md:hidden" aria-hidden />
+          <div className="flex min-w-0 grow flex-col gap-0.5 md:flex-row md:items-center md:gap-4">
+            <Link href={woHref(n.ticket, query)} prefetch={false} className={ticketCls}>
+              {n.ticket}
+            </Link>
+            <span className="text-sm leading-[18px] md:truncate">{needText(t, n)}</span>
+          </div>
+          <NeedAction n={n} ctx={ctx} />
+        </div>
+      ))}
+    </Section>
+  );
+}
+
+const small = "h-8 shrink-0 px-2.5 text-xs md:h-[30px] md:px-3";
+
+// The direct button of a need: review the PR, reply to the ask, approve the plan (the owner; else see the plan).
+function NeedAction({ n, ctx }: { n: Need; ctx: Ctx }) {
+  const { t, query, owner, sp } = ctx;
+  if (n.kind === "pr" && n.pr)
+    return (
+      <a href={n.pr} target="_blank" rel="noreferrer" className={cn(buttonVariants(), small)}>
+        <span className="md:hidden">{t("wo.need.review")}</span>
+        <span className="max-md:hidden">{t("wo.reviewPr")}</span>
+      </a>
+    );
+  if (n.kind === "ask" && n.ref)
+    return (
+      <Link href={woHref(n.ticket, query, { ask: n.ref })} prefetch={false} className={cn(buttonVariants({ variant: "outline" }), small)}>
+        {t("wo.need.answer")}
+      </Link>
+    );
+  if (n.kind === "approval" && !n.readOnly)
+    return owner ? (
+      <ApproveButton ticket={n.ticket} />
+    ) : (
+      <Link href={askHref("/work-orders", sp, n.ticket, "score")} scroll={false} prefetch={false} className={cn(buttonVariants({ variant: "outline" }), small)}>
+        {t("wo.viewPlan")}
+      </Link>
+    );
+  return null;
+}
+
+function WaitingList({ b, ctx }: { b: Board; ctx: Ctx }) {
+  const { t, fmt, query, owner } = ctx;
+  const { parents, items } = b.waiting;
+  const rows = parents.length + items.length;
+  // Below md, the rows after the first PHONE_ROWS open with "+ N waiting" (a checkbox, no script).
+  const extra = (i: number) => i >= PHONE_ROWS && "max-md:hidden peer-checked:flex";
+  const reason = "line-clamp-2 w-[330px] shrink-0 text-[13px] leading-4 text-neutral-600 max-md:hidden";
+  return (
+    <Section tone="waiting" title={t("wo.now.waitingGroup")} sub={t("wo.board.waitingSub")} count={b.counts.waiting} rows={rows} empty={t("wo.board.emptyWaiting")}>
+      <input id="more-waiting" type="checkbox" className="peer sr-only" />
+      {rows > PHONE_ROWS && (
+        <label htmlFor="more-waiting" className="flex cursor-pointer items-center justify-between order-last px-3.5 py-3 text-[13px] leading-4 text-neutral-600 peer-checked:hidden md:hidden">
+          {t("wo.board.more", { n: rows - PHONE_ROWS })}
+          <span className="text-neutral-400">›</span>
+        </label>
+      )}
+      {parents.map((p, i) => {
+        const open = woHref(p.ticket, query);
+        const why = [p.since ? t("wo.board.since", { when: fmt.date(p.since) }) : t("wo.reason.project_on_hold"), p.reason.text].filter(Boolean).join(": ");
+        return (
+          <RowLink key={p.ticket} href={open} className={cn(row, "md:h-[52px] md:py-0", extra(i))}>
+            <Dot tone="waiting" className="size-2.5 max-md:hidden" />
+            <Link href={open} prefetch={false} className={cn(ticketCls, "max-md:hidden")}>
+              {p.ticket}
+            </Link>
+            <div className="flex min-w-0 grow flex-col gap-0.5">
+              <Link href={open} prefetch={false} className="truncate text-sm leading-[18px] font-medium">
+                {t("wo.board.parentTitle", { title: p.title ?? p.ticket, n: p.readyChildren })}
+              </Link>
+              <span className="truncate text-xs leading-4 text-muted-foreground max-md:hidden">{t("wo.now.doneOf", { done: p.done, total: p.total })}</span>
+              <span className="text-xs leading-4 text-neutral-600 md:hidden">{why}</span>
+            </div>
+            <span className={reason}>{why}</span>
+            <span className="flex shrink-0 md:w-20">{owner && <ResumeButton ticket={p.ticket} />}</span>
+          </RowLink>
+        );
+      })}
+      {items.map((w, i) => (
+        <WaitingRow key={w.ticket} w={w} ctx={ctx} className={cn(extra(parents.length + i) || undefined)} reasonCls={reason} />
+      ))}
+    </Section>
+  );
+}
+
+function WaitingRow({ w, ctx, className, reasonCls }: { w: Waiting; ctx: Ctx; className?: string; reasonCls: string }) {
+  const { t, query } = ctx;
+  const open = woHref(w.ticket, query);
+  const why = reasonLine(t, w.reason);
+  return (
+    <RowLink href={open} className={cn(row, "md:h-[52px] md:py-0", className)}>
+      <Dot tone="waiting" className="size-2.5 max-md:hidden" />
+      <Link href={open} prefetch={false} className={cn(ticketCls, "max-md:hidden")}>
+        {w.ticket}
+      </Link>
+      <div className="flex min-w-0 grow flex-col gap-0.5">
+        <Link href={open} prefetch={false} className="truncate text-sm leading-[18px] font-medium">
           {w.title ?? w.ticket}
         </Link>
+        <span className="truncate text-xs leading-4 text-muted-foreground max-md:hidden">{itemSub(t, w)}</span>
+        <span className="text-xs leading-4 text-neutral-600 md:hidden">{why}</span>
       </div>
-      {body}
-      {foot}
+      <span className={reasonCls}>{why}</span>
+      <span className="w-20 shrink-0 max-md:hidden" />
     </RowLink>
+  );
+}
+
+// ?show=done: the done work orders of the period, newest first.
+function DoneList({ b, ctx }: { b: Board; ctx: Ctx }) {
+  const { t, fmt, now, query } = ctx;
+  return (
+    <Section
+      tone="done"
+      title={t("wo.board.doneTitle", { n: query.days })}
+      sub={
+        <Link href={href("/work-orders", query)} prefetch={false} className="text-auto">
+          ‹ {t("nav.workOrders")}
+        </Link>
+      }
+      count={b.done.length}
+      empty={t("wo.board.emptyDone")}
+    >
+      {b.done.map((d) => {
+        const open = woHref(d.ticket, query);
+        return (
+          <RowLink key={d.ticket} href={open} className={cn(row, "md:h-[52px] md:py-0")}>
+            <Dot tone="done" className="size-2.5 max-md:hidden" />
+            <Link href={open} prefetch={false} className={cn(ticketCls, "max-md:hidden")}>
+              {d.ticket}
+            </Link>
+            <div className="flex min-w-0 grow flex-col gap-0.5">
+              <span className="font-mono text-xs leading-4 text-auto md:hidden">{d.ticket}</span>
+              <Link href={open} prefetch={false} className="truncate text-sm leading-[18px] font-medium text-neutral-600">
+                {d.title ?? d.ticket}
+              </Link>
+              <span className="truncate text-xs leading-4 text-muted-foreground">{itemSub(t, d)}</span>
+            </div>
+            <span className="shrink-0 text-xs leading-4 text-muted-foreground md:w-[160px]">{d.at && t("wo.closed", { when: fmt.when(d.at, now) })}</span>
+          </RowLink>
+        );
+      })}
+    </Section>
   );
 }

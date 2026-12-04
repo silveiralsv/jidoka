@@ -1,9 +1,8 @@
 // Pieces the board and the detail of the Work orders tab share. Server components: the text comes as `t`.
 import { headers } from "next/headers";
 import { ScoreSheet } from "@/components/work-order-client";
-import { Badge } from "@/components/ui/badge";
 import { canSend } from "@/lib/auth";
-import { STEPS, getWorkOrder, type Score } from "@/lib/data";
+import { getWorkOrder, type Need, type Reason } from "@/lib/data";
 import type { Vars } from "@/lib/i18n";
 import { href } from "@/lib/query";
 import { cn } from "@/lib/utils";
@@ -28,42 +27,39 @@ export const woHref = (ticket: string, query: { cto: string; days: number }, ext
 export const shapeLabel = (t: T, w: { shape: string; type: string | null }) =>
   t(`wo.shape.${w.shape === "parent" && w.type === "project" ? "project" : w.shape}`);
 
-// The red badge of a work order that needs you: "needs you", or "3 for you".
-export function NeedsYouBadge({ n, t }: { n: number; t: T }) {
-  if (!n) return null;
-  return <Badge className="bg-destructive text-background">{n === 1 ? t("wo.needsYou") : t("wo.forYou", { n })}</Badge>;
+export type Tone = "running" | "needs" | "waiting" | "done";
+const DOT: Record<Tone, string> = {
+  running: "bg-success",
+  needs: "bg-destructive",
+  waiting: "border-2 border-neutral-400",
+  done: "bg-neutral-400",
+};
+// The dot of a bucket: green running, red needs you, hollow waiting, gray done.
+export function Dot({ tone, className }: { tone: Tone; className?: string }) {
+  return <span className={cn("size-2 shrink-0 rounded-full", DOT[tone], className)} aria-hidden />;
 }
 
-// Why a score does not run on its own: its criteria at 0, a red blast radius, or a score under 8.
-function whyNot(score: Score, t: T) {
-  const zeros = score.criteria.filter((c) => c.points === 0).map((c) => t(`wo.panel.criteria.${c.key}`, { blast: c.blast ? t(`wo.panel.blast.${c.blast}`) : "" }).trim().toLowerCase());
-  return zeros.length ? zeros.join(", ") : score.value < 8 ? t("wo.score.low") : t("wo.panel.criteria.blast-radius", { blast: t("wo.panel.blast.red") }).toLowerCase();
-}
+// "child of <parent title> · repo", or "single · repo".
+export const itemSub = (t: T, w: { parentTitle: string | null; repo: string | null }) =>
+  [w.parentTitle ? t("wo.board.childOf", { title: w.parentTitle }) : t("wo.shape.single"), w.repo].filter(Boolean).join(" · ");
 
-// The score on a card: amber when it waits for you, green when it runs on its own (the veto window).
-export function ScoreBox({ score, t, className }: { score: Score; t: T; className?: string }) {
-  return (
-    <span className={cn("flex items-center gap-2.5 rounded-md px-2.5 py-2", score.autoRuns ? "bg-success/10" : "bg-amber-50", className)}>
-      <span className={cn("shrink-0 font-mono text-lg leading-[22px] font-semibold", score.autoRuns ? "text-success" : "text-amber-700")}>
-        {score.value}
-        <span className={cn("text-xs", score.autoRuns ? "text-green-700" : "text-yellow-700")}>/10</span>
-      </span>
-      <span className={cn("text-xs leading-4", score.autoRuns ? "text-green-900" : "text-amber-900")}>
-        {score.autoRuns ? t("wo.score.alone") : t("wo.score.notAlone", { why: whyNot(score, t) })}
-      </span>
-    </span>
-  );
+// A waiting reason: its label ("Depends on"), its detail (the tickets, or the Log text) and the separator between them.
+export function reasonParts(t: T, r: Reason) {
+  const detail = r.kind === "dependency" ? (r.ids ?? []).join(", ") : r.text;
+  return { label: t(`wo.reason.${r.kind}`), detail: detail || null, sep: r.kind === "dependency" ? " " : ": " };
 }
+export const reasonLine = (t: T, r: Reason) => {
+  const p = reasonParts(t, r);
+  return p.detail ? `${p.label}${p.sep}${p.detail}` : p.label;
+};
 
-// A segment per step up to `to`: done (dark), current (gray), to do (light).
-export function StepBar({ step, to = STEPS.length }: { step: number; to?: number }) {
-  return (
-    <div className="flex gap-[3px]">
-      {STEPS.slice(0, to).map((key, i) => (
-        <div key={key} className={cn("h-1 grow rounded-[2px]", i < step ? "bg-primary" : i === step ? "bg-muted-foreground" : "bg-border")} />
-      ))}
-    </div>
-  );
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+// What one need asks of you, in a sentence.
+export function needText(t: T, n: Need) {
+  if (n.kind === "pr") return n.pr ? t("wo.need.pr", { pr: `#${n.pr.split("/").at(-1)}` }) : t("wo.need.prNone");
+  if (n.kind === "ask") return n.askKind ? `${cap(kindLabel(t, n.askKind))}: ${n.text ?? ""}` : (n.text ?? "");
+  if (n.kind === "approval") return t("wo.need.approval");
+  return n.text ? t("wo.need.blocked", { text: n.text }) : t("wo.need.blockedNone");
 }
 
 // The score panel of ?score=<ticket>, over the board or a work order page.

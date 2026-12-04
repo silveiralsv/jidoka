@@ -2,7 +2,7 @@
 import { cookies, headers } from "next/headers";
 import { toLocale } from "@/lib/i18n";
 import { canSend } from "@/lib/auth";
-import { sendPlannerAction, sendReply, sendWorkOrderReply } from "@/lib/reply";
+import { sendPlannerAction, sendReply, sendResumeParent, sendWorkOrderReply } from "@/lib/reply";
 import { saveRepoSetting } from "@/lib/settings";
 
 // Saves the language the user picked in the header.
@@ -48,6 +48,15 @@ export async function sendToPlanner(input: { ticket: string; action: string }) {
   const action = String(input?.action ?? "");
   const result = await sendPlannerAction({ ticket, action, headers: h });
   logSend(h, { workOrder: ticket, action }, result);
+  return result;
+}
+
+// Sends "<TICKET> RESUME" to the CTO of a parent on hold. The owner check and the CTO are on the server.
+export async function resumeParent(input: { ticket: string }) {
+  const h = Object.fromEntries(await headers());
+  const ticket = String(input?.ticket ?? "");
+  const result = await sendResumeParent({ ticket, headers: h });
+  logSend(h, { workOrder: ticket, action: "resume" }, result);
   return result;
 }
 

@@ -1,11 +1,11 @@
 "use client";
-// The interactive parts of the Work orders tab: the approve button of a card, the score panel (?score=<ticket>, full
-// screen below md) and the reply box of a work-order ask. Each send is a server action; the terminal comes from the
+// The interactive parts of the Work orders tab: the approve button of a row, the resume button of a parent on hold,
+// the score panel (?score=<ticket>, full screen below md) and the reply box of a work-order ask. Each send is a server action; the terminal comes from the
 // state files on the server.
 import { XIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
-import { sendToPlanner, sendToWorkOrder } from "@/app/actions";
+import { resumeParent, sendToPlanner, sendToWorkOrder } from "@/app/actions";
 import { useI18n } from "@/components/i18n-provider";
 import { useSetQuery } from "@/components/query-controls";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -47,6 +47,40 @@ export function ApproveButton({ ticket }: { ticket: string }) {
     <span className="flex flex-col gap-1" onClick={(e) => e.stopPropagation()}>
       <Button size="sm" disabled={pending || !!sent} onClick={() => run("approve")} className="h-[30px] px-2.5 text-xs">
         {sent ? t("wo.panel.sent.approve") : t("wo.approve")}
+      </Button>
+      {error && (
+        <span role="alert" className="text-xs text-destructive">
+          {t(`ask.error.${error}`)}
+        </span>
+      )}
+    </span>
+  );
+}
+
+// "Resume" on a parent on hold: sends "<TICKET> RESUME" to its CTO. A click here does not open the row.
+export function ResumeButton({ ticket, className }: { ticket: string; className?: string }) {
+  const { t } = useI18n();
+  const router = useRouter();
+  const [error, setError] = useState<string | null>(null);
+  const [sent, setSent] = useState(false);
+  const [pending, start] = useTransition();
+  const run = () =>
+    start(async () => {
+      let r: Result;
+      try {
+        r = await resumeParent({ ticket });
+      } catch {
+        r = { error: "network" };
+      }
+      if ("error" in r) return setError(r.error === "no_terminal" ? "not_cto" : r.error); // no live CTO in the space
+      setError(null);
+      setSent(true);
+      router.refresh();
+    });
+  return (
+    <span className={cn("flex flex-col gap-1", className)} onClick={(e) => e.stopPropagation()}>
+      <Button variant="outline" size="sm" disabled={pending || sent} onClick={run} className="h-[30px] px-2.5 text-xs">
+        {sent ? t("wo.board.resumeSent") : t("wo.board.resume")}
       </Button>
       {error && (
         <span role="alert" className="text-xs text-destructive">

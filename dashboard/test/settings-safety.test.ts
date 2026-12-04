@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { canSend } from "../lib/auth";
-import { getCtoSummary, getCtos, getLog, getOverview, getWorkOrder, getWorkOrders } from "../lib/data";
+import { getBoard, getCtoSummary, getCtos, getLog, getOverview, getWorkOrder } from "../lib/data";
 import { setRunner as setGithubRunner } from "../lib/sources/github";
 import { findTerminal, listCtos, sendText, setRunner as setHerdrRunner } from "../lib/sources/herdr";
 import { FIXTURES, NOW, SP_ALFA, SP_GAMA, failing, ghRecorded, hcRecorded, missing, snapshot, type Run } from "./helpers";
@@ -129,7 +129,7 @@ describe("safety net: the read APIs write nothing", () => {
     await getLog(q);
     await getCtos();
     await getCtoSummary();
-    await getWorkOrders(q);
+    await getBoard(q);
     await getWorkOrder({ ticket: "ACM-9401" });
     expect(snapshot(root)).toEqual(before);
     expect(Object.keys(before)).not.toContain("settings.json");
