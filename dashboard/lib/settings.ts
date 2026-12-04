@@ -5,6 +5,8 @@ import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promise
 import { basename, dirname, join } from "node:path";
 import { canSend } from "./auth";
 import { IDLE } from "./data";
+
+const NO_LEAD = new Set(["ready", "running", "planning", "designing", "waiting_approval"]);
 import { skillsRoot, workflowsRoot } from "./paths";
 import { listCtos, sendText } from "./sources/herdr";
 import { readStates } from "./sources/states";
@@ -93,13 +95,13 @@ async function readFileSettings(): Promise<Obj | null> {
 }
 
 // The repos: each live CTO's (its name, the `where` label) and each state file's (the basename of `repo`), sorted.
-// `leads`: the CTO's tickets that are not idle. A CTO without a `where` label (its name is its space) names no repo.
+// `leads`: the CTO's tickets that have a Lead at work (a `ready` or planning work order has none yet). A CTO without a `where` label (its name is its space) names no repo.
 async function readRepos() {
   const [states, herdr] = await Promise.all([readStates(), listCtos()]);
   const ctos = new Map<string, { address: string; live: true; leads: number }>();
   for (const c of herdr.ctos) {
     if (c.name === c.space || ctos.has(c.name)) continue;
-    const leads = states.filter((s) => s.type !== "cto" && s.space === c.space && !IDLE.has(s.status)).length;
+    const leads = states.filter((s) => s.type !== "cto" && s.space === c.space && !!s.lead && !IDLE.has(s.status) && !(s.kind === "work_order" && NO_LEAD.has(s.status))).length;
     ctos.set(c.name, { address: c.address, live: true, leads });
   }
   const names = new Set([...ctos.keys(), ...states.map((s) => (s.repo ? basename(s.repo) : "")).filter(Boolean)]);
