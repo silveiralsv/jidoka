@@ -169,15 +169,12 @@ sets of rules in one session. So there is no migration of running work:
    state files as read-only cards, without a score.
 4. When no v1 Lead is live, `main` gets v2, and the v1 CTO closes.
 
-## 10. Open
-
-1. What runs after the approval of a parent: all the children (in dependency
-   order, in parallel where they can), or only the ones the user picks (one
-   ticket, a series, the whole project)? Proposal: all by default, and the
-   parent page lets the user pick a subset before it starts.
-
-## 11. Answered
+## 10. Answered
 
 1. One Planner tab per work order.
 2. A parent work order with a score of 8 or more runs on its own. A deviation
    of a child still goes to the user.
+3. After a parent is approved (a score of 8 or more, or the user's approval),
+   all its children are approved. The CTO opens a Lead only for a child that
+   can run now: its dependencies are done, its files do not conflict, and the
+   Lead limit allows it. The other children wait with no tab and no agent.
