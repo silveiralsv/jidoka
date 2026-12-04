@@ -436,6 +436,12 @@ has an `error`, or exited: run `hc read <name> --lines 60` and ask the user
 (CTO asks file). For a permission prompt, the user answers it in that tab.
 Never use `--force`.
 
+`<TICKET> RESUME` comes from the dashboard when the user resumes a paused
+parent. It is the user's instruction. Set the parent `running` when a child
+is live or done, else `ready`, append `resumed by the user (dashboard)` to its
+Log, run "Start work orders", and reply with one line: how many children
+started.
+
 `Settings changed: <repo> · on PR open: …` comes from the dashboard when the
 user saves the settings of a repo. Read `$WF/settings.json`. Use the new
 value in every Lead brief from now on, and send each live Lead of that repo
