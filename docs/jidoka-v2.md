@@ -82,14 +82,20 @@ Everything stays in the files that exist today. There is no new store.
   kind: work_order
   shape: single            # single | parent | child
   parent: P-ACM-300        # for a child, else none
+  depends_on: none         # children only
   score: 8                 # 0–10, set by the Planner
-  planned_files:           # from plan.md T1, used by the CTO
-    - services/api/src/routes/photo.ts
-  status: running
+  planner: planner-acm-7120
+  lead: none
+  status: ready
   ```
 
-- New statuses: `planning`, `waiting_approval`, `ready`, `running`. The Lead
-  keeps its current statuses (`testing` … `pr_open`, `done`) under `running`.
+  The planned files (from plan.md T1, used by the CTO) are a section,
+  `## Planned files`, one path per line. The score lines are under
+  `## Score`.
+
+- New statuses: `planning`, `waiting_approval`, `ready`, and `running` for a
+  parent only. The Lead keeps its current statuses (`testing` … `pr_open`,
+  `done`).
 - `## Needs you` in the Lead's state file: the asks, in the same format as
   the CTO asks file in v1 (`a<N>` id, type, text, Why, Recommendation, After
   your answer, and `## Answered`). The dashboard already parses this format.
@@ -109,21 +115,24 @@ Five criteria, 0 to 2 points each. They come from the auto-intake gates.
 | No product decision (gate 5) | None | Recommendation taken under `accept: recommendations` | Open decision |
 
 A red blast radius never runs on its own, whatever the score. A bug that does
-not reproduce (gate 2) scores 0 on Clear goal.
+not reproduce (gate 2) scores 0 on Clear goal. More generally, a criterion at
+0 never runs on its own: 2+2+2+2+0 is 8, and an open product decision or a
+bug that does not reproduce must still wait for the user.
 
 ## 7. CTO orchestration
 
-- Input: the `status` and `planned_files` of every work order in the space,
+- Input: the `status` and `## Planned files` of every work order in the space,
   and the `## Files touched` of every running Lead.
 - Parallel: the plan's `B · Tickets` says what each child depends on. A
   child with no open dependency starts at once, next to its siblings. A child
   that depends on another starts after that one is `done` (merged). So three
   independent children run together, and the rest unblock one by one.
 - Conflict: two work orders whose planned or touched files overlap. The later
-  one waits (`running` is not set) until the first is `done`. The dashboard
+  one stays `ready` until the first is `done`. The dashboard
   shows "na fila · CTO segurou" with the other work order.
-- Wake-up: the Lead's `DONE` line (`hc send`), as in v1. The CTO never polls
-  with a scheduler.
+- Wake-up: the Planner's `READY` and the Lead's `PR_OPEN` and `DONE` lines
+  (`hc send`), as in v1. `PR_OPEN` frees a place under the Lead limit. The
+  CTO never polls with a scheduler.
 - Limit: at most 3 running Leads by default, as in v1.
 
 Known limit: `planned_files` lists only what the plan foresees. A Lead that

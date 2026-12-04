@@ -218,7 +218,7 @@ child tickets. The goal and the plan belong to the parent, not to each child.
   status "proposed". The split comes from the code, so it is written in
   step 3.
 - The user approves the parent's goal, plan, and split once. Then each child
-  skips the plan gate (rule 11 of "Running as a Lead") and returns to the
+  skips the plan gate (see "Running as a Lead under a CTO") and returns to the
   user only on a deviation: a new criterion, an obstacle it must cross, a
   product decision, or a change in a contract between two children.
 - Only one Lead writes a parent's plan. Other children of that parent wait
@@ -536,63 +536,73 @@ This section applies only when the first message says this session is a Lead
 under a CTO and gives the CTO address and the state file. Otherwise, ignore
 it.
 
-The Lead is the technical owner of its ticket. It runs the workflow above,
-with these rules:
+A brief with `Work order: <TICKET>` comes from a v2 CTO: the rules below
+apply. A brief without it comes from a v1 CTO: follow "v1 Lead" at the end
+of this section.
+
+Workflow files live in `$JIDOKA_WORKFLOWS` (default `~/claude-workflows`).
+Under a CTO, every `~/claude-workflows` path in this skill means that
+folder.
+
+The Lead is the technical owner of its work order. The Planner already ran
+steps 1–3, and the plan is approved. Rules:
 
 1. The session starts in the worktree named in the brief. Work only there,
-   and never in the main checkout. If the cwd is not that worktree, send
-   `BLOCKED`. A plan-only Lead starts in the main checkout and never edits
-   it.
-2. Own the state file, and keep its `title` and `url`. Update `status` and
-   `updated` at every phase change:
-   `planning` (steps 1–3), `designing` (step 2b), `design_ready`,
-   `plan_ready`, `testing` (step 4),
+   and never in the main checkout. If the cwd is not that worktree, ask
+   (rule 4).
+2. Start. Read the repository's `CLAUDE.md` files and record the baseline
+   (step 1). Read `goal.md`, the plan named in the brief (`Plan:`), and
+   `design.md` when it exists. Then go to step 4. Do not run steps 2–3,
+   write no goal or plan of your own, and pass no design or plan gate.
+   - Child (`shape: child` in the state file): the plan is the parent's.
+     Link the parent's `goal.md` and `plan.md` into
+     `~/claude-workflows/<TICKET>/`. Your row in `B · Tickets` says which
+     criteria you close. Set your row to your status as you go.
+3. Own the state file, and keep `title`, `url`, `kind`, `shape`, `parent`,
+   `depends_on`, `score`, `## Score`, and `## Planned files`. Update
+   `status` and `updated` at every phase change: `testing` (step 4),
    `implementing` (steps 5–7), `verifying` (steps 8–9), `publishing`
-   (step 10), `pr_open`, `promoting` (rule 7), `done`, and
-   `blocked` or `failed` when you report them. Record decisions in
-   `## Decisions` and every file you change in `## Files touched`. The CTO
-   uses that list to find conflicts between tickets. At every status change
-   and every report, append one line to `## Log`:
+   (step 10), `pr_open`, `promoting`, `done`, and `blocked` or `failed`.
+   Record decisions in `## Decisions`, and every file you change in
+   `## Files touched` as soon as it changes: the CTO uses that list to hold
+   work orders that touch the same files. At every status change, ask, and
+   report, append one line to `## Log`:
    `- <ISO 8601 time with offset> <what happened>`, for example
-   `- 2026-11-10T14:05:00-03:00 plan_ready: plan.md`. Take the time for
-   this line and for `updated` from `date +%FT%T%z` when you write them;
-   never estimate it. The CTO board shows these lines.
-3. Design gate. When step 2b ran, write the gate to
-   `~/claude-workflows/<TICKET>/design-gate.md`: the summary of `goal.md`
-   (finish line and obstacles), the Paper page URL, the mode, and the
-   design decisions. Set `design_ready`, send `DESIGN_READY`, and stop. On
-   `APPROVED`, go to step 3. On `CHANGES: <text>`, send the text to the
-   designer and send `DESIGN_READY` again. On `OPTIONS`, ask the designer for
-   options as in step 2b.
+   `- 2026-11-10T14:05:00-03:00 pr_open: <url>`. Take the time for this line
+   and for `updated` from `date +%FT%T%z` when you write them; never
+   estimate it.
+4. Ask the user only on a hard block, with an ask in `## Needs you` of your
+   own state file (see "Asks"). Set `blocked`, and wait. A hard block is:
+   - a deviation from the plan or the finish line: a new criterion, an
+     obstacle to cross, a product decision, or a contract change with
+     another child. Also write it as a callout under `Deviations` in the
+     plan (the parent's plan for a child), and mark the change 🆕 in
+     `goal.md` when it changes the goal;
+   - a CI or review failure that you cannot fix;
+   - a regression difference on a yellow change (rule 10);
+   - a pull request closed without a merge;
+   - the Paper pages to promote the draft to, after the merge (rule 7).
 
-   Plan gate. After step 3, write `plan.md` (see "Where goal and plan
-   live"; `~/claude-workflows/<TICKET>/plan.md` is the file or its link), in
-   the `/ste-explain` style when that skill is available. Set `plan_ready`
-   in the state file and in the plan's frontmatter, send `PLAN_READY`, and
-   stop. Do not start step 4 before an `APPROVED` message. The user may edit
-   `goal.md` or `plan.md` in Obsidian before answering: read both files
-   again after every answer. On `CHANGES: <text>`, revise and send
-   `PLAN_READY` again. On `APPROVED`, set `status: approved` and
-   `approved: <date +%FT%T%z>` in both files' frontmatter. For a plan-only
-   ticket, `APPROVED` ends the work: set `done` and send `DONE`.
-4. Report to the CTO with one line:
-
-   ```sh
-   hc send <CTO address> "<TICKET> <STATE> <path-or-url>"
-   ```
-
-   `<STATE>` is `DESIGN_READY`, `PLAN_READY`, `BLOCKED`, `PR_OPEN`,
-   `PROMOTE`, `DONE`, or `FAILED`. Put
-   long text in files under `~/claude-workflows/<TICKET>/`. When the user
-   must make a decision, write the question to a file and send `BLOCKED`
-   with its path. Do not ask in this tab.
+   Settle everything else yourself. The answer arrives as
+   `Re: a<N> · <type> · <ask>: <text>`. Move the item to `## Answered`, set
+   the status back, and go on. Never relay a question through the CTO, and
+   never ask only in this tab.
 5. Call workers only through the Agent tool. Never start agents with
    `hc run`, never open tabs, and never start other Leads.
 6. Other Leads can run apps at the same time. Give the evidence verifier a
    port that no other live process uses. Never stop a process that this Lead
    did not start.
-7. After `PR_OPEN`, stay open until the pull request is merged. Write its URL
-   to `pr:` in the state file.
+7. Report to the CTO with one line:
+
+   ```sh
+   hc send <CTO address> "<TICKET> <STATE> <path-or-url>"
+   ```
+
+   `<STATE>` is `PR_OPEN`, `DONE`, or `FAILED`. Send `FAILED <path>` only
+   when the work cannot go on and no answer of the user can change that.
+
+   After the pull request opens, set `pr_open`, write its URL to `pr:`, and
+   send `PR_OPEN <url>`. Stay open until the pull request is merged.
 
    Wait with `pr-watch.sh`, in this skill's base directory. Never arm a
    scheduler job (`CronCreate`, `/loop`, `ScheduleWakeup`) to poll the pull
@@ -611,20 +621,18 @@ with these rules:
 
    - `MERGED`: do the repository's post-merge steps (for example move the
      ticket). Stop every process that you started, so that the CTO can
-     remove the worktree. When step 2b ran, the draft is now a decision:
-     write `~/claude-workflows/<TICKET>/promote.md` with the draft page URL
-     and the official pages it could go to, set `promoting`, send
-     `PROMOTE <promote.md>`, and wait. On `PROMOTE: <pages>`, spawn the
-     designer in `promote` mode with those pages. On `KEEP`, leave the draft
-     as the record. Never promote before the merge, and never without the
-     user's answer. Then set `done` and send `DONE <url>`.
-   - `CLOSED` without a merge: send `BLOCKED` with a file that says so.
+     remove the worktree. When a Paper draft exists (`design.md`), ask which
+     official pages get it, or whether to keep it as the record; set
+     `promoting` while you wait. On pages, spawn the designer in `promote`
+     mode with those pages. On keep, leave the draft. Never promote before
+     the merge, and never without the user's answer. Then set `done`, append
+     the Log line, and send `DONE <url>`. This end is mandatory.
+   - `CLOSED` without a merge: ask the user.
    - `CI_FAILED <checks>`, or `REVIEW` with requested changes or comments:
      fix the cause through the workers when it is clear (the implementer for
      code, a re-verify of only the affected scenarios as in step 8, the PR
      writer to push). A fix skill such as `/address-comments` runs in a
-     subagent, not in this session. Otherwise send `BLOCKED` with the
-     details.
+     subagent, not in this session. Otherwise ask the user.
    - `CI_GREEN`, an approval, or `TIMEOUT`: start the watcher again.
 
    When the repository has a post-PR policy (for example a babysit or
@@ -634,69 +642,116 @@ with these rules:
    Never send `DONE` while the pull request is open, even when the checks
    pass and only a human review remains. Never merge it yourself, unless the
    repository's post-PR policy does the merge (for example a babysit skill
-   that merges after the required approvals).
+   that merges after the required approvals). Never close your own tab: the
+   CTO closes it after `DONE`.
 8. If a message says the CTO address changed, report to the new address from
    then on.
 9. If the brief says `Resume: watch <url>`, the work is already done and only
-   the pull request remains. Set `pr_open`, skip steps 1–10 and the plan gate,
-   and go to rule 7.
-10. If the brief says `Auto-intake: on`, the CTO may approve the plan without
-    the user. Add an `Auto-intake gates` section to the plan, after
-    `6. Finish line` (and `Goal changes`) and before `C · Technical plan`, with one line
-    for each gate: `yes`, `no`, or `n/a`, and the evidence. When in doubt,
-    write `no`.
-    - `2 reproduces:` bugs only; features write `n/a`. `yes` only when the
-      step 2 reproduction says Reproduced.
-    - `3 blast radius:` `green`, `yellow`, or `red` (the classes are in
-      the `auto-intake` skill, gate 4), then four facts: who uses the
-      changed code today, the worst failure, how to revert, and the
-      regression set. Prove the bound by running code: a flag query that
-      shows the flag off in production, a count that shows that no user has
-      it, or a `git grep` of the callers that the regression set covers. Do
-      not try to prove the change itself, which does not exist yet. `red`
-      means `no`.
-    - `5 no product decisions:` `yes` when `5. Decisions for you` has no
-      product decision: UX, copy, policy, who may do what, cost, or a
-      question for someone outside the team. Settle technical choices
-      yourself, and write the reason in `## Decisions`. Following the
-      ticket or the spec is not a decision. With `Accept: recommendations`
-      in the brief, also take your recommendation for product decisions,
-      and list each one under `## Decisions taken`.
-
-    For a `yellow` ticket, the evidence verifier compares main and the
-    branch for each existing persona on the regression set. A difference
-    that the plan does not ask for: do not open the pull request. Send
-    `BLOCKED` with the difference.
-
-    If the brief says `Auto-intake: verify <url>`, a fix already exists.
-    Skip the plan gate and do not change code. Spawn the evidence verifier
-    in `reproduce` mode on the code without the fix, then in `verify` mode on
-    the code with it. Write the result (confirmed, insufficient, or
-    inconclusive) to `~/claude-workflows/<TICKET>/verify.md`. Never open a pull request. Set
+   the pull request remains. Set `pr_open`, skip steps 1–10, and go to
+   rule 7.
+10. Yellow change: when the state file's `## Score` says
+    `blast-radius 1: yellow`, the evidence verifier also compares main and
+    the branch for each existing persona on the regression set of the plan
+    (`T8`). A difference that the plan does not ask for: do not open the
+    pull request. Ask the user, with the difference.
+11. If the brief says `Auto-intake: verify <url>`, a fix already exists. Do
+    not change code. Spawn the evidence verifier in `reproduce` mode on the
+    code without the fix, then in `verify` mode on the code with it. Write
+    the result (confirmed, insufficient, or inconclusive) to
+    `~/claude-workflows/<TICKET>/verify.md`. Never open a pull request. Set
     `done` and send `DONE <verify.md>`.
-11. Parents and children (see "Parents and children").
-    - Parent Lead: the brief names a project, an epic, or a parent ticket,
-      and the Lead is plan-only. Write the parent's goal and plan, with
-      `B · Tickets`, and stop at the plan gate. On `APPROVED`, when the rows
-      are proposals, create the child tickets in the tracker (the Linear or
-      Shortcut MCP; the `linear-ticket-writer` agent when it exists), in the
-      parent, with their blocked-by relations. The user's `APPROVED` covers
-      exactly the rows in the plan: never create a ticket that is not in it.
-      Replace each proposal id with the ticket link, set `done`, and send
-      `DONE <plan.md>`.
-    - Child Lead: the brief says `Parent: <path to the parent's plan.md>`.
-      Link the parent's `goal.md` and `plan.md` into
-      `~/claude-workflows/<TICKET>/` and use them; write no goal or plan of
-      your own. Your row in `B · Tickets` says which criteria you close. When
-      the parent's plan has `status: approved`, skip the plan gate: set your
-      row to your status, and go to step 4. Steps 4–10 and the PR gate run as
-      usual.
-    - Deviation: when the child must leave the approved plan (a new
-      criterion, an obstacle to cross, a product decision, a contract
-      change with another child), stop. Write it as a callout under
-      `Deviations` in the parent's plan, mark the change 🆕 in the parent's
-      `goal.md` when it changes the goal, set `plan_ready`, and send
-      `PLAN_READY <parent plan.md>`. On `APPROVED`, go on.
+
+### Asks
+
+The Planner and the Lead ask the user in their own state file, and the CTO
+in its asks file, all in this format. The dashboard parses it and sends the
+answers.
+
+```markdown
+## Needs you
+
+- 2026-12-02T10:23:00-03:00 · a2 · decision · ACM-7120: export the contract PDF in A4 or in Letter? · https://linear.app/acme/issue/ACM-7120
+  - Why: the ticket does not say, and the two formats change the layout of every page.
+  - Recommendation: A4; all acme customers are in Europe.
+  - After your answer: I draw the chosen format and finish the plan.
+
+## Answered
+
+- 2026-12-01T16:02:00-03:00 · a1 · question · ACM-7120: may the PDF show the customer's tax id? · none
+  - Why: the contract screen hides it today.
+  - Recommendation: show it; the printed contract needs it.
+  - After your answer: I add it to the PDF template.
+  - Answer: 2026-12-01T16:20:00-03:00 · yes, show it
+```
+
+- The section titles follow `JIDOKA_LANGUAGE`: `## Needs you` and
+  `## Answered` in `en`, `## Precisa de você` and `## Respondidos` in
+  `pt-BR`. In a work order's state file they go after `## Planned files`
+  and before `## Decisions`.
+- One bullet per open item: `<time> · <id> · <type> · <the ask> · <where>`.
+  `<id>` is `a<N>`: the highest number already used in this file (items and
+  Log) plus one. Never reuse an id, also after the item is answered: the
+  dashboard links the Log lines and the replies by it. `<type>` is one word:
+  `deploy`, `decision`, `question`, `permission`, `review`, or `other`.
+- `<the ask>` names the ticket or the project it belongs to, and has no
+  link. `<where>` is the full URL, starting with `https://` (the dashboard
+  turns it into a button), a path, or `none`.
+- Under each item, three indented lines, one or two sentences each, with
+  the ids and numbers that matter, so the user can answer from the
+  dashboard: `Why:` (what happened and why it needs the user),
+  `Recommendation:` (what you recommend, or "none"), and
+  `After your answer:` (what you do next). In `pt-BR`: `Por quê:`,
+  `Recomendação:`, `Depois da resposta:`.
+- A message that starts with `Re: a<N> · ` comes from the dashboard. It is
+  the user's answer to item `a<N>`: act on it as if the user typed it here.
+- When the user answers, move the item, with its three lines, to
+  `## Answered`, and add a fourth line `Answer: <time> · <what the user said
+  or did>` (`Resposta:` in `pt-BR`). Keep the last 20 answered items.
+- Add a Log line `needs_you a<N>: <the ask>` when you add an item, and
+  `answered a<N>: <the answer>` when the user answers it. Take the time from
+  `date +%FT%T%z`.
+
+### v1 Lead
+
+A brief without `Work order:` comes from a v1 CTO. The rules above apply,
+with these differences:
+
+- Run the workflow from step 1. Status `planning` (steps 1–3), `designing`
+  (step 2b), `design_ready`, `plan_ready`.
+- Design gate: when step 2b ran, write the gate to
+  `~/claude-workflows/<TICKET>/design-gate.md` (the summary of `goal.md`,
+  the Paper page URL, the mode, the design decisions), set `design_ready`,
+  send `DESIGN_READY`, and stop. `APPROVED`: go to step 3.
+  `CHANGES: <text>`: send it to the designer, then `DESIGN_READY` again.
+  `OPTIONS`: ask the designer for options.
+- Plan gate: after step 3, set `plan_ready` in the state file and the plan,
+  send `PLAN_READY <plan.md>`, and stop. Read `goal.md` and `plan.md` again
+  after every answer. `CHANGES: <text>`: revise and send `PLAN_READY` again.
+  `APPROVED`: set `status: approved` and `approved: <date +%FT%T%z>` in both
+  files' frontmatter. A plan-only Lead starts in the main checkout, never
+  edits it, and after `APPROVED` sets `done` and sends `DONE`.
+- No asks in the state file. A question for the user goes to a file under
+  `~/claude-workflows/<TICKET>/`; send `BLOCKED <path>`. After the merge,
+  promote through `promote.md` and `PROMOTE <path>`; the answer is
+  `PROMOTE: <pages>` or `KEEP`. Reports: `DESIGN_READY`, `PLAN_READY`,
+  `BLOCKED`, `PR_OPEN`, `PROMOTE`, `DONE`, `FAILED`.
+- `Auto-intake: on`: add an `Auto-intake gates` section after
+  `6. Finish line` (and `Goal changes`) with gates 2, 3, and 5 of the
+  `auto-intake` skill, each `yes`, `no`, or `n/a` with the evidence; for
+  gate 3, the class and the four facts of `T8`. When in doubt, `no`. With
+  `Accept: recommendations`, take your recommendation for product decisions
+  and list them under `## Decisions taken`. The yellow regression rule
+  applies; a difference is a `BLOCKED`.
+- Parent Lead (plan-only, the brief names a project, epic, or parent
+  ticket): write the parent's goal and plan with `B · Tickets`, and stop at
+  the plan gate. On `APPROVED`, when the rows are proposals, create the
+  child tickets in the tracker, in the parent, with their blocked-by
+  relations, and only the rows in the plan. Replace each proposal id with
+  the ticket link, set `done`, and send `DONE <plan.md>`.
+- Child Lead (`Parent: <plan.md>` in the brief): as rule 2's child; skip
+  the plan gate when the parent's plan is `approved`. A deviation: the
+  callout under `Deviations`, `plan_ready`, and `PLAN_READY <parent
+  plan.md>`; on `APPROVED`, go on.
 
 ## Parent-owned decisions
 

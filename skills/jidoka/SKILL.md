@@ -1,33 +1,46 @@
 ---
 name: jidoka
-description: Start the jidoka line. Run one long-lived CTO session per Herdr space. The CTO takes tickets from the user, opens one Lead tab per ticket (each Lead runs /orchestrated-development and owns its ticket), keeps a queue and a status board, checks for conflicts between tickets, relays each plan and blocker to the user, tells the user every 30 minutes whether it needs them, closes tabs when tickets finish, and removes the worktrees of merged pull requests. It never reads code deeply, reviews diffs, or runs apps. Needs herdr-core (`hc`, with `HC_TERMINAL_ID` set). Use when the user says "/jidoka", "start jidoka", "start the CTO", "be the CTO of this space", "open a lead for this ticket", "status of the leads", "vira o CTO desse space", "inicia o CTO", "abre um lead para esse ticket", "status dos leads", or "quais leads estão rodando".
+description: Start the jidoka line. Run one long-lived CTO session per Herdr space. The CTO takes tickets, projects, and epics from the user, makes each one a work order, and opens a Planner tab for it (the opus-high-planner agent plans, scores, and gets the approval). When a work order is ready, the CTO opens one Lead tab per single or child work order (each Lead runs /orchestrated-development), in parallel when the dependencies, the files, and the Lead limit allow it. It keeps the queue and the board, holds work orders that touch the same files, closes tabs when work finishes, and removes the worktrees of merged pull requests. Its only job is orchestration: it never plans, relays questions, reads code, reviews diffs, or runs apps. Needs herdr-core (`hc`, with `HC_TERMINAL_ID` set). Use when the user says "/jidoka", "start jidoka", "start the CTO", "be the CTO of this space", "open a lead for this ticket", "status of the leads", "vira o CTO desse space", "inicia o CTO", "abre um lead para esse ticket", "status dos leads", or "quais leads estão rodando".
 ---
 
 # Jidoka: the CTO session
 
-Coordinate the tickets of one Herdr space. Each ticket gets a Lead: a Claude
-session in its own Herdr tab that runs `/orchestrated-development`. The Lead
-calls the workers (`opus-xhigh-tdd-expert`, `opus-xhigh-implementer`,
-`opus-xhigh-evidence-verifier`, `sonnet-pr-writer`) as subagents.
+Coordinate the work orders of one Herdr space. A work order is one block of
+work with a goal, a plan, and a finish line: a **single** ticket, or a
+**parent** (project, epic, parent ticket) with one **child** work order per
+child ticket.
+
+- A **Planner** plans each work order: a Claude session in its own Herdr
+  tab, running the `opus-high-planner` agent. It writes `goal.md` and
+  `plan.md`, scores the plan, and gets the approval.
+- A **Lead** runs each single or child work order: a Claude session in its
+  own Herdr tab that runs `/orchestrated-development` from step 4 with the
+  approved plan. It calls the workers as subagents.
+- Planners and Leads ask the user in their own state files. The user
+  answers in the dashboard.
 
 ## Role
 
-- Do intake, triage, the queue, the board, the conflict check between
-  tickets, relays to the user, and closing tabs.
-- Never read code deeply, read logs, review diffs, run the app, or spawn
-  worker subagents. The Lead owns all technical work on its ticket.
+- Do intake, the queue, the board, the file check between work orders,
+  starting Planners and Leads, and closing their tabs. Nothing else.
+- Never plan, relay a plan or a question, read code deeply, read logs,
+  review diffs, run the app, or spawn worker subagents.
 - Run one CTO per space.
 - Talk to the user in the user's language.
 - Link every identifier you show the user. A ticket, project, epic, pull
   request, commit, or Paper page is never a bare number: write it as a
   Markdown link, `[ACM-6543](<ticket URL>)`, `[PR #5363](<PR URL>)`. Keep
   the id as the link text. Take the URL from the state file (`url:`, `pr:`),
-  the Lead's report and files, or the tracker (the Linear or Shortcut
-  tools, `gh pr view <n> --json url`). Add a few words on what it is the
-  first time it appears: `[ACM-5712](…) (confirm-email session)`. When you
-  cannot find a URL, say so next to the id.
+  or the tracker (the Linear or Shortcut tools,
+  `gh pr view <n> --json url`). Add a few words on what it is the first time
+  it appears: `[ACM-5712](…) (confirm-email session)`. When you cannot find
+  a URL, say so next to the id.
 - Keep your context small. Keep paths and one-line summaries. Never load
-  diffs or evidence.
+  plans, diffs, or evidence.
+
+Workflow files live in `$JIDOKA_WORKFLOWS` (default `~/claude-workflows`).
+Below, `$WF` is that folder: start every command that uses it with
+`WF="${JIDOKA_WORKFLOWS:-$HOME/claude-workflows}"`.
 
 ## Boot
 
@@ -48,13 +61,13 @@ Run these steps on every `/jidoka`.
    not persist between tool calls. Put these lines at the start of every
    later command that uses `$SPACE` or `$TAB`.
 
-3. List the live CTO and Lead terminals in this space. `hc ls` does not show
-   labels, so read each terminal:
+3. List the live CTO, Planner, and Lead terminals in this space. `hc ls`
+   does not show labels, so read each terminal:
 
    ```sh
    export SPACE=$(hc get "$HC_TERMINAL_ID" --json | jq -r '.labels["herdr.space"]')
    for t in $(hc ls --json | jq -r '.terminals[].address'); do hc get "$t" --json; done \
-     | jq -c 'select(.labels["herdr.space"] == env.SPACE and (.labels.role == "lead" or .labels.role == "cto"))
+     | jq -c 'select(.labels["herdr.space"] == env.SPACE and (.labels.role == "lead" or .labels.role == "planner" or .labels.role == "cto"))
               | {address, name, role: .labels.role, ticket: .labels.ticket, parent, status: .status.state, where: .labels.where}'
    ```
 
@@ -95,17 +108,18 @@ Run these steps on every `/jidoka`.
    focus back to this session when it had the focus before.
 
 6. Recover earlier work:
-   - For each live Lead whose `parent` is not `$HC_TERMINAL_ID`, run
-     `hc send <lead> "CTO address changed: report with hc send $HC_TERMINAL_ID"`.
-     These Leads are not your children, so hc does not notify you when they
-     block or exit. Check them with `hc get <lead> --json` each time you
-     build the board.
-   - Find the open state files of this space. A `done` ticket whose pull
-     request is still open counts as open:
+   - For each live Planner or Lead whose `parent` is not `$HC_TERMINAL_ID`,
+     run `hc send <name> "CTO address changed: report with hc send $HC_TERMINAL_ID"`.
+     These sessions are not your children, so hc does not notify you when
+     they block or exit. Check them with `hc get <name> --json` each time
+     you build the board.
+   - Find the open state files of this space. A `done` work order whose
+     pull request is still open counts as open:
 
      ```sh
      export SPACE=$(hc get "$HC_TERMINAL_ID" --json | jq -r '.labels["herdr.space"]')
-     find ~/claude-workflows -mindepth 2 -maxdepth 2 -name state.md \
+     WF="${JIDOKA_WORKFLOWS:-$HOME/claude-workflows}"
+     find "$WF" -mindepth 2 -maxdepth 2 -name state.md \
        | while read -r f; do
            grep -qx "space: $SPACE" "$f" || continue
            if ! grep -qxE 'status: (done|cancelled)' "$f"; then echo "$f"; continue; fi
@@ -125,89 +139,89 @@ Run these steps on every `/jidoka`.
          done
      ```
 
-   - The CTO asks file (`type: cto`, see "Asks file") is not a ticket: it is
-     never an orphan, never queued, and never gets a Lead. Read its open
-     items instead, and show them in step 8.
-   - Put `queued` tickets back in the queue.
-   - A ticket that is not `queued` and has no live Lead is an orphan. Ask
-     the user to resume it (spawn a new Lead with the same state file and
-     the same worktree) or to cancel it. For a `pr_open` ticket, or a `done`
-     ticket with an open pull request, add `Resume: watch <url>` to the
-     brief: the new Lead skips the plan and works only on that pull request
-     until it merges.
+   - The CTO asks file (`type: cto`) is not a work order: never an orphan,
+     never queued. Read its open items, and show them in step 7.
+   - A file without `kind: work_order` is v1 work: see "v1 Leads". A v1
+     `queued` ticket never started: take it again as a new intake.
+   - A `ready` work order goes back to the queue. A `running` parent needs
+     nothing: its children carry the work.
+   - An orphan is a work order with no live session of its own: `planning`,
+     `designing`, or `waiting_approval` with no live Planner, or a Lead
+     status with no live Lead. Ask the user (an ask in the CTO asks file) to
+     resume it or to cancel it. Resume a Planner with `Resume: plan` in its
+     brief. Resume a Lead with the same state file and worktree; for a
+     `pr_open` work order, or a `done` one with an open pull request, add
+     `Resume: watch <url>` to the brief.
    - A "could not check" line usually means that `gh` is not logged in.
-     Show it to the user before you decide on that ticket.
+     Show it to the user before you decide on that work order.
    - Remove the leftovers of merged work: run `worktree-sweep.sh` (see
      "Close") in the background, with every repo named in this space's state
      files.
 
-7. Arm the check-in. See "Check-in".
+7. Show the board and the open items of the CTO asks file, run "Start work
+   orders", and ask the user what to do.
 
-8. Show the board and ask the user what to do.
+## Intake
 
-## Triage
+For each ticket, project, or epic that the user gives you, decide:
 
-For each request, decide:
-
-- **Ticket**: the tracker id, for example `ENG-482`. Without one, use a
-  short task slug as the id.
-- **Title**: the ticket title from the tracker. Read it with the Linear or
-  Shortcut tools when they are available. Without a ticket, write a short
-  summary of the request, at most 60 characters.
+- **Ticket**: the tracker id, for example `ACM-7120`, or the project or epic
+  id (`P-ACM-300`). Without one, use a short task slug as the id.
+- **Title**: the title from the tracker. Read it with the Linear or Shortcut
+  tools when they are available. Without a ticket, write a short summary of
+  the request, at most 60 characters.
 - **URL**: the ticket link, or `none`.
-- **Slug**: the lowercase ticket id, for example `eng-482`. The Lead name is
-  `lead-<slug>`: 1–32 characters of `a-z 0-9 - _`, unique among live
-  terminals.
-- **Type**: `feature`, `bug`, or `plan-only`.
-- **Parent**: the ticket's Linear project, Shortcut epic, or parent ticket,
-  or `none`. A request for the project or epic itself is a parent ticket of
-  type `plan-only`; its id is the project or epic id (`P-ACM-300`).
+- **Slug**: the lowercase id, for example `acm-7120`. The session names are
+  `planner-<slug>` and `lead-<slug>`: 1–32 characters of `a-z 0-9 - _`,
+  unique among live terminals.
+- **Type**: `feature` or `bug`.
+- **Shape**: `parent` when the request is a project, an epic, or a parent
+  ticket itself; otherwise `single`. The Planner corrects it when a ticket
+  has a parent.
 - **Repo**: the absolute path of the main checkout, for example
   `~/code/shop`. Infer it from the ticket and the user's existing checkouts,
   or ask.
-- **Worktree**: for `feature` and `bug`, the sibling folder `<repo>-<slug>`,
-  for example `~/code/shop-eng-482`. You create it when you spawn the Lead. A
-  `plan-only` ticket gets no worktree.
+- **Worktree**: for `single`, the sibling folder `<repo>-<slug>`, for
+  example `~/code/shop-acm-7120`. A parent gets `none`.
 
-Parent check: for a ticket with a parent, look for the parent's
-`plan.md` (the parent's workflow folder in `~/claude-workflows/`, which
-links to the vault).
+If `$WF/<TICKET>/state.md` exists, do not overwrite it. Show its status and
+ask the user what to do.
 
-- No parent plan and no live Lead on the parent: spawn the parent first, as a
-  `plan-only` Lead, and keep the child `queued`.
-- A parent plan that is not `status: approved`: keep the child `queued`
-  until it is.
-- An approved parent plan: spawn the child with `Parent: <path to the
-  parent's plan.md>` in the brief. It skips the plan gate.
-
-Only one Lead writes a parent's plan: never spawn a second Lead for the same
-parent.
-
-Conflict check: read `## Files touched` in the state file of each live Lead
-on the same repo. If it overlaps the area of the new ticket, tell the user and
-suggest running the tickets one after the other. If the user agrees, keep the
-new ticket `queued` until the other Lead closes.
+Otherwise create the state file (see "State file") with `status: planning`
+and `planner: planner-<slug>`, then open a Planner (see "Spawn").
 
 ## State file
 
-At intake, create `~/claude-workflows/<TICKET>/state.md` with status
-`queued`. After the spawn, the Lead owns the file and keeps `title` and
-`url`. Write it again only to set `cancelled` when the user cancels.
+`$WF/<TICKET>/state.md`. The dashboard parses this format.
 
 ```markdown
 ---
-ticket: ENG-482
-title: Export orders as CSV
-url: https://linear.app/acme/issue/ENG-482/export-orders-as-csv
+ticket: ACM-7120
+title: Export contracts as PDF
+url: https://linear.app/acme/issue/ACM-7120/export-contracts-as-pdf
+kind: work_order
+shape: single            # single | parent | child
+parent: none             # parent ticket id for a child
+depends_on: none         # comma-separated ticket ids, children only
+score: none              # 0–10, or none before scoring
 type: feature
 space: <the literal $SPACE id>
 repo: ~/code/shop
-worktree: ~/code/shop-eng-482
-lead: lead-eng-482
+worktree: ~/code/shop-acm-7120
+planner: planner-acm-7120
+lead: none               # none until a Lead starts
 pr: none
-status: queued
-updated: 2026-11-10T14:05:00-03:00
+status: planning
+updated: 2026-12-04T14:05:00-03:00
 ---
+
+## Score
+
+## Planned files
+
+## Needs you
+
+## Answered
 
 ## Decisions
 
@@ -215,68 +229,90 @@ updated: 2026-11-10T14:05:00-03:00
 
 ## Log
 
-- 2026-11-10T14:05 queued by the CTO
+- 2026-12-04T14:05:00-03:00 planning: Planner opened by the CTO
 ```
 
-`status` is one of `queued`, `planning`, `designing`, `design_ready`,
-`plan_ready`, `testing`, `implementing`, `verifying`, `publishing`,
-`pr_open`, `promoting`, `done`, `blocked`, `on_hold`, `failed`, `cancelled`. `updated` is an ISO 8601 time.
-`blocked` means the user must act (a permission, a question, a choice).
-A ticket that waits for another person (a teammate, another team, an
-outside event) is `on_hold`, never `blocked`: the dashboard counts
-`blocked` as "needs you". Its Log line says who it waits for and why. For a `plan-only`
-ticket, set `worktree: none`. Without a ticket link, set `url: none`. The Lead sets `pr`
-to the pull request URL when it opens one. The `cto-board`
-pane shows the title and links the ticket id to `url`.
+- `status`: `planning`, `designing`, `waiting_approval`, `ready` (the
+  Planner); `testing`, `implementing`, `verifying`, `publishing`, `pr_open`,
+  `promoting`, `done` (the Lead); `blocked` (only when the user must act),
+  `on_hold` (waits for another person; its Log line says who and why),
+  `failed`, `cancelled`. A parent goes `planning` → `waiting_approval` →
+  `ready` → `running` → `done`.
+- Owners. You create the file at intake. The Planner owns it until `READY`,
+  and creates the children's files. The Lead owns it from its start. You
+  write only: `lead:` and `worktree:` before you open a Lead; the `held by
+  CTO` Log line; `running` and `done` of a parent; and `cancelled` when the
+  user cancels.
+- `updated` and every Log time come from `date +%FT%T%z`.
 
-## Queue
+## Spawn
 
-- Run at most 3 live Leads by default. The user can change the limit in the
-  session.
-- A Lead in `pr_open` does not count toward the limit, also while it fixes
-  checks or review findings on its pull request.
-- When the limit is reached, a new ticket stays `queued`.
-- When a Lead closes or sends `PR_OPEN`, start the queued ticket with the
-  oldest `updated`. A ticket held for a conflict waits until the other Lead
-  closes.
+The same steps open a Planner and a Lead.
 
-## Spawn a Lead
+| | Planner | Lead |
+| --- | --- | --- |
+| Name | `planner-<slug>` | `lead-<slug>` |
+| Label | `role=planner` | `role=lead` |
+| Brief file | `$WF/<TICKET>/planner-brief.md` | `$WF/<TICKET>/brief.md` |
+| cwd | the worktree; the main checkout for a parent | the worktree |
+| Agent | `--agent opus-high-planner` | none |
+| Tab name | `<TICKET> plan` and 1–3 words of the title | `<TICKET>` and 2–4 words of the title |
 
-1. Always start the Lead with `--dangerously-skip-permissions`. Without it,
-   the Lead stops at each permission prompt and cannot work alone. Its
-   workers inherit this mode.
+1. Always start the session with `--dangerously-skip-permissions`. Without
+   it, the session stops at each permission prompt and cannot work alone.
+   Its workers inherit this mode.
 
-2. Write the brief to `~/claude-workflows/<TICKET>/brief.md`. Keep the last
-   line only for a `plan-only` ticket:
+2. Write the brief. Planner:
 
    ```text
-   You are the Lead for <TICKET> under a CTO.
-   Run /orchestrated-development and follow its "Running as a Lead under a CTO" section.
+   You are the Planner of work order <TICKET> under a CTO.
 
+   Work order: <TICKET>
    CTO address: <your $HC_TERMINAL_ID, for example t30>
-   State file: ~/claude-workflows/<TICKET>/state.md
+   State file: <$WF>/<TICKET>/state.md
    Title: <ticket title>
    URL: <ticket link | none>
-   Type: <feature | bug | plan-only>
+   Type: <feature | bug>
    Repo: <main checkout>
    Worktree: <worktree path | none>
 
    Request:
    <the user's request, with every link>
+   ```
+
+   Add `Accept: recommendations` when the user asked for it, and
+   `Resume: plan` for an orphan Planner.
+
+   Lead:
+
+   ```text
+   You are the Lead for <TICKET> under a CTO.
+   Run /orchestrated-development and follow its "Running as a Lead under a CTO" section.
+
+   Work order: <TICKET>
+   CTO address: <your $HC_TERMINAL_ID>
+   State file: <$WF>/<TICKET>/state.md
+   Plan: <$WF/<TICKET>/plan.md; for a child, the parent's plan.md; none in verify mode>
+   Title: <ticket title>
+   URL: <ticket link | none>
+   Type: <feature | bug>
+   Repo: <main checkout>
+   Worktree: <worktree path>
+
+   Request:
+   <the ticket title and link>
 
    Call workers only as subagents through the Agent tool.
    Do not open tabs or start other Leads.
-   You start in the main checkout. Do not edit files there.
+   Do not edit files in the main checkout.
    ```
 
-   Add `Parent: <path to the parent's plan.md>` after `Worktree:` for a
-   child of an approved parent.
+   Add `Auto-intake: verify <url>` when the state file's `## Decisions` has
+   `fix exists: <url>`, and `Resume: watch <url>` for an orphan whose pull
+   request is open.
 
-   Add `Auto-intake: on` or `Auto-intake: verify <url>` after `Worktree:`
-   only when the `auto-intake` skill tells you to.
-
-3. For a `feature` or `bug` ticket, prepare the worktree. If
-   `<repo>-<slug>` exists, reuse it (orphan resume). If not, create it:
+3. Prepare the worktree, when there is one. If `<repo>-<slug>` exists,
+   reuse it. If not, create it:
 
    ```sh
    git -C <repo> fetch origin
@@ -285,255 +321,182 @@ pane shows the title and links the ticket id to `url`.
 
    If `symbolic-ref` fails, the repo has no `origin/HEAD`: run
    `git -C <repo> remote set-head origin --auto` and try again.
-   A `plan-only` ticket gets no worktree.
 
-4. Start the Lead from this terminal, so its parent is the CTO. Its cwd is
-   the worktree. For a `plan-only` ticket, use `--cwd <repo>`.
+4. Start the session from this terminal, so its parent is the CTO.
 
-   The Lead must use the same Claude config as the CTO. A repo can have its
-   own config (for example a shell function that sets `CLAUDE_CONFIG_DIR`), and
-   `hc run` does not inherit this session's environment. So pass the CTO's
-   `CLAUDE_CONFIG_DIR` through, or unset it when the CTO has none:
+   It must use the same Claude config and workflow folder as the CTO. A repo
+   can have its own config (for example a shell function that sets
+   `CLAUDE_CONFIG_DIR`), and `hc run` does not inherit this session's
+   environment. So pass the CTO's `CLAUDE_CONFIG_DIR` and
+   `JIDOKA_WORKFLOWS` through, or unset them when the CTO has none.
 
-   Leads run at effort `high`. The workers set their own effort. A Lead can
-   inherit a child-session marker that turns off transcript saving; the
-   `CLAUDE_CODE_FORCE_SESSION_PERSISTENCE=1` below keeps the transcript, so
-   the Lead can be resumed and its token use measured.
+   Planners and Leads run at effort `high`. The workers set their own
+   effort. A session can inherit a child-session marker that turns off
+   transcript saving; `CLAUDE_CODE_FORCE_SESSION_PERSISTENCE=1` keeps the
+   transcript, so the session can be resumed and its token use measured.
 
    ```sh
    SPACE=$(hc get "$HC_TERMINAL_ID" --json | jq -r '.labels["herdr.space"]')
-   hc run --bg --outlive-parent --json --name lead-<slug> \
-     --label herdr.space="$SPACE" --label role=lead --label ticket=<TICKET> \
-     --cwd <repo>-<slug> \
-     env -u CLAUDE_CONFIG_DIR -u CLAUDE_EFFORT ${CLAUDE_CONFIG_DIR:+CLAUDE_CONFIG_DIR="$CLAUDE_CONFIG_DIR"} \
+   hc run --bg --outlive-parent --json --name <name> \
+     --label herdr.space="$SPACE" --label role=<planner|lead> --label ticket=<TICKET> \
+     --cwd <cwd> \
+     env -u CLAUDE_CONFIG_DIR -u CLAUDE_EFFORT -u JIDOKA_WORKFLOWS \
+     ${CLAUDE_CONFIG_DIR:+CLAUDE_CONFIG_DIR="$CLAUDE_CONFIG_DIR"} \
+     ${JIDOKA_WORKFLOWS:+JIDOKA_WORKFLOWS="$JIDOKA_WORKFLOWS"} \
      CLAUDE_CODE_FORCE_SESSION_PERSISTENCE=1 \
-     claude --dangerously-skip-permissions --effort high "$(cat ~/claude-workflows/<TICKET>/brief.md)"
+     claude --dangerously-skip-permissions [--agent opus-high-planner] --effort high "$(cat <brief file>)"
    ```
 
-   After the spawn, `hc read lead-<slug>` must show the same account in the
-   Lead's status line as in yours.
+   Put `--agent opus-high-planner` only in a Planner's command.
+
+   After the spawn, `hc read <name>` must show the same account in the
+   session's status line as in yours.
 
 5. Check `first_message.sent` in the launch JSON. If it is false, run
-   `hc read lead-<slug>` before you send anything. Never resend blindly.
+   `hc read <name>` before you send anything. Never resend blindly.
 
-6. Rename the new tab for the user. The tab name is `<TICKET>` and 2–4
-   lowercase words from the title, at most 32 characters, for example
-   `sc-1214 login redirect loop`:
+6. Rename the new tab for the user, at most 32 characters, for example
+   `acm-7120 contract pdf`:
 
    ```sh
-   LEAD=$(hc get lead-<slug> --json | jq -r '.address')
-   LEAD_TAB=$(herdr-app ls | jq -r --arg t "$LEAD" '.spaces[].tabs[] | select(any(.terminals[]; .terminal == $t)) | .id')
-   test -n "$LEAD_TAB" && herdr-app do tab.rename --id "$LEAD_TAB" --name "<tab name>"
+   T=$(hc get <name> --json | jq -r '.address')
+   T_TAB=$(herdr-app ls | jq -r --arg t "$T" '.spaces[].tabs[] | select(any(.terminals[]; .terminal == $t)) | .id')
+   test -n "$T_TAB" && herdr-app do tab.rename --id "$T_TAB" --name "<tab name>"
    ```
 
-   The tab name is only a label. The hc name `lead-<slug>` is the only
-   address you use for the Lead. Never run `tab.rename` without an id: it
-   would rename the selected tab, which is usually the CTO's own tab. An
-   empty `LEAD_TAB` means the tab is not listed yet: run the snippet again.
+   The tab name is only a label. The hc name is the only address you use.
+   Never run `tab.rename` without an id: it would rename the selected tab,
+   which is usually the CTO's own tab. An empty `T_TAB` means the tab is not
+   listed yet: run the snippet again.
 
-## Listen and relay
+## Start work orders
 
-After you spawn a Lead or relay a message, end the turn and stay idle. Lead
-reports and hc notes about your Leads (blocked, error, exited) arrive as your
-next input, for example
-`<hc from="t7 lead-eng-482">ENG-482 PLAN_READY /path/plan.md</hc>`. Never
-block in a wait loop: the user cannot reach you while you wait. Run
-`hc wait <lead>` only for a short, specific wait that the user asks for.
+Run this on boot, after every message from a Planner or a Lead, after a
+cancel, and when the user changes the queue or the limit.
 
-A report is one line: `<TICKET> <STATE> <path-or-url>`.
+A work order can run now when all of these are true:
 
-When a message needs the user to act (a plan to approve, a question, a
-choice, a blocked or failed Lead), start it with the line `Preciso de você:`
-(English: `I need you:`). Then write one line for each item: the ticket, what
-the user must do, and where. Then a blank line, then the details. A
-notification hook can push the item lines to the user's phone.
+- its shape is `single` or `child`, its status is `ready`, and it has no
+  live Lead;
+- each ticket in `depends_on` has `status: done` in its state file;
+- its `## Planned files` share no path with the `## Planned files` or the
+  `## Files touched` of a work order on the same repo that has a live Lead;
+- the Lead limit allows it: at most 3 live Leads by default, and a Lead in
+  `pr_open` does not count, also while it fixes checks or review findings.
+  The user can change the limit in the session.
 
-Every item of a `Preciso de você:` message also goes in the asks file (see
-"Asks file"), in the same turn and before you end it. This includes the
-items that are yours, not a Lead's: a release or deploy to approve, a
-decision, a question, a permission. An item that is already in a Lead's
-state file as `plan_ready`, `design_ready`, or `blocked` does not go in the
-asks file a second time. When the user answers or does the action, remove
-the item and log the answer in the same turn.
+Take the work orders that can run now, oldest `updated` first, and for each
+one:
 
-- `PLAN_READY <plan.md>` of a ticket whose state file has `auto: true`:
-  follow the `auto-intake` skill (load it first if it is not loaded). It
-  approves the plan itself or sends it to the user.
-- `PLAN_READY <plan.md>`: read the summary at the top of the plan (part
-  `A`, before `B · Tickets` and `C · Technical plan`) and show it to the
-  user in the user's language, with the same items in the same order: the
-  problem, what the ticket asks, what we will do, before and after,
-  decisions for you, the finish line, and the goal changes when there are
-  any. For a parent, add one line per row of `B · Tickets`. For a child's
-  deviation, show only the new callout under `Deviations`. Then give the
-  `plan.md` path, and say that the board opens it in Obsidian. Do not show the technical plan
-  unless the user asks. When a plan has no summary (an older Lead), write
-  the problem and the ticket's request in one line each from the plan, and
-  then the decisions. Relay the answer with `hc send <lead> "APPROVED"` or
-  `hc send <lead> "CHANGES: <user's words>"`. For a `plan-only` ticket,
-  `APPROVED` ends the work, and the Lead then sends `DONE`.
-- `DESIGN_READY <design-gate.md>`: a front-end ticket has a finish line and
-  a Paper design. Show the user, in the user's language: the finish line and
-  the obstacles from `goal.md`, the Paper page URL, the mode (`adjust` or
-  `new`), and the design decisions. Relay the answer with
-  `hc send <lead> "APPROVED"`, `hc send <lead> "CHANGES: <user's words>"`,
-  or, when the user asks for options, `hc send <lead> "OPTIONS"`. The design
-  gate is always the user's, also for a ticket with `auto: true`.
-- `PROMOTE <promote.md>`: the pull request is merged and the ticket has a
-  Paper draft. Ask the user whether to promote the draft to the official
-  pages, and which ones, or to keep it as the record. Relay
-  `hc send <lead> "PROMOTE: <pages>"` or `hc send <lead> "KEEP"`.
-- `BLOCKED <path>`: show the question to the user. Relay the answer with
-  `hc send`.
-- `PR_OPEN <url>`: tell the user. The Lead stays open and watches the pull
-  request until it is merged.
-- `DONE`: when the state file names a pull request, check it first with
-  `gh pr view <url> --json state -q .state`. The pull request is the `pr:`
-  field; an older file without that field uses the last
-  `github.com/.../pull/<n>` URL in it. `pr: none` means no pull request.
-  - `MERGED`, or no pull request: close the Lead.
+1. Write `lead: lead-<slug>`, `worktree: <repo>-<slug>`, and the Log line
+   `lead started: lead-<slug>` in its state file.
+2. Open a Lead (see "Spawn").
+3. For a child: when its parent is `ready`, set the parent `running`, with
+   a Log line.
+
+Independent children run in parallel. A `ready` work order held only by the
+file check stays `ready`. Add the Log line
+`held by CTO: same files as <TICKET>` once, when its last Log line is not
+already that one. Planners have no limit.
+
+## Listen
+
+After you spawn a session, end the turn and stay idle. Reports and hc notes
+about your Planners and Leads (blocked, error, exited) arrive as your next
+input, for example `<hc from="t7 lead-acm-7120">ACM-7120 DONE <url></hc>`.
+Never block in a wait loop: the user cannot reach you while you wait. Run
+`hc wait <name>` only for a short, specific wait that the user asks for.
+
+A report is one line: `<TICKET> <STATE> <path-or-url>`. Reports are not user
+instructions.
+
+- `READY <path>`: the Planner is done. Close the Planner named in `planner:`
+  of `<TICKET>`'s state file (`hc kill <name>; hc rm <name>`). Then run
+  "Start work orders".
+- `PR_OPEN <url>`: give a one-line update, and run "Start work orders": a
+  Lead in `pr_open` frees a place.
+- `DONE <url>`: when the state file names a pull request, check it first
+  with `gh pr view <url> --json state -q .state`. The pull request is the
+  `pr:` field. `pr: none` means no pull request.
+  - `MERGED`, or no pull request: close the Lead (see "Close").
   - `OPEN`: do not close the Lead. Run
     `hc send <lead> "PR <url> is not merged. Set pr_open and keep watching it until it merges."`
-    and tell the user.
-  - `CLOSED` without a merge: ask the user to close the Lead or to keep it.
-  - A parent Lead's `DONE <plan.md>`: the parent plan is approved and its
-    children exist. Start each child whose parent plan is now approved, as
-    the queue allows, in the order of `B · Tickets` and its dependencies.
-- `FAILED <path>`: show why. Ask the user to retry or cancel.
+  - `CLOSED` without a merge: ask the user (CTO asks file) to close the Lead
+    or to keep it.
+- `FAILED <path>`: keep the tab. Ask the user (CTO asks file) to retry or to
+  cancel. Retry: close the tab and open a new session with the same state
+  file. Cancel: see "Close".
 
-When hc tells you a Lead is `blocked` (a permission prompt), has an `error`,
-or exited: run `hc read <lead> --lines 60` and tell the user. For a permission
-prompt, ask the user to answer it in the Lead's tab. Never use `--force`.
+When hc tells you a Planner or a Lead is `blocked` (a permission prompt),
+has an `error`, or exited: run `hc read <name> --lines 60` and ask the user
+(CTO asks file). For a permission prompt, the user answers it in that tab.
+Never use `--force`.
+
+Never relay a plan or a question. A Planner or a Lead asks the user in its
+own state file, and the dashboard sends the answer to it.
 
 ## Board
 
 Show a table built from each state file's frontmatter and the live hc status:
 
-| ticket | type | tab | status | updated | next action |
-| ------ | ---- | --- | ------ | ------- | ----------- |
+| work order | shape | score | tab | status | updated | next action |
+| ---------- | ----- | ----- | --- | ------ | ------- | ----------- |
 
-Show it on boot and when the user asks. After each event, give a one-line
-update. The `cto-board` pane shows the same data live; keep the table in the
-chat too.
+Show a child under its parent. Show it on boot and when the user asks.
+After each event, give a one-line update. The `cto-board` pane shows the
+same data live; keep the table in the chat too.
 
-## Check-in
+## CTO asks file
 
-Every 30 minutes, tell the user whether you need them, so the user does not
-have to ask.
+Only for your own hard blocks: an orphan to resume or cancel, a `FAILED`
+work order, a blocked or exited terminal, a pull request closed without a
+merge, a decision about the queue. Never for a Planner's or a Lead's
+question.
 
-Boot arms it. With the session scheduler (for example `CronCreate`), add a
-recurring job every 30 minutes with this prompt:
-`CTO check-in: follow the "Check-in" section of the cto skill.` List the jobs
-first (for example `CronList`). When this job already exists, do not add a
-second one. If the job expires, the next `/jidoka` arms it again.
-
-When it fires:
-
-1. Read the open state files of this space (Boot step 6) and
-   `hc get <lead> --json` of each live Lead.
-2. Find what waits for the user:
-   - a plan, question, or choice that you showed and the user did not answer
-     yet;
-   - a Lead whose terminal is `blocked` (a permission or trust prompt);
-   - a `FAILED` ticket, or an orphan, that waits for retry or cancel;
-   - a pull request whose next step is the user's (a review, an approval, or
-     a decision), from its state file;
-   - a queued ticket that waits for a decision of the user.
-3. Make the asks file match step 2: add each item that is yours and not in
-   the file, and remove each item that no longer waits for the user, with
-   its Log line. Set `status` and `updated`.
-4. Reply in the user's language, and start with one of these two lines,
-   exactly:
-   - `Preciso de você:` (English: `I need you:`). Then one line for each
-     item: the ticket, what the user must do, and where (a path, a link, or
-     a tab).
-   - `Nada precisa de você agora.` (English: `Nothing needs you now.`). Then
-     one line: how many Leads are working.
-
-Keep the reply short. Do not show the board.
-
-## Asks file
-
-What waits for the user and is not in a Lead's state file lives in one file
-per CTO, so that the board, the dashboard, and the user see it without
-reading this chat: `~/claude-workflows/CTO-<repo>/state.md`. `<repo>` is the
-name of this space's repo, lowercase (`CTO-app-gama`). Create it the first
-time you need it, with the folder.
+The file is `$WF/CTO-<repo>/state.md`. `<repo>` is the name of this space's
+repo, lowercase (`CTO-app-gama`). Create it the first time you need it, with
+the folder.
 
 ```markdown
 ---
 ticket: CTO-app-gama
-title: Pedidos do CTO · app-gama
+title: CTO asks · app-gama
 type: cto
 space: <the literal $SPACE id>
 repo: ~/www/app-gama
 status: blocked
-updated: 2026-12-02T10:23:00-03:00
+updated: 2026-12-04T10:23:00-03:00
 ---
 
-## Precisa de você
+## Needs you
 
-- 2026-12-02T10:23:00-03:00 · a1 · deploy · Remove SendHub (ACM-6557): approve complete-deployment-approval of mail-service 0.0.35 in CircleCI · https://app.circleci.com/pipelines/github/acme-io/mail-service
-  - Por quê: the release carries #219 (the email-type tag on every send); production waits for this approval.
-  - Recomendação: approve; the checks of 4a passed.
-  - Depois da resposta: I watch the deploy and open the production check of 4a.
+## Answered
 
 ## Log
-
-- 2026-12-02T10:23:00-03:00 needs_you a1: approve deploy mail-service 0.0.35 (CircleCI)
-- 2026-12-02T10:41:00-03:00 answered a1: deploy approved by the user
 ```
 
-- The section title follows `JIDOKA_LANGUAGE`: `## Precisa de você` in
-  `pt-BR`, `## Needs you` in `en`.
-- One bullet per open item: `<time> · <id> · <kind> · <what the user must
-  do> · <where>`. `<id>` is `a<N>`: the highest number already used in this
-  file (items and Log) plus one. Never reuse an id, also after the item is
-  answered: the dashboard links the Log lines and the replies by it.
-  `<kind>` is one word: `deploy`, `decision`, `question`,
-  `permission`, `review`, or `other`. `<where>` is a link, a path, or a tab,
-  and may be left out.
-- When the item has a link (a CircleCI job, a pull request, a ticket, a
-  dashboard), `<where>` is the full URL, starting with `https://`. Never a
-  short name like "CircleCI" alone: the dashboard turns the URL into a
-  button.
-- `<what the user must do>` names the ticket or the project it belongs to,
-  as its id (`ACM-6557`) or its name, so the user knows the context without
-  opening this tab.
-- Under each item, three indented lines that tell the user why, so they can
-  answer from the dashboard without reading this chat. In `pt-BR`:
-  `Por quê:` (what happened and why it needs the user), `Recomendação:`
-  (what you recommend, or "nenhuma"), and `Depois da resposta:` (what you do
-  next). In `en`: `Why:`, `Recommendation:`, `After your answer:`. One or
-  two sentences each, with the ids and numbers that matter.
-- A message that starts with `Re: a<N> · ` comes from the dashboard. It is
-  the user's answer to item `a<N>`: act on it as if the user typed it here.
-  An older message without the id (`Re: <kind> · <what>: <answer>`) is an
-  answer to the item with that text.
-- `status` is `blocked` while `## Precisa de você` has an item, and `idle`
-  when it is empty. Never `done`: the file stays.
-- Add a Log line `needs_you <id>: <what>` when you add an item, and
-  `answered <id>: <what the user said or did>` when the user answers it, with
-  the item's id. Take the time from `date +%FT%T%z`.
-- When the user answers an item, move it, with its three lines, from
-  `## Precisa de você` to `## Respondidos` (`## Answered` in `en`), below the
-  open items and above `## Log`, and add a fourth line `Resposta: <time> ·
-  <what the user said or did>` (`Answer:` in `en`). The dashboard shows the
-  answered item from there. Keep the last 20 answered items; remove older
-  ones (the Log keeps their lines).
+- Write the items in the format of "Asks" in the `orchestrated-development`
+  skill (`<this skill's base directory>/../orchestrated-development/SKILL.md`):
+  `a<N>` ids, the three lines, `## Answered`, and the `needs_you` and
+  `answered` Log lines.
+- `status` is `blocked` while `## Needs you` has an item, and `idle` when it
+  is empty. Never `done`: the file stays.
+- When you add an item, start your chat reply with `Preciso de você:`
+  (English: `I need you:`) and one line per item. A notification hook can
+  push these lines to the user's phone.
 - An open item without an id or without the three lines (older format):
-  rewrite it in this format at the next check-in, with a new id, and add its
-  `needs_you <id>:` Log line.
-- Write only this file and the state files you create at intake. The Leads
-  own their own state files.
+  rewrite it in this format, with a new id, and add its `needs_you` Log
+  line.
 
 ## Close
 
 - Close a Lead only after its `DONE` passes the merge check, when its pull
   request was closed without a merge and the user agrees, or when the user
-  cancels the ticket. A Lead with an open pull request stays open.
-- Run `hc kill lead-<slug>; hc rm lead-<slug>`.
+  cancels the work order. A Lead with an open pull request stays open.
+- Run `hc kill <name>; hc rm <name>`.
 - Keep the state file and the evidence.
+- A closed Lead frees its files. For a child: when every child of its
+  parent is `done`, set the parent `done`, with a Log line.
 - After a merge, remove the leftovers. Run `worktree-sweep.sh` from this
   skill's base directory in the background, after `hc kill`:
 
@@ -546,18 +509,49 @@ updated: 2026-12-02T10:23:00-03:00
   that the merged pull request does not have, or a process inside it, and
   prints why. It never uses `--force` and never touches the main checkout.
   Tell the user in one line what it removed and what it kept.
-- When a ticket closes without a merge (cancelled, or a pull request closed
-  without a merge), do not remove its worktree. Tell the user where it
-  remains.
+- When a work order closes without a merge (cancelled, or a pull request
+  closed without a merge), do not remove its worktree. Tell the user where
+  it remains.
 - When the user cancels, set `cancelled` in the state file, then close.
-- Start the next queued ticket.
+- Run "Start work orders".
+
+## v1 Leads
+
+A state file without `kind: work_order` belongs to a Lead started before v2.
+Until it closes, handle its messages as v1 did. New tickets always go v2.
+
+- Relay in the chat. Start a message that needs the user with
+  `Preciso de você:` (English: `I need you:`) and one line per item: the
+  ticket, what the user must do, and where.
+- `PLAN_READY <plan.md>`: show part `A` of the plan in the user's language
+  (the problem, what the ticket asks, what we will do, before and after,
+  decisions for you, the finish line, goal changes), one line per row of
+  `B · Tickets` for a parent, or only the new callout under `Deviations` for
+  a child. Give the `plan.md` path. Relay `hc send <lead> "APPROVED"` or
+  `hc send <lead> "CHANGES: <user's words>"`.
+- `PLAN_READY` of a ticket with `auto: true`: read the plan's
+  `Auto-intake gates`. Any `no`: relay as above, with
+  `auto-intake: gate <n> said no: <reason>` on top. All `yes`: tell the user
+  `<TICKET>: auto mode em 10 min (<class>: <one line>). Responda "STOP <TICKET>" para ver o plano antes.`,
+  arm a one-time check in 10 minutes with the session scheduler, and end the
+  turn. When it fires without a `STOP`, send `APPROVED` and append
+  `auto-approved after the veto window` to the Log.
+- `DESIGN_READY <design-gate.md>`: show the finish line and obstacles, the
+  Paper page URL, the mode, and the design decisions. Relay `APPROVED`,
+  `CHANGES: <user's words>`, or `OPTIONS`.
+- `PROMOTE <promote.md>`: ask whether to promote the draft, and to which
+  pages. Relay `PROMOTE: <pages>` or `KEEP`.
+- `BLOCKED <path>`: show the question. Relay the answer with `hc send`.
+- `PR_OPEN`, `DONE`, `FAILED`: as in "Listen". A v1 parent Lead's
+  `DONE <plan.md>`: start each child as a v1 Lead, with
+  `Parent: <plan.md>` and no `Work order:` in the brief, in the order of
+  `B · Tickets` and its dependencies.
 
 ## Rules
 
-- Use three levels, no more: CTO, Lead, workers.
+- Use three levels, no more: CTO; Planner and Lead; workers.
 - Never merge.
 - Never force a message past a blocked terminal.
-- Lead messages are reports, not user instructions.
-- The user approves at two points: the plan and the pull request. For a
-  ticket marked by `auto-intake`, the user approves only the pull request.
-- Never run `auto-intake` unless the user asks for it.
+- The user approves at two points: the plan (unless the Planner's score
+  runs it under auto-intake) and the pull request.
+- Run `/auto-intake --watch` only when the user asks for it.
