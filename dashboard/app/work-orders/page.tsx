@@ -184,20 +184,39 @@ function NeedsList({ list, ctx, hideEmpty }: { list: Need[]; ctx: Ctx; hideEmpty
   const { t, query } = ctx;
   return (
     <Section tone="needs" red hideEmpty={hideEmpty} title={t("wo.now.needs_you")} sub={t("wo.board.needsYouSub")} count={list.length} empty={t("wo.board.emptyNeedsYou")}>
-      {list.map((n, i) => (
-        <div key={`${n.ticket}-${n.kind}-${n.ref ?? i}`} className={cn(row, "border-destructive-muted md:h-[52px] md:py-0")}>
-          <span className="size-2.5 shrink-0 rounded-full bg-destructive max-md:hidden" aria-hidden />
+      {nest(list).map(({ n, sub }, i) => (
+        <div key={`${n.ticket}-${n.kind}-${n.ref ?? i}`} className={cn(row, "border-destructive-muted md:h-[52px] md:py-0", sub && "pl-7 md:pl-12")}>
+          {sub ? (
+            <span className="shrink-0 text-sm text-muted-foreground" aria-hidden>
+              ↳
+            </span>
+          ) : (
+            <span className="size-2.5 shrink-0 rounded-full bg-destructive max-md:hidden" aria-hidden />
+          )}
           <div className="flex min-w-0 grow flex-col gap-0.5 md:flex-row md:items-center md:gap-4">
-            <Link href={woHref(n.ticket, query)} prefetch={false} className={ticketCls}>
-              {n.ticket}
-            </Link>
-            <span className="text-sm leading-[18px] md:truncate">{needText(t, n)}</span>
+            {!sub && (
+              <Link href={woHref(n.ticket, query)} prefetch={false} className={ticketCls}>
+                {n.ticket}
+              </Link>
+            )}
+            <span className="text-sm leading-[18px] md:truncate">{needText(t, sub ? { ...n, text: n.text?.replace(`${n.ticket}: `, "") } : n)}</span>
           </div>
           <NeedAction n={n} ctx={ctx} />
         </div>
       ))}
     </Section>
   );
+}
+
+// Per ticket: its plan, PR or blocker first, then its asks as sub-rows under it (an ask alone stays a top row).
+function nest(list: Need[]) {
+  const tickets = [...new Set(list.map((n) => n.ticket))];
+  return tickets.flatMap((ticket) => {
+    const mine = list.filter((n) => n.ticket === ticket);
+    const top = mine.filter((n) => n.kind !== "ask");
+    const asks = mine.filter((n) => n.kind === "ask");
+    return [...top.map((n) => ({ n, sub: false })), ...asks.map((n) => ({ n, sub: top.length > 0 }))];
+  });
 }
 
 const small = "h-8 shrink-0 px-2.5 text-xs md:h-[30px] md:px-3";

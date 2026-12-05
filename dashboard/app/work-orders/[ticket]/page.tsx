@@ -508,7 +508,7 @@ function NeedRow({ x, w, t, owner, scoreHref, query }: { x: Need; w: WorkOrder; 
           {x.ticket}
         </Link>
       )}
-      <span className="min-w-0 flex-1 text-sm leading-5 font-medium wrap-anywhere">
+      <span className="min-w-0 flex-1 text-sm leading-5 font-medium wrap-anywhere max-md:basis-full">
         {x.kind === "approval" && own && w.score ? t("wo.detail.approval", { n: w.score.value }) : needText(t, x)}
       </span>
       {x.kind === "approval" && (

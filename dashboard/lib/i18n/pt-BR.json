@@ -343,6 +343,7 @@
     },
     "viewPlan": "Ver plano",
     "approve": "Aprovar e rodar",
+    "approved": "Aprovado ✓",
     "reviewPr": "Revisar a PR ↗",
     "closed": "fechada {when}",
     "steps": {

@@ -46,7 +46,7 @@ export function ApproveButton({ ticket }: { ticket: string }) {
   return (
     <span className="flex flex-col gap-1" onClick={(e) => e.stopPropagation()}>
       <Button size="sm" disabled={pending || !!sent} onClick={() => run("approve")} className="h-[30px] px-2.5 text-xs">
-        {sent ? t("wo.panel.sent.approve") : t("wo.approve")}
+        {sent ? t("wo.approved") : t("wo.approve")}
       </Button>
       {error && (
         <span role="alert" className="text-xs text-destructive">

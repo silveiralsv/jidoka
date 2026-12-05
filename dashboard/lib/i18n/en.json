@@ -343,6 +343,7 @@
     },
     "viewPlan": "View plan",
     "approve": "Approve and run",
+    "approved": "Approved ✓",
     "reviewPr": "Review the PR ↗",
     "closed": "closed {when}",
     "steps": {
