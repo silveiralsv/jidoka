@@ -3,7 +3,7 @@
 // runs the REAL worktree-sweep.sh on a throwaway repo (fake gh, temp HOME).
 import type { ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { spaceName, tabName } from "../lib/herdr";
 import { execRun } from "../lib/sources/run";
@@ -68,6 +68,8 @@ beforeEach(() => {
       events.push("updateState");
     }),
     clientOf: (repo: string | null) => (repo === R ? "claude-acme" : null),
+    // P7: the repo's saved post-PR skill (settings.json `repos.<basename>.onPrOpen.skill`); none by default.
+    onPrOpen: vi.fn(() => null),
     listAccounts: async () => [
       { name: "claude", configDir: "/Users/dev/.claude" },
       { name: "claude-acme", configDir: "/Users/dev/.claude-acme" },
@@ -274,6 +276,61 @@ describe("apply start_lead", () => {
     expect(ctx.updateState).not.toHaveBeenCalled();
     expect(ctx.openSession).not.toHaveBeenCalled();
     expect(at(/worktree add/)).toBe(-1);
+  });
+});
+
+// The Lead's brief as it is before P7 moves leadPrompt to runner/prompts.ts (safety net): a repo without a saved
+// post-PR skill must keep this exact text.
+const leadText = (o: { ticket: string; plan: string; title: string; url: string; worktree: string }) => `You are the Lead for ${o.ticket}.
+Run /orchestrated-development. Report only through the state file (status and Log); send no message to another session.
+
+Work order: ${o.ticket}
+State file: ${join(W, o.ticket, "state.md")}
+Plan: ${o.plan}
+Title: ${o.title}
+URL: ${o.url}
+Type: feature
+Repo: ${R}
+Worktree: ${o.worktree}
+
+Request:
+${o.title} ${o.url}
+
+Call workers only as subagents through the Agent tool.
+Do not open tabs or start other Leads.
+Do not edit files in the main checkout.`;
+
+describe("apply start_lead: the Lead's brief", () => {
+  it("the brief of a child, word for word, when its repo has no post-PR skill", async () => {
+    await apply({ type: "start_lead", ticket: CHILD }, ctx);
+
+    expect(calls(ctx.openSession)[0][0].prompt).toBe(
+      leadText({ ticket: CHILD, plan: join(W, P, "plan.md"), title: CHILD_TITLE, url: `https://linear.app/acme/issue/${CHILD}/quotes-carrier-line-component`, worktree: WT() }),
+    );
+  });
+
+  it("AC22: a repo with a saved post-PR skill: the brief has `Post-PR skill: /<skill>` right after the Worktree line", async () => {
+    const onPrOpen = vi.fn((repo: string) => (repo === R || basename(repo) === "app-alfa" ? "pr-babysit" : null));
+    Object.assign(ctx, { onPrOpen });
+
+    await apply({ type: "start_lead", ticket: CHILD }, ctx);
+
+    expect(onPrOpen).toHaveBeenCalled();
+    expect(onPrOpen.mock.calls.every(([repo]) => repo === R || repo === "app-alfa")).toBe(true);
+    const prompt: string = calls(ctx.openSession)[0][0].prompt;
+    const base = leadText({ ticket: CHILD, plan: join(W, P, "plan.md"), title: CHILD_TITLE, url: `https://linear.app/acme/issue/${CHILD}/quotes-carrier-line-component`, worktree: WT() });
+    expect(prompt).toBe(base.replace(`Worktree: ${WT()}\n`, `Worktree: ${WT()}\nPost-PR skill: /pr-babysit\n`));
+    expect(prompt.match(/^Post-PR skill:/gm)).toHaveLength(1);
+  });
+
+  it("AC22: a repo without a saved skill: no `Post-PR skill` line at all (the Lead only reports the PR)", async () => {
+    Object.assign(ctx, { onPrOpen: vi.fn(() => null) });
+
+    await apply({ type: "start_lead", ticket: SINGLE }, ctx);
+
+    const prompt: string = calls(ctx.openSession)[0][0].prompt;
+    expect(prompt).not.toMatch(/Post-PR skill/i);
+    expect(prompt).toBe(leadText({ ticket: SINGLE, plan: join(W, SINGLE, "plan.md"), title: SINGLE_TITLE, url: `https://linear.app/acme/issue/${SINGLE}/billing-export`, worktree: `${R}-acm-9810` }));
   });
 });
 

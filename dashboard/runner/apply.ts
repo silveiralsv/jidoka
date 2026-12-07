@@ -12,6 +12,7 @@ import type { Run } from "../lib/sources/run";
 import type { State } from "../lib/sources/states";
 import type { updateState } from "../lib/state-write";
 import type { Action } from "./decide";
+import { leadPrompt } from "./prompts";
 
 // The only place that names the sweep script (a later ticket moves it).
 export const SWEEP_SCRIPT = fileURLToPath(new URL("../../skills/jidoka/worktree-sweep.sh", import.meta.url));
@@ -22,6 +23,7 @@ export type ApplyCtx = {
   readStates: () => Promise<State[]>;
   updateState: typeof updateState;
   clientOf: (repo: string | null) => string | null;
+  onPrOpen: (repo: string) => string | null; // the repo's saved post-PR skill
   listAccounts: () => Promise<Account[]>;
   findSession: typeof findSession;
   listSpaces: typeof listSpaces;
@@ -34,28 +36,6 @@ export type ApplyCtx = {
 // The first line of an error, without the command line of a failed `hc run`: it carries the prompt and the env.
 export const reasonOf = (e: unknown) =>
   (e instanceof Error ? e.message : String(e)).split(/\r?\n/)[0].replace(/Command failed:.*/, "command failed").trim();
-
-// The Lead's brief. Kept in one function: a later ticket rewrites the skills, and this text with them.
-export function leadPrompt(o: { ticket: string; stateFile: string; plan: string; title: string; url: string | null; type: string | null; repo: string; worktree: string }) {
-  return `You are the Lead for ${o.ticket}.
-Run /orchestrated-development. Report only through the state file (status and Log); send no message to another session.
-
-Work order: ${o.ticket}
-State file: ${o.stateFile}
-Plan: ${o.plan}
-Title: ${o.title}
-URL: ${o.url ?? "none"}
-Type: ${o.type ?? "feature"}
-Repo: ${o.repo}
-Worktree: ${o.worktree}
-
-Request:
-${o.title}${o.url ? ` ${o.url}` : ""}
-
-Call workers only as subagents through the Agent tool.
-Do not open tabs or start other Leads.
-Do not edit files in the main checkout.`;
-}
 
 // <workflows>/.runner/spaces.json: root work order -> the Herdr space its Leads open in.
 const spacesFile = (ctx: ApplyCtx) => join(ctx.workflows, ".runner", "spaces.json");
@@ -130,7 +110,17 @@ async function startLead(ticket: string, ctx: ApplyCtx) {
       ticket,
       client,
       configDir,
-      prompt: leadPrompt({ ticket, stateFile, plan: join(ctx.workflows, root, "plan.md"), title: s.title ?? ticket, url: s.url, type: s.type, repo, worktree: wt }),
+      prompt: leadPrompt({
+        ticket,
+        stateFile,
+        plan: join(ctx.workflows, root, "plan.md"),
+        title: s.title ?? ticket,
+        url: s.url,
+        type: s.type,
+        repo,
+        worktree: wt,
+        postPrSkill: ctx.onPrOpen(repo),
+      }),
     });
   } catch (e) {
     const reason = reasonOf(e);

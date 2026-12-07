@@ -13,9 +13,9 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { listAccounts, repoAccounts } from "../lib/accounts";
+import { readClientSettings } from "../lib/client-settings";
 import { closeTab, findSession, listSpaces, openSession, openSpace, type Role } from "../lib/herdr";
 import { workflowsRoot } from "../lib/paths";
-import { settingsFile } from "../lib/settings";
 import { hc, isLocal } from "../lib/sources/herdr";
 import { execRun, runFor, type Run } from "../lib/sources/run";
 import { readStates } from "../lib/sources/states";
@@ -116,23 +116,11 @@ export async function acquireLock(root: string): Promise<(() => Promise<void>) |
   return null;
 }
 
-// settings.json `clients.<account>.maxParallel`, else 3.
-async function maxParallels(): Promise<(client: string) => number> {
-  let clients: Record<string, { maxParallel?: unknown }> = {};
-  try {
-    clients = JSON.parse(await readFile(settingsFile(), "utf8"))?.clients ?? {};
-  } catch {}
-  return (client) => {
-    const n = clients[client]?.maxParallel;
-    return typeof n === "number" && Number.isInteger(n) && n > 0 ? n : 3;
-  };
-}
-
 // git (fetch, worktree add) and the sweep script can take longer than the 20 s of execRun.
 const slow = runFor(120_000);
 
 async function realCtx(dryRun: boolean, log: (line: string) => void): Promise<RunCtx> {
-  const [clientOf, maxParallel, limits] = await Promise.all([repoAccounts(), maxParallels(), readLimits()]);
+  const [clientOf, settings, limits] = await Promise.all([repoAccounts(), readClientSettings(), readLimits()]);
   const week = new Map(limits.map((l) => [l.account, l.week?.used ?? null]));
   return {
     workflows: workflowsRoot(),
@@ -140,6 +128,7 @@ async function realCtx(dryRun: boolean, log: (line: string) => void): Promise<Ru
     readStates,
     updateState,
     clientOf,
+    onPrOpen: settings.onPrOpen,
     listAccounts,
     findSession,
     listSpaces,
@@ -147,7 +136,7 @@ async function realCtx(dryRun: boolean, log: (line: string) => void): Promise<Ru
     openSession,
     closeTab,
     run: (cmd, args) => (cmd === "git" || cmd === "bash" ? slow : execRun)(cmd, args),
-    maxParallel,
+    maxParallel: (client) => settings.client(client).maxParallel,
     weekUsed: (client) => week.get(client) ?? null,
     dryRun,
     log,

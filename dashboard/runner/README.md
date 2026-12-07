@@ -34,6 +34,9 @@ pnpm runner                    # the loop; Ctrl-C stops it after the pass in pro
 `<root>/settings.json`, `clients.<account>.maxParallel`: how many Leads one client runs at once. The default is 3. A Lead
 whose work order is `pr_open` takes no place.
 
+`repos.<repo basename>.onPrOpen.skill`: the skill a Lead runs when it opens a pull request, given as the `Post-PR skill:`
+line of its brief. It is read when the Lead starts: a skill saved later does not reach a Lead that already runs.
+
 ## LaunchAgent
 
 `dev.jidoka.runner.plist` is a template. From `dashboard/`, fill it and start it:
