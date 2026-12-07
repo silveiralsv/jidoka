@@ -25,6 +25,7 @@ export type UsageRow = {
   ticket: string | null;
   cwd: string | null;
   sessionId: string | null;
+  home: string; // the Claude home (config dir) of the transcript: its account
 };
 
 type Session = { role: Role; ticket: string | null };
@@ -106,7 +107,7 @@ let skippedLines = 0;
 // How many JSONL files were parsed since the process started.
 export const parseCount = () => parsed;
 
-async function parseFile(file: string, session: Session): Promise<UsageRow[]> {
+async function parseFile(file: string, session: Session, home: string): Promise<UsageRow[]> {
   parsed++;
   const rows = new Map<string, UsageRow>();
   for await (const line of linesWith(file, '"type":"assistant"')) {
@@ -144,6 +145,7 @@ async function parseFile(file: string, session: Session): Promise<UsageRow[]> {
       ticket: session.ticket,
       cwd: o.cwd ?? null,
       sessionId: o.sessionId ?? null,
+      home,
     });
   }
   return [...rows.values()];
@@ -157,20 +159,20 @@ const subdirs = async (dir: string) => {
   }
 };
 
-// Every transcript: [file, its session file].
-async function transcripts(): Promise<[string, string][]> {
-  const out: [string, string][] = [];
+// Every transcript: [file, its session file, its Claude home].
+async function transcripts(): Promise<[string, string, string][]> {
+  const out: [string, string, string][] = [];
   for (const home of claudeHomes()) {
     const projects = join(home, "projects");
     for (const project of await subdirs(projects)) {
       if (!project.isDirectory()) continue;
       const dir = join(projects, project.name);
       for (const e of await subdirs(dir)) {
-        if (e.isFile() && e.name.endsWith(".jsonl")) out.push([join(dir, e.name), join(dir, e.name)]);
+        if (e.isFile() && e.name.endsWith(".jsonl")) out.push([join(dir, e.name), join(dir, e.name), home]);
         else if (e.isDirectory()) {
           for (const a of await subdirs(join(dir, e.name, "subagents"))) {
             if (a.isFile() && a.name.startsWith("agent-") && a.name.endsWith(".jsonl"))
-              out.push([join(dir, e.name, "subagents", a.name), join(dir, `${e.name}.jsonl`)]);
+              out.push([join(dir, e.name, "subagents", a.name), join(dir, `${e.name}.jsonl`), home]);
           }
         }
       }
@@ -191,7 +193,7 @@ export async function readUsage({ since }: { since?: Date } = {}): Promise<Usage
   const worker = async () => {
     while (next < list.length) {
       const i = next++;
-      const [file, sessionFile] = list[i];
+      const [file, sessionFile, home] = list[i];
       try {
         const st = await stat(file);
         if (since && st.mtimeMs < since.getTime()) {
@@ -204,7 +206,7 @@ export async function readUsage({ since }: { since?: Date } = {}): Promise<Usage
           perFile[i] = hit.rows;
           continue;
         }
-        const rows = await parseFile(file, await sessionOf(sessionFile));
+        const rows = await parseFile(file, await sessionOf(sessionFile), home);
         files.set(file, { key, rows });
         perFile[i] = rows;
       } catch {
