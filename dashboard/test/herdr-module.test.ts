@@ -425,25 +425,25 @@ describe("openSession", () => {
 
 describe("findSession", () => {
   // t300: live lead of ACM-398. t301: an exited planner of ACM-398. t302: live planner of ACM-401.
-  // t303: `hc get` fails. t304: a live shell without labels.
+  // t304: a live shell without labels. T303 (only in the AC17 test): a live terminal whose `hc get` fails.
   const ls = {
     terminals: [
       { address: "t300", agent: "claude-code", name: "lead-acm-398", state: "live" },
       { address: "t301", agent: "claude-code", name: "plan-acm-398", state: "exited" },
       { address: "t302", agent: "claude-code", name: "plan-acm-401", state: "live" },
-      { address: "t303", agent: "claude-code", name: "chat-acm-398", state: "live" },
       { address: "t304", agent: "zsh", name: "scratch", state: "live" },
     ],
   };
+  const T303 = { address: "t303", agent: "claude-code", name: "chat-acm-398", state: "live" };
   const gets: Record<string, string> = {
     t300: getJson("t300", { "herdr.space": SP, role: "lead", ticket: "ACM-398", client: "claude-acme" }),
     t301: getJson("t301", { "herdr.space": SP, role: "planner", ticket: "ACM-398", client: "claude-acme" }, "exited"),
     t302: getJson("t302", { "herdr.space": SP, role: "planner", ticket: "ACM-401", client: "claude-acme" }),
     t304: getJson("t304", {}),
   };
-  const recorded = () =>
+  const recorded = (terminals = ls.terminals) =>
     fake((cmd, args) => {
-      if (cmd === "hc" && args[0] === "ls") return JSON.stringify(ls);
+      if (cmd === "hc" && args[0] === "ls") return JSON.stringify({ terminals });
       if (cmd === "hc" && args[0] === "get" && gets[args[1]]) return gets[args[1]];
       throw new Error(`unexpected command: ${cmd} ${args.join(" ")}`);
     });
@@ -461,11 +461,29 @@ describe("findSession", () => {
     await expect(findSession({ ticket: "ACM-999", role: "lead" })).resolves.toBeNull();
   });
 
-  it("AC5 base: skips a single terminal whose `hc get` fails", async () => {
-    // t303 is the only chat terminal of ACM-398, and its `hc get` throws.
-    const calls = recorded();
-    await expect(findSession({ ticket: "ACM-398", role: "chat" })).resolves.toBeNull();
+  it("AC17: fails closed: rejects (never null) when `hc get` fails for a terminal that `hc ls` reports as live", async () => {
+    // t303 is live in `hc ls`, and its `hc get` throws: a live Lead must never look like "no session".
+    const calls = recorded([...ls.terminals, T303]);
+    await expect(findSession({ ticket: "ACM-398", role: "chat" })).rejects.toBeInstanceOf(Error);
+    await expect(findSession({ ticket: "ACM-401", role: "lead" })).rejects.toBeInstanceOf(Error);
     expect(calls.some((c) => c.args[0] === "get" && c.args[1] === "t303")).toBe(true);
+  });
+
+  it("AC17: a terminal of another machine (address with `/`) is never read with `hc get`, never matches and cannot make it reject", async () => {
+    // mac-two/t3y: a live terminal of a second machine reached over SSH; it keeps its own CTO and is never touched here.
+    const remote = { address: "mac-two/t3y", agent: "claude-code", name: "lead-acm-777", state: "live" };
+    const remoteGet = getJson("mac-two/t3y", { "herdr.space": SP, role: "lead", ticket: "ACM-777", client: "claude-acme" });
+    for (const remoteFails of [false, true]) {
+      const calls = fake((cmd, args) => {
+        if (cmd === "hc" && args[0] === "ls") return JSON.stringify({ terminals: [...ls.terminals, remote] });
+        if (cmd === "hc" && args[0] === "get" && args[1] === "mac-two/t3y" && !remoteFails) return remoteGet;
+        if (cmd === "hc" && args[0] === "get" && gets[args[1]]) return gets[args[1]];
+        throw new Error(`unexpected command: ${cmd} ${args.join(" ")}`);
+      });
+      await expect(findSession({ ticket: "ACM-777", role: "lead" })).resolves.toBeNull();
+      await expect(findSession({ ticket: "ACM-398", role: "lead" })).resolves.toBe("t300");
+      expect(calls.some((c) => c.args[0] === "get" && c.args[1].includes("/"))).toBe(false);
+    }
   });
 
   it("AC5 base: fails closed: rejects (never null) when `hc ls` is missing or fails", async () => {

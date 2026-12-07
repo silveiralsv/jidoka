@@ -3,7 +3,7 @@
 // Every command goes through the runner of sources/herdr.ts (setRunner swaps it in the tests). Never --force.
 import { setTimeout as sleep } from "node:timers/promises";
 import { expandHome } from "./paths";
-import { hc, runCommand } from "./sources/herdr";
+import { hc, isLocal, runCommand } from "./sources/herdr";
 
 // JIDOKA_HERDR_APP names the app binary (a fake for checks), else `herdr-app` on the PATH. Read at call time.
 const app = () => process.env.JIDOKA_HERDR_APP || "herdr-app";
@@ -130,13 +130,14 @@ export async function openSession(o: Session): Promise<{ address: string; tab: s
   return { address, tab };
 }
 
-// The address of the live session with these role and ticket labels; null when none. Rejects when `hc ls` fails, so a
-// caller never takes "hc is down" for "no session" and opens a second one.
+// The address of the live local session with these role and ticket labels; null when none. Rejects when `hc ls` fails,
+// or `hc get` fails for any live local terminal (it could be the one asked for), so a caller never takes "hc is down"
+// for "no session" and opens a second one.
 export async function findSession(o: { ticket: string; role: Role }): Promise<string | null> {
   const ls = JSON.parse(await runCommand(hc(), ["ls", "--json"])) as { terminals?: { address: string; state?: string }[] };
-  const live = (ls.terminals ?? []).filter((t) => t.state === "live");
-  const got = await Promise.all(live.map((t) => get(t.address).catch(() => null))); // one failing terminal is skipped
-  return got.find((t) => t?.state === "live" && t.labels?.role === o.role && t.labels?.ticket === o.ticket)?.address ?? null;
+  const live = (ls.terminals ?? []).filter((t) => t.state === "live" && isLocal(t.address));
+  const got = await Promise.all(live.map((t) => get(t.address)));
+  return got.find((t) => t.state === "live" && t.labels?.role === o.role && t.labels?.ticket === o.ticket)?.address ?? null;
 }
 
 export type Space = { id: string; name: string; tabs: { id: string; name: string; terminals: string[] }[] };
