@@ -34,7 +34,7 @@ const CTO = /<command-name>\/(?:jidoka|cto)<\/command-name>/;
 
 // The lines of a JSONL file that contain `marker`, streamed. Only those lines are decoded: the
 // transcripts are mostly tool results, and skipping them by bytes is what keeps the first load fast.
-async function* linesWith(file: string, marker: string): AsyncGenerator<string> {
+export async function* linesWith(file: string, marker: string): AsyncGenerator<string> {
   const mark = Buffer.from(marker);
   const stream = createReadStream(file, { highWaterMark: 1 << 20 });
   let parts: Buffer[] = [];
@@ -149,7 +149,7 @@ async function parseFile(file: string, session: Session): Promise<UsageRow[]> {
   return [...rows.values()];
 }
 
-const subdirs = async (dir: string) => {
+export const subdirs = async (dir: string) => {
   try {
     return await readdir(dir, { withFileTypes: true });
   } catch {
