@@ -24,6 +24,7 @@ export type ApplyCtx = {
   updateState: typeof updateState;
   clientOf: (repo: string | null) => string | null;
   onPrOpen: (repo: string) => string | null; // the repo's saved post-PR skill
+  sessionEnvFrom: (client: string) => Promise<Record<string, string[]>>; // the commands that set the client's session variables
   listAccounts: () => Promise<Account[]>;
   findSession: typeof findSession;
   listSpaces: typeof listSpaces;
@@ -33,9 +34,14 @@ export type ApplyCtx = {
   run: Run;
 };
 
-// The first line of an error, without the command line of a failed `hc run`: it carries the prompt and the env.
+// The first line of an error, without the command line of a failed `hc run`: it carries the prompt and the env. Any
+// other `KEY=value` left in it becomes `KEY=***`: the value could be a token.
 export const reasonOf = (e: unknown) =>
-  (e instanceof Error ? e.message : String(e)).split(/\r?\n/)[0].replace(/Command failed:.*/, "command failed").trim();
+  (e instanceof Error ? e.message : String(e))
+    .split(/\r?\n/)[0]
+    .replace(/Command failed:.*/, "command failed")
+    .replace(/\b([A-Z_][A-Z0-9_]*)=\S+/g, "$1=***")
+    .trim();
 
 // <workflows>/.runner/spaces.json: root work order -> the Herdr space its Leads open in.
 const spacesFile = (ctx: ApplyCtx) => join(ctx.workflows, ".runner", "spaces.json");
@@ -78,6 +84,7 @@ async function startLead(ticket: string, ctx: ApplyCtx) {
   if (!s.repo || !client) throw new Error("the repo has no client");
   const configDir = (await ctx.listAccounts()).find((a) => a.name === client)?.configDir;
   if (!configDir) throw new Error(`no account named ${client}`);
+  const envFrom = await ctx.sessionEnvFrom(client);
 
   const repo = s.repo;
   const name = terminalName("lead", ticket);
@@ -110,6 +117,7 @@ async function startLead(ticket: string, ctx: ApplyCtx) {
       ticket,
       client,
       configDir,
+      envFrom,
       prompt: leadPrompt({
         ticket,
         stateFile,

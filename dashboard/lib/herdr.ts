@@ -75,7 +75,8 @@ export type Session = {
   agent?: string;
   model?: string;
   effort?: string; // default high
-  env?: Record<string, string>; // extra variables, for example a token: never a label, never in an error
+  env?: Record<string, string>; // extra variables: never a label, never in an error
+  envFrom?: Record<string, string[]>; // variables set from a command's stdout inside the session, for a token
 };
 
 // The variables openSession sets itself; a caller's env cannot override them.
@@ -84,11 +85,28 @@ const RESERVED = ["CLAUDE_CONFIG_DIR", "CLAUDE_EFFORT", "CLAUDE_CODE_FORCE_SESSI
 type Got = { address: string; state?: string; labels?: Record<string, string> };
 const get = async (address: string) => JSON.parse(await runCommand(hc(), ["get", address, "--json"])) as Got;
 
+// envFrom's shell, the same string for every call: the values, the commands and claude's arguments are only positional
+// parameters, so no value (a token) is in the hc command line, which herdr-core keeps and `ps` shows. Parameters:
+// <variables> then, per variable, <KEY> <argc> <argv...>, then claude's argv. Each command's stdout sets its variable
+// (unset when empty); its stdin, stderr and exit status are dropped, so a failed lookup never stops the session.
+const ENV_FROM = [
+  'n=$1; shift',
+  'while [ "$n" -gt 0 ]; do',
+  '  k=$1; c=$2; shift 2',
+  '  v=$(exec </dev/null 2>/dev/null; i=0; for a in "$@"; do [ "$i" -eq 0 ] && set --; [ "$i" -lt "$c" ] && set -- "$@" "$a"; i=$((i + 1)); done; exec "$@")',
+  '  shift "$c"',
+  '  if [ -n "$v" ]; then export "$k=$v"; else unset "$k"; fi',
+  '  n=$((n - 1))',
+  'done',
+  'exec "$@"',
+].join("\n");
+
 // Starts claude in a new tab of the space, on the client's account, then renames the tab (the app adds its herdr.tab
 // label a moment later; tab null when it never comes). Rejects before running anything on a bad env key.
 export async function openSession(o: Session): Promise<{ address: string; tab: string | null }> {
   const env = o.env ?? {};
-  for (const key of Object.keys(env))
+  const from = Object.entries(o.envFrom ?? {});
+  for (const key of [...Object.keys(env), ...from.map(([k]) => k)])
     if (!/^[A-Z_][A-Z0-9_]*$/.test(key) || RESERVED.includes(key)) throw new Error(`invalid env key: ${JSON.stringify(key)}`);
   const workflows = process.env.JIDOKA_WORKFLOWS;
   const labels = { "herdr.space": o.space, role: o.role, ticket: o.ticket, client: o.client };
@@ -101,6 +119,7 @@ export async function openSession(o: Session): Promise<{ address: string; tab: s
     ...(workflows ? [`JIDOKA_WORKFLOWS=${expandHome(workflows)}`] : []),
     "CLAUDE_CODE_FORCE_SESSION_PERSISTENCE=1", // keeps the transcript, so the session can be resumed and measured
     ...Object.entries(env).map(([k, v]) => `${k}=${v}`),
+    ...(from.length ? ["/bin/sh", "-c", ENV_FROM, "sh", String(from.length), ...from.flatMap(([k, cmd]) => [k, String(cmd.length), ...cmd])] : []),
     "claude", "--dangerously-skip-permissions",
     ...(o.agent ? ["--agent", o.agent] : []),
     ...(o.model ? ["--model", o.model] : []),

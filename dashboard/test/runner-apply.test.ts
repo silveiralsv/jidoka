@@ -70,6 +70,8 @@ beforeEach(() => {
     clientOf: (repo: string | null) => (repo === R ? "claude-acme" : null),
     // P7: the repo's saved post-PR skill (settings.json `repos.<basename>.onPrOpen.skill`); none by default.
     onPrOpen: vi.fn(() => null),
+    // P12: the commands that give a client's session its variables (lib/secrets.ts sessionEnvFrom); none by default.
+    sessionEnvFrom: vi.fn(async () => ({})),
     listAccounts: async () => [
       { name: "claude", configDir: "/Users/dev/.claude" },
       { name: "claude-acme", configDir: "/Users/dev/.claude-acme" },
@@ -331,6 +333,58 @@ describe("apply start_lead: the Lead's brief", () => {
     const prompt: string = calls(ctx.openSession)[0][0].prompt;
     expect(prompt).not.toMatch(/Post-PR skill/i);
     expect(prompt).toBe(leadText({ ticket: SINGLE, plan: join(W, SINGLE, "plan.md"), title: SINGLE_TITLE, url: `https://linear.app/acme/issue/${SINGLE}/billing-export`, worktree: `${R}-acm-9810` }));
+  });
+});
+
+// P12: a client's Linear token reaches its Lead only through a command the session runs at start (envFrom), never as a
+// value in openSession's input. The fake token exists only in a fake error message.
+const TOKEN = "test-token-aaaaaaaaWXYZ";
+const SECRET_CMD = (account: string) => ["/usr/local/bin/node", "/Users/dev/www/jidoka/bin/jidoka-secret.mjs", "linear", account];
+const withToken = vi.fn(async (account: string): Promise<Record<string, string[]>> => (account === "claude-acme" ? { LINEAR_API_KEY: SECRET_CMD(account) } : {}));
+
+describe("apply start_lead: the client's Linear token", () => {
+  beforeEach(() => {
+    withToken.mockClear();
+    Object.assign(ctx, { sessionEnvFrom: withToken });
+  });
+
+  it("AC25: the Lead of a client with a token gets the LINEAR_API_KEY command in envFrom, and no LINEAR_API_KEY in env", async () => {
+    await apply({ type: "start_lead", ticket: CHILD }, ctx);
+
+    expect(withToken).toHaveBeenCalledWith("claude-acme");
+    const s = calls(ctx.openSession)[0][0];
+    expect(s.envFrom).toEqual({ LINEAR_API_KEY: SECRET_CMD("claude-acme") });
+    expect(s.env?.LINEAR_API_KEY).toBeUndefined();
+  });
+
+  it("AC25: the Lead of a client without a token gets no LINEAR_API_KEY in envFrom or env", async () => {
+    ctx.clientOf = (repo: string | null) => (repo === R ? "claude" : null);
+    await apply({ type: "start_lead", ticket: CHILD }, ctx);
+
+    expect(withToken).toHaveBeenCalledWith("claude");
+    expect(withToken).not.toHaveBeenCalledWith("claude-acme");
+    const s = calls(ctx.openSession)[0][0];
+    expect(s.configDir).toBe("/Users/dev/.claude");
+    expect(s.envFrom?.LINEAR_API_KEY).toBeUndefined();
+    expect(s.env?.LINEAR_API_KEY).toBeUndefined();
+  });
+
+  it("AC23: when openSession rejects with a message that carries a token in KEY=VALUE, the Log reason and the rejection do not", async () => {
+    ctx.openSession = vi.fn(async () => {
+      throw new Error(`hc run lead-acm-9801 failed: env LINEAR_API_KEY=${TOKEN} claude: spawn hc ENOENT`);
+    });
+    const err = await apply({ type: "start_lead", ticket: CHILD }, ctx).then(
+      () => null,
+      (e: unknown) => e as Error,
+    );
+
+    expect(err).toBeInstanceOf(Error);
+    expect(`${err!.message} ${err!.stack}`).not.toContain(TOKEN);
+    const writes = calls(ctx.updateState);
+    expect(writes).toHaveLength(2);
+    expect(writes[1][1].fields).toEqual({ status: "ready" });
+    expect(writes[1][1].log).toMatch(/^lead failed to start: .*ENOENT/);
+    expect(JSON.stringify(writes)).not.toContain(TOKEN);
   });
 });
 

@@ -16,6 +16,7 @@ import { listAccounts, repoAccounts } from "../lib/accounts";
 import { readClientSettings } from "../lib/client-settings";
 import { closeTab, findSession, listSpaces, openSession, openSpace, type Role } from "../lib/herdr";
 import { workflowsRoot } from "../lib/paths";
+import { sessionEnvFrom } from "../lib/secrets";
 import { hc, isLocal } from "../lib/sources/herdr";
 import { execRun, runFor, type Run } from "../lib/sources/run";
 import { readStates } from "../lib/sources/states";
@@ -129,6 +130,7 @@ async function realCtx(dryRun: boolean, log: (line: string) => void): Promise<Ru
     updateState,
     clientOf,
     onPrOpen: settings.onPrOpen,
+    sessionEnvFrom,
     listAccounts,
     findSession,
     listSpaces,

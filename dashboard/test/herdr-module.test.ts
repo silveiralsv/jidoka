@@ -1,5 +1,10 @@
 // lib/herdr.ts: names of spaces, tabs and terminals, and the commands that open, find, list, rename and close them.
 // Every command goes through the fake runner of lib/sources/herdr.ts (setRunner): no test touches a live Herdr.
+import { execFile } from "node:child_process";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   PLAN_TAB,
@@ -16,6 +21,8 @@ import {
 } from "../lib/herdr";
 import { setRunner } from "../lib/sources/herdr";
 import { failing, missing, type Run } from "./helpers";
+
+const execFileP = promisify(execFile);
 
 const SP = "sp00000000000000000000000000000001";
 const TB_PLAN = "tb0001";
@@ -421,6 +428,135 @@ describe("openSession", () => {
       expect(calls).toHaveLength(0);
     }
   });
+  // P12: envFrom gives a variable the stdout of a command that runs INSIDE the session at start, so a value such as the
+  // Linear token is never in the `hc run` command line (herdr-core keeps that argv: `hc get --json` and `ps` show it).
+  describe("envFrom", () => {
+    const SECRET = ["/usr/local/bin/node", "/Users/dev/www/jidoka/bin/jidoka-secret.mjs", "linear", "claude-acme"];
+    const PREFIX = [
+      "env",
+      "-u",
+      "CLAUDE_CONFIG_DIR",
+      "-u",
+      "CLAUDE_EFFORT",
+      "-u",
+      "JIDOKA_WORKFLOWS",
+      "CLAUDE_CONFIG_DIR=/Users/dev/.claude-acme",
+      "CLAUDE_CODE_FORCE_SESSION_PERSISTENCE=1",
+    ];
+    const CLAUDE_ARGS = ["--dangerously-skip-permissions", "--effort", "high"];
+    const WEIRD_PROMPT = `say "hi" it's $HOME and \`whoami\` $(id)\nline two \\ ; done`;
+    const WEIRD_ACCOUNT = `claude-acme'"$(id)\`uname\`\n$PATH`;
+    // A token a command builds at run time: the string itself is never in its argv.
+    const TOKEN = "test-token-xxxxxxxxWXYZ";
+    const PRINT_TOKEN = [process.execPath, "-e", "process.stdout.write('test-token-' + 'x'.repeat(8) + 'WXYZ')"];
+
+    async function argvOf(o: Partial<Parameters<typeof openSession>[0]>) {
+      const calls = session(1);
+      await openSession({ ...base, ...o });
+      const runs = calls.filter((c) => c.cmd === "hc" && c.args[0] === "run");
+      expect(runs).toHaveLength(1);
+      return { calls, argv: hcRun(runs[0].args).argv };
+    }
+    // `sub` appears in `xs` as consecutive elements.
+    const hasRun = (xs: string[], sub: string[]) => xs.some((_, i) => sub.every((s, j) => xs[i + j] === s));
+    // The wrapper: [...PREFIX, "/bin/sh", "-c", script, "sh", ...positional].
+    function wrapper(argv: string[]) {
+      expect(argv.slice(0, PREFIX.length)).toEqual(PREFIX);
+      expect(argv.slice(PREFIX.length, PREFIX.length + 2)).toEqual(["/bin/sh", "-c"]);
+      expect(argv[PREFIX.length + 3]).toBe("sh");
+      return { script: argv[PREFIX.length + 2], positional: argv.slice(PREFIX.length + 4) };
+    }
+
+    it("AC23: without envFrom, or with an empty one, the argv is byte for byte today's", async () => {
+      const today = [...PREFIX, "claude", ...CLAUDE_ARGS, base.prompt];
+      expect((await argvOf({})).argv).toEqual(today);
+      expect((await argvOf({ envFrom: {} })).argv).toEqual(today);
+    });
+
+    it("AC25: with envFrom: today's prefix, then `/bin/sh -c <script> sh`, the command's own argv and claude's arguments as positional parameters", async () => {
+      const { argv } = await argvOf({ envFrom: { LINEAR_API_KEY: SECRET } });
+      const { script, positional } = wrapper(argv);
+
+      expect(typeof script).toBe("string");
+      expect(hasRun(positional, SECRET)).toBe(true);
+      expect(hasRun(positional, [...CLAUDE_ARGS, base.prompt])).toBe(true);
+      expect(argv.some((a) => a.startsWith("LINEAR_API_KEY="))).toBe(false);
+      for (const part of [...SECRET, base.prompt]) expect(script).not.toContain(part);
+    });
+
+    it("AC25: env entries keep their KEY=VALUE place in the prefix, before the wrapper", async () => {
+      const { argv } = await argvOf({ env: { MAIL_VENDOR: "SendHub" }, envFrom: { LINEAR_API_KEY: SECRET } });
+
+      expect(argv.slice(0, PREFIX.length + 1)).toEqual([...PREFIX, "MAIL_VENDOR=SendHub"]);
+      expect(argv.slice(PREFIX.length + 1, PREFIX.length + 3)).toEqual(["/bin/sh", "-c"]);
+    });
+
+    it("AC23: the script is a constant: other prompts and command arguments give the same script, never in its text", async () => {
+      const a = wrapper((await argvOf({ envFrom: { LINEAR_API_KEY: SECRET } })).argv);
+      const weirdCmd = [...SECRET.slice(0, 3), WEIRD_ACCOUNT];
+      const b = wrapper((await argvOf({ prompt: WEIRD_PROMPT, envFrom: { LINEAR_API_KEY: weirdCmd } })).argv);
+
+      expect(b.script).toBe(a.script);
+      for (const part of [WEIRD_PROMPT, WEIRD_ACCOUNT, "whoami", "$(id)", "uname", "line two", "$HOME", "$PATH"]) expect(b.script).not.toContain(part);
+      // they arrive unchanged, each as one positional parameter
+      expect(b.positional).toContain(WEIRD_PROMPT);
+      expect(hasRun(b.positional, weirdCmd)).toBe(true);
+    });
+
+    it("AC23: openSession never runs the command itself: a value it would print is nowhere in what openSession runs", async () => {
+      const { calls } = await argvOf({ envFrom: { LINEAR_API_KEY: PRINT_TOKEN } });
+
+      expect(JSON.stringify(calls)).not.toContain(TOKEN);
+      expect(calls.every((c) => c.cmd === "hc" || c.cmd === "herdr-app")).toBe(true);
+    });
+
+    it("AC25: rejects an envFrom key that breaks the key rule or is reserved, before anything runs", async () => {
+      for (const key of ["linear_api_key", "1KEY", "BAD-KEY", "A=B", "", "KEY NAME", "CLAUDE_CONFIG_DIR", "CLAUDE_EFFORT", "CLAUDE_CODE_FORCE_SESSION_PERSISTENCE", "JIDOKA_WORKFLOWS"]) {
+        const calls = session(1);
+        await expect(openSession({ ...base, envFrom: { [key]: SECRET } })).rejects.toBeInstanceOf(Error);
+        expect(calls).toHaveLength(0);
+      }
+    });
+
+    it("AC25: a real shell runs the argv: each variable from its command, an empty output left unset, the env entries and every argument intact", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "enxuto-envfrom-"));
+      try {
+        // `claude` on PATH: prints the variables it got and its arguments as JSON.
+        mkdirSync(join(dir, "bin"));
+        const fakeClaude = join(dir, "bin", "claude");
+        writeFileSync(
+          fakeClaude,
+          `#!${process.execPath}\nconst e = process.env;\nprocess.stdout.write(JSON.stringify({ key: e.LINEAR_API_KEY ?? null, argsVar: e.JIDOKA_ARGS ?? null, hasEmpty: "JIDOKA_EMPTY" in e, vendor: e.MAIL_VENDOR ?? null, configDir: e.CLAUDE_CONFIG_DIR ?? null, args: process.argv.slice(2) }));\n`,
+        );
+        chmodSync(fakeClaude, 0o755);
+
+        const { argv } = await argvOf({
+          model: "opus",
+          prompt: WEIRD_PROMPT,
+          env: { MAIL_VENDOR: "SendHub" },
+          envFrom: {
+            LINEAR_API_KEY: PRINT_TOKEN,
+            JIDOKA_ARGS: [process.execPath, "-e", "process.stdout.write(JSON.stringify(process.argv.slice(1)))", WEIRD_ACCOUNT],
+            JIDOKA_EMPTY: [process.execPath, "-e", ""],
+          },
+        });
+        expect(JSON.stringify(argv)).not.toContain(TOKEN);
+
+        const { stdout } = await execFileP(argv[0], argv.slice(1), { cwd: dir, env: { PATH: `${join(dir, "bin")}:${process.env.PATH ?? ""}`, HOME: dir } as unknown as NodeJS.ProcessEnv });
+        const got = JSON.parse(stdout);
+
+        expect(got.key).toBe(TOKEN);
+        expect(JSON.parse(got.argsVar)).toEqual([WEIRD_ACCOUNT]);
+        expect(got.hasEmpty).toBe(false);
+        expect(got.vendor).toBe("SendHub");
+        expect(got.configDir).toBe("/Users/dev/.claude-acme");
+        expect(got.args).toEqual(["--dangerously-skip-permissions", "--model", "opus", "--effort", "high", WEIRD_PROMPT]);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }, 20_000);
+  });
+
 });
 
 describe("findSession", () => {
