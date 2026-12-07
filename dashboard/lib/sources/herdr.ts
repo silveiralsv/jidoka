@@ -3,7 +3,11 @@
 import { execRun, memo, type Run } from "./run";
 
 // JIDOKA_HC names the binary (a fake hc for checks), else `hc` on the PATH. Read at call time.
-const hc = () => process.env.JIDOKA_HC || "hc";
+export const hc = () => process.env.JIDOKA_HC || "hc";
+
+// `hc ls` also lists the terminals of other machines reached over SSH, as `<machine>/<address>`. Those machines run their
+// own sessions (and their own CTO): never read, count or close them from here; an offline one would also fail `hc get`.
+export const isLocal = (address: string) => !address.includes("/");
 
 // `msg`: the terminal's status message (what the CTO says it is doing or waiting for).
 export type Cto = { name: string; space: string; address: string; status: string | null; msg: string | null };
@@ -14,6 +18,9 @@ type Terminal = { address: string; status?: { state?: string; msg?: string } | n
 export type Listed = { address: string; name?: string; status?: string };
 
 let run: Run = execRun;
+
+// The current runner (execRun, or the fake of setRunner), so lib/herdr.ts runs its commands through it too.
+export const runCommand: Run = (cmd, args) => run(cmd, args);
 
 const ctos = memo(30_000, async (): Promise<{ available: boolean; ctos: Cto[]; terminals: Listed[] }> => {
   try {

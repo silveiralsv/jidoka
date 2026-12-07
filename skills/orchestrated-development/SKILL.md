@@ -27,8 +27,7 @@ Be concise without sacrificing technical accuracy.
   a Markdown link with the id as its text: `[ACM-6543](<ticket URL>)`,
   `[PR #5363](<PR URL>)`, never a bare number. This includes other tickets
   and pull requests you mention. Find the URL in the tracker or with
-  `gh pr view <n> --json url`. The one-line `hc send` report to the CTO is
-  the exception: it carries only the path or URL.
+  `gh pr view <n> --json url`.
 - If a decision has meaningful tradeoffs, explain them normally.
 
 ## Roles
@@ -218,7 +217,7 @@ child tickets. The goal and the plan belong to the parent, not to each child.
   status "proposed". The split comes from the code, so it is written in
   step 3.
 - The user approves the parent's goal, plan, and split once. Then each child
-  skips the plan gate (see "Running as a Lead under a CTO") and returns to the
+  skips the plan gate (see "Running as a Lead") and returns to the
   user only on a deviation: a new criterion, an obstacle it must cross, a
   product decision, or a change in a contract between two children.
 - Only one Lead writes a parent's plan. Other children of that parent wait
@@ -530,18 +529,18 @@ agent. The PR worker must not redesign or hide failing validation.
 Never merge, force-push, rewrite unrelated history, discard unrelated changes,
 or use destructive Git operations.
 
-## Running as a Lead under a CTO
+## Running as a Lead
 
 This section applies only when the first message says this session is a Lead
-under a CTO and gives the CTO address and the state file. Otherwise, ignore
-it.
+and gives the state file. Otherwise, ignore it.
 
-A brief with `Work order: <TICKET>` comes from a v2 CTO: the rules below
-apply. A brief without it comes from a v1 CTO: follow "v1 Lead" at the end
-of this section.
+The Lead reports only through its state file: the status and the Log. It
+sends no message to another session. At start, read the state file before
+anything else: the jidoka scheduler may restart a work order whose session
+died, and the file says where the work stands.
 
 Workflow files live in `$JIDOKA_WORKFLOWS` (default `~/claude-workflows`).
-Under a CTO, every `~/claude-workflows` path in this skill means that
+For a Lead, every `~/claude-workflows` path in this skill means that
 folder.
 
 The Lead is the technical owner of its work order. The Planner already ran
@@ -564,8 +563,7 @@ steps 1–3, and the plan is approved. Rules:
    `implementing` (steps 5–7), `verifying` (steps 8–9), `publishing`
    (step 10), `pr_open`, `promoting`, `done`, and `blocked` or `failed`.
    Record decisions in `## Decisions`, and every file you change in
-   `## Files touched` as soon as it changes: the CTO uses that list to hold
-   work orders that touch the same files. At every status change, ask, and
+   `## Files touched` as soon as it changes. At every status change, ask, and
    report, append one line to `## Log`:
    `- <ISO 8601 time with offset> <what happened>`, for example
    `- 2026-11-10T14:05:00-03:00 pr_open: <url>`. Take the time for this line
@@ -583,26 +581,22 @@ steps 1–3, and the plan is approved. Rules:
    - a pull request closed without a merge;
    - the Paper pages to promote the draft to, after the merge (rule 7).
 
-   Settle everything else yourself. The answer arrives as
-   `Re: a<N> · <type> · <ask>: <text>`. Move the item to `## Answered`, set
-   the status back, and go on. Never relay a question through the CTO, and
-   never ask only in this tab.
+   Settle everything else yourself. The answer arrives in this tab, from the
+   dashboard or from the user, as `Re: a<N> · <type> · <ask>: <text>`. Move
+   the item to `## Answered`, set the status back, and go on. Never ask only
+   in this tab.
 5. Call workers only through the Agent tool. Never start agents with
    `hc run`, never open tabs, and never start other Leads.
 6. Other Leads can run apps at the same time. Give the evidence verifier a
    port that no other live process uses. Never stop a process that this Lead
    did not start.
-7. Report to the CTO with one line:
-
-   ```sh
-   hc send <CTO address> "<TICKET> <STATE> <path-or-url>"
-   ```
-
-   `<STATE>` is `PR_OPEN`, `DONE`, or `FAILED`. Send `FAILED <path>` only
-   when the work cannot go on and no answer of the user can change that.
+7. Report only through the state file: the status and the Log line. Set
+   `failed`, with the reason in the Log, only when the work cannot go on and
+   no answer of the user can change that.
 
    After the pull request opens, set `pr_open`, write its URL to `pr:`, and
-   send `PR_OPEN <url>`. Stay open until the pull request is merged.
+   add the Log line `pr_open: <url>`. Stay open until the pull request is
+   merged.
 
    Wait with `pr-watch.sh`, in this skill's base directory. Never arm a
    scheduler job (`CronCreate`, `/loop`, `ScheduleWakeup`) to poll the pull
@@ -620,13 +614,13 @@ steps 1–3, and the plan is approved. Rules:
    watcher again.
 
    - `MERGED`: do the repository's post-merge steps (for example move the
-     ticket). Stop every process that you started, so that the CTO can
-     remove the worktree. When a Paper draft exists (`design.md`), ask which
-     official pages get it, or whether to keep it as the record; set
-     `promoting` while you wait. On pages, spawn the designer in `promote`
-     mode with those pages. On keep, leave the draft. Never promote before
-     the merge, and never without the user's answer. Then set `done`, append
-     the Log line, and send `DONE <url>`. This end is mandatory.
+     ticket). Stop every process that you started, so that the jidoka
+     scheduler can remove the worktree. When a Paper draft exists
+     (`design.md`), ask which official pages get it, or whether to keep it
+     as the record; set `promoting` while you wait. On pages, spawn the
+     designer in `promote` mode with those pages. On keep, leave the draft.
+     Never promote before the merge, and never without the user's answer.
+     Then set `done` and append the Log line. This end is mandatory.
    - `CLOSED` without a merge: ask the user.
    - `CI_FAILED <checks>`, or `REVIEW` with requested changes or comments:
      fix the cause through the workers when it is clear (the implementer for
@@ -637,7 +631,7 @@ steps 1–3, and the plan is approved. Rules:
 
    Post-PR skill. The brief's `Post-PR skill: /<skill>` line, or a later
    message `Post-PR skill changed: /<skill>` (or `default`), is the user's
-   setting for this repository. With a skill: after `PR_OPEN`, invoke it with
+   setting for this repository. With a skill: after `pr_open`, invoke it with
    the Skill tool and the pull request URL, and follow it instead of the
    watcher loop above, until the pull request is merged or closed. Then do
    the `MERGED` or `CLOSED` steps above. With `default` or no line: use the
@@ -646,33 +640,34 @@ steps 1–3, and the plan is approved. Rules:
    Wait between steps with `pr-watch.sh` or the skill's own watcher, never
    with a scheduler job.
 
-   Never send `DONE` while the pull request is open, even when the checks
+   Never set `done` while the pull request is open, even when the checks
    pass and only a human review remains. Never merge it yourself, unless the
    repository's post-PR policy does the merge (for example a babysit skill
    that merges after the required approvals). Never close your own tab: the
-   CTO closes it after `DONE`.
-8. If a message says the CTO address changed, report to the new address from
-   then on.
-9. If the brief says `Resume: watch <url>`, the work is already done and only
-   the pull request remains. Set `pr_open`, skip steps 1–10, and go to
-   rule 7.
+   jidoka scheduler closes it after `done`.
+8. Messages in this tab come from the dashboard or from the user; treat both
+   the same.
+9. If the state file already has `status: pr_open`, or a `pr:` URL that is
+   still open, or the brief says `Resume: watch <url>`, the work is already
+   done and only the pull request remains. Set `pr_open`, skip steps 1–10,
+   and go to rule 7 with that pull request.
 10. Yellow change: when the state file's `## Score` says
     `blast-radius 1: yellow`, the evidence verifier also compares main and
     the branch for each existing persona on the regression set of the plan
     (`T8`). A difference that the plan does not ask for: do not open the
     pull request. Ask the user, with the difference.
-11. If the brief says `Auto-intake: verify <url>`, a fix already exists. Do
-    not change code. Spawn the evidence verifier in `reproduce` mode on the
+11. If the state file's `## Decisions` has `fix exists: <url>`, or the brief
+    says `Auto-intake: verify <url>`, a fix already exists. Do not change
+    code. Spawn the evidence verifier in `reproduce` mode on the
     code without the fix, then in `verify` mode on the code with it. Write
     the result (confirmed, insufficient, or inconclusive) to
     `~/claude-workflows/<TICKET>/verify.md`. Never open a pull request. Set
-    `done` and send `DONE <verify.md>`.
+    `done`, with the `verify.md` path in the Log line.
 
 ### Asks
 
-The Planner and the Lead ask the user in their own state file, and the CTO
-in its asks file, all in this format. The dashboard parses it and sends the
-answers.
+The Planner and the Lead ask the user in their own state file, in this
+format. The dashboard parses it and sends the answers.
 
 ```markdown
 ## Needs you
@@ -717,48 +712,6 @@ answers.
 - Add a Log line `needs_you a<N>: <the ask>` when you add an item, and
   `answered a<N>: <the answer>` when the user answers it. Take the time from
   `date +%FT%T%z`.
-
-### v1 Lead
-
-A brief without `Work order:` comes from a v1 CTO. The rules above apply,
-with these differences:
-
-- Run the workflow from step 1. Status `planning` (steps 1–3), `designing`
-  (step 2b), `design_ready`, `plan_ready`.
-- Design gate: when step 2b ran, write the gate to
-  `~/claude-workflows/<TICKET>/design-gate.md` (the summary of `goal.md`,
-  the Paper page URL, the mode, the design decisions), set `design_ready`,
-  send `DESIGN_READY`, and stop. `APPROVED`: go to step 3.
-  `CHANGES: <text>`: send it to the designer, then `DESIGN_READY` again.
-  `OPTIONS`: ask the designer for options.
-- Plan gate: after step 3, set `plan_ready` in the state file and the plan,
-  send `PLAN_READY <plan.md>`, and stop. Read `goal.md` and `plan.md` again
-  after every answer. `CHANGES: <text>`: revise and send `PLAN_READY` again.
-  `APPROVED`: set `status: approved` and `approved: <date +%FT%T%z>` in both
-  files' frontmatter. A plan-only Lead starts in the main checkout, never
-  edits it, and after `APPROVED` sets `done` and sends `DONE`.
-- No asks in the state file. A question for the user goes to a file under
-  `~/claude-workflows/<TICKET>/`; send `BLOCKED <path>`. After the merge,
-  promote through `promote.md` and `PROMOTE <path>`; the answer is
-  `PROMOTE: <pages>` or `KEEP`. Reports: `DESIGN_READY`, `PLAN_READY`,
-  `BLOCKED`, `PR_OPEN`, `PROMOTE`, `DONE`, `FAILED`.
-- `Auto-intake: on`: add an `Auto-intake gates` section after
-  `6. Finish line` (and `Goal changes`) with gates 2, 3, and 5 of the
-  `auto-intake` skill, each `yes`, `no`, or `n/a` with the evidence; for
-  gate 3, the class and the four facts of `T8`. When in doubt, `no`. With
-  `Accept: recommendations`, take your recommendation for product decisions
-  and list them under `## Decisions taken`. The yellow regression rule
-  applies; a difference is a `BLOCKED`.
-- Parent Lead (plan-only, the brief names a project, epic, or parent
-  ticket): write the parent's goal and plan with `B · Tickets`, and stop at
-  the plan gate. On `APPROVED`, when the rows are proposals, create the
-  child tickets in the tracker, in the parent, with their blocked-by
-  relations, and only the rows in the plan. Replace each proposal id with
-  the ticket link, set `done`, and send `DONE <plan.md>`.
-- Child Lead (`Parent: <plan.md>` in the brief): as rule 2's child; skip
-  the plan gate when the parent's plan is `approved`. A deviation: the
-  callout under `Deviations`, `plan_ready`, and `PLAN_READY <parent
-  plan.md>`; on `APPROVED`, go on.
 
 ## Parent-owned decisions
 

@@ -1,15 +1,13 @@
 ---
 name: auto-intake
-description: The score rubric and the veto window of the jidoka line (v2). The opus-high-planner agent loads it to check the auto-intake gates, score each plan from 0 to 10, and decide whether the work order runs without the user's approval (score 8 or more, no criterion at 0, after a 10-minute veto window). The user still approves the pull request. In a CTO session, `/auto-intake --watch <source>` makes the CTO pick, by itself, the TODO tickets assigned to the user and open a Planner for each. Use when the Planner scores a plan, or when the user says "/auto-intake", "auto intake", "deixa o CTO pegar os tickets sozinho", or "auto mode nesse ticket". Never start the watch on your own initiative.
+description: The score rubric and the veto window of the jidoka line (v2). The opus-high-planner agent loads it to check the auto-intake gates, score each plan from 0 to 10, and decide whether the work order runs without the user's approval (only with `Auto-intake: on` in the Planner's brief: score 8 or more, no criterion at 0, after a 10-minute veto window). The user still approves the pull request. The watch is not a session command: the jidoka scheduler runs it for each client whose `autoIntake` setting is on, and opens a Planner for each TODO ticket assigned to the user. Use when the Planner scores a plan, or when the user says "/auto-intake", "auto intake", or "auto mode nesse ticket".
 ---
 
 # Auto-intake
 
-Two sessions use this skill:
-
-- The Planner (`opus-high-planner`) checks the gates, scores the plan, and
-  runs the veto window. Every v2 work order gets a score.
-- The CTO runs the watch, when the user asks for it.
+The Planner (`opus-high-planner`) uses this skill. It checks the gates,
+scores the plan, and runs the veto window. Every v2 work order gets a score.
+The jidoka scheduler runs the watch.
 
 ## Gates
 
@@ -84,9 +82,9 @@ Five criteria, 0 to 2 points each, from the gates above.
   `- <criterion> <points>: <one line>`. The `blast-radius` line starts with
   the class: `- blast-radius 1: yellow · <one line>`.
 
-**Auto** means a score of 8 or more and no criterion at 0. A red blast radius
-never runs on its own, whatever the score. Every other plan waits for the
-user.
+**Auto** means `Auto-intake: on` in the Planner's brief, a score of 8 or
+more, and no criterion at 0. A red blast radius never runs on its own,
+whatever the score. Every other plan waits for the user.
 
 Auto applies to a single work order and to a parent (its approval approves
 all its children). A Lead's deviation from the plan always goes to the user.
@@ -107,24 +105,10 @@ For an auto plan only. The Planner:
 
 The user still approves the pull request. Never merge.
 
-## Watch (CTO)
+## Watch
 
-Runs only in a CTO session (`role=cto` on `$HC_TERMINAL_ID`). If it is not
-one, say that `/jidoka` must run first, and stop.
-
-- `/auto-intake --watch <source>`: every 15 minutes, list the tickets in the
-  TODO state of `<source>` (a Linear team or view, a Shortcut workflow, or a
-  GitHub repository) that are assigned to the user. For each one that has
-  no state file yet, do the `jidoka` intake: it opens a Planner. Use the
-  session scheduler (for example `CronCreate`), and arm it again when it
-  expires. Never block in a wait loop.
-- `/auto-intake <TICKET> ...`: the same as giving the tickets to the CTO.
-- `/auto-intake --accept-recommendations <TICKET> ...`: as above, and add
-  `Accept: recommendations` to each Planner brief.
-- `/auto-intake off`: stop the watch.
-- `/auto-intake status`: list the work orders of this space with their
-  score and status.
-
-Take only tickets assigned to the user. The watch does not survive a CTO
-restart: after `/jidoka`, run `/auto-intake --watch` again if the user wants
-it.
+The jidoka scheduler runs the watch, for each client whose `autoIntake`
+setting is on. Every 15 minutes it lists the TODO tickets assigned to the
+user. For each one that has no state file yet, it opens a Planner with
+`Auto-intake: on` in the brief. There are no `/auto-intake --watch`
+commands in a session.

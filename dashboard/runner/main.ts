@@ -1,0 +1,228 @@
+// The scheduler: a model-free process that takes over the CTO's mechanical work (RNF2). A pass reads the state files,
+// the live sessions (`hc ls` + `hc get` labels) and the PR states (`gh pr view`), calls decide() and applies the actions
+// one by one. A process lock keeps one scheduler per workflows root; a restart re-reads everything (RNF3).
+//
+//   tsx runner/main.ts [--once] [--dry-run]
+//
+// --once: one pass, then exit. --dry-run: print the decided actions and the waiting list as JSON lines, apply nothing,
+// write nothing and take no lock. Otherwise: a pass at start, every 60 s (a merged PR or a dead session changes no
+// file), and ~2 s after a change to a `<ticket>/state.md` or the root's `settings.json`, the only files that change a
+// decision.
+import { realpathSync, watch } from "node:fs";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { listAccounts, repoAccounts } from "../lib/accounts";
+import { readClientSettings } from "../lib/client-settings";
+import { closeTab, findSession, listSpaces, openSession, openSpace, type Role } from "../lib/herdr";
+import { workflowsRoot } from "../lib/paths";
+import { sessionEnvFrom } from "../lib/secrets";
+import { hc, isLocal } from "../lib/sources/herdr";
+import { execRun, runFor, type Run } from "../lib/sources/run";
+import { readStates } from "../lib/sources/states";
+import { stamp, updateState } from "../lib/state-write";
+import { readLimits } from "../lib/usage-limits";
+import { apply, type ApplyCtx } from "./apply";
+import { decide, type Action, type Input, type Waiting } from "./decide";
+
+export type RunCtx = ApplyCtx & {
+  maxParallel: (client: string) => number;
+  weekUsed: (client: string) => number | null;
+  dryRun?: boolean;
+  log?: (line: string) => void; // one line per applied action and per error
+};
+
+const ROLES = new Set<string>(["planner", "lead", "chat"]);
+const firstLine = (e: unknown) => (e instanceof Error ? e.message : String(e)).split(/\r?\n/)[0];
+const label = (a: Action) => `${a.type} ${a.type === "sweep_worktrees" ? a.repo : a.ticket}`;
+
+// The live local terminals with a work-order role and a ticket. Throws when `hc ls` fails or prints no list, and when
+// `hc get` fails for any live local terminal: one unread terminal could be the Lead of a ticket about to start again
+// (AC17). Another machine's terminals are dropped before any `hc get`.
+async function liveSessions(run: Run): Promise<Input["sessions"]> {
+  const ls = JSON.parse(await run(hc(), ["ls", "--json"])) as { terminals?: { address: string; state?: string }[] } | null;
+  if (!Array.isArray(ls?.terminals)) throw new Error("hc ls printed no terminal list");
+  const live = ls.terminals.filter((t) => t.state === "live" && isLocal(t.address));
+  const got = await Promise.all(
+    live.map(async (t) => ({ address: t.address, ...(JSON.parse(await run(hc(), ["get", t.address, "--json"])) as { state?: string; labels?: Record<string, string> }) })),
+  );
+  return got.flatMap((t) =>
+    t.state === "live" && t.labels?.ticket && ROLES.has(t.labels.role) ? [{ address: t.address, role: t.labels.role as Role, ticket: t.labels.ticket }] : [],
+  );
+}
+
+export async function runOnce(ctx: RunCtx): Promise<{ actions: Action[]; waiting: Waiting[]; errors: string[] }> {
+  const states = await ctx.readStates();
+  let sessions: Input["sessions"];
+  try {
+    sessions = await liveSessions(ctx.run);
+  } catch (e) {
+    const error = `sessions: ${firstLine(e)}`;
+    ctx.log?.(`error ${error}`);
+    return { actions: [], waiting: [], errors: [error] };
+  }
+
+  // The PR state of each done work order that still has a Lead; a gh failure leaves it unknown, and the Lead stays.
+  const leads = new Set(sessions.filter((x) => x.role === "lead").map((x) => x.ticket));
+  const prs: Record<string, string> = {};
+  for (const s of states)
+    if (s.status === "done" && s.pr && leads.has(s.ticket))
+      prs[s.ticket] = await ctx.run("gh", ["pr", "view", s.pr, "--json", "state", "-q", ".state"]).then((o) => o.trim(), () => "");
+
+  const out = decide({ states, sessions, prs, clientOf: ctx.clientOf, maxParallel: ctx.maxParallel, weekUsed: ctx.weekUsed });
+  if (ctx.dryRun) return { ...out, errors: [] };
+
+  const errors: string[] = [];
+  for (const a of out.actions) {
+    try {
+      await apply(a, ctx);
+      ctx.log?.(`applied ${label(a)}`);
+    } catch (e) {
+      errors.push(`${label(a)}: ${firstLine(e)}`);
+      ctx.log?.(`error ${errors.at(-1)}`);
+    }
+  }
+  return { ...out, errors };
+}
+
+const alive = (pid: number) => {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === "EPERM";
+  }
+};
+
+// <root>/.runner/lock holds the pid of the scheduler that runs. Null while that pid lives (this process's own too);
+// the lock of a dead pid is taken over. The release removes the lock while it is still ours.
+// ponytail: two schedulers that start in the same instant can both take over a dead lock; launchd starts one.
+export async function acquireLock(root: string): Promise<(() => Promise<void>) | null> {
+  const dir = join(root, ".runner");
+  const file = join(dir, "lock");
+  await mkdir(dir, { recursive: true });
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      await writeFile(file, `${process.pid}\n`, { flag: "wx" });
+      return async () => {
+        if ((await readFile(file, "utf8").catch(() => "")).trim() === String(process.pid)) await rm(file, { force: true });
+      };
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+      if (alive(Number((await readFile(file, "utf8").catch(() => "")).trim()))) return null;
+      await rm(file, { force: true });
+    }
+  }
+  return null;
+}
+
+// git (fetch, worktree add) and the sweep script can take longer than the 20 s of execRun.
+const slow = runFor(120_000);
+
+async function realCtx(dryRun: boolean, log: (line: string) => void): Promise<RunCtx> {
+  const [clientOf, settings, limits] = await Promise.all([repoAccounts(), readClientSettings(), readLimits()]);
+  const week = new Map(limits.map((l) => [l.account, l.week?.used ?? null]));
+  return {
+    workflows: workflowsRoot(),
+    now: new Date(),
+    readStates,
+    updateState,
+    clientOf,
+    onPrOpen: settings.onPrOpen,
+    sessionEnvFrom,
+    listAccounts,
+    findSession,
+    listSpaces,
+    openSpace,
+    openSession,
+    closeTab,
+    run: (cmd, args) => (cmd === "git" || cmd === "bash" ? slow : execRun)(cmd, args),
+    maxParallel: (client) => settings.client(client).maxParallel,
+    weekUsed: (client) => week.get(client) ?? null,
+    dryRun,
+    log,
+  };
+}
+
+async function main(args: string[]) {
+  const once = args.includes("--once");
+  const dryRun = args.includes("--dry-run");
+  const root = workflowsRoot();
+  const log = (line: string) => console.log(`${stamp(new Date())} ${line}`);
+
+  // A dry run takes no lock: it never stands in the way of the scheduler that runs.
+  const release = dryRun ? null : await acquireLock(root);
+  if (!dryRun && !release) {
+    log("another scheduler holds the lock");
+    process.exit(1); // launchd tries again later
+  }
+
+  const pass = async () => {
+    const out = await runOnce(await realCtx(dryRun, log));
+    if (dryRun) {
+      for (const action of out.actions) console.log(JSON.stringify({ action }));
+      for (const waiting of out.waiting) console.log(JSON.stringify({ waiting }));
+      for (const error of out.errors) console.log(JSON.stringify({ error }));
+    }
+    return out;
+  };
+
+  if (once) {
+    const out = await pass().finally(() => release?.());
+    process.exitCode = out.errors.length ? 1 : 0;
+    return;
+  }
+
+  // One pass at a time: a trigger during a pass runs one more pass after it.
+  let busy = false;
+  let again = false;
+  let stopping = false;
+  const stop = async () => {
+    await release?.();
+    process.exit(0);
+  };
+  const tick = async () => {
+    if (busy) {
+      again = true;
+      return;
+    }
+    busy = true;
+    try {
+      do {
+        again = false;
+        await pass().catch((e) => log(`error pass: ${firstLine(e)}`));
+      } while (again && !stopping);
+    } finally {
+      busy = false;
+      if (stopping) await stop();
+    }
+  };
+  // A stop during a pass waits for it, so no action is left half done.
+  for (const sig of ["SIGTERM", "SIGINT"] as const)
+    process.on(sig, () => {
+      stopping = true;
+      if (!busy) void stop();
+    });
+
+  // Only a state file or the settings can change a decision. Leads write many other files (evidence, logs), and this
+  // process writes .runner/: waking on those would run passes back to back.
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    watch(root, { recursive: true }, (_event, name) => {
+      if (name && !/^(?:[^/]+\/state\.md|settings\.json)$/.test(String(name))) return;
+      clearTimeout(timer);
+      timer = setTimeout(tick, 2_000);
+    }).on("error", (e) => log(`error watch: ${firstLine(e)}`));
+  } catch (e) {
+    log(`error watch, polling only: ${firstLine(e)}`);
+  }
+  setInterval(tick, 60_000);
+  void tick();
+}
+
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url))
+  main(process.argv.slice(2)).catch((e) => {
+    console.error(`${stamp(new Date())} error ${firstLine(e)}`);
+    process.exit(1);
+  });
