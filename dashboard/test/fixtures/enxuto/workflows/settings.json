@@ -1,0 +1,5 @@
+{
+  "clients": {
+    "claude-acme": { "repos": ["/Users/dev/www/app-alfa"] }
+  }
+}

@@ -1,0 +1,2 @@
+{"type":"user","message":{"role":"user","content":"hello"},"uuid":"u-5","timestamp":"2026-12-01T12:05:00.000Z","cwd":"/Users/dev/www/app-alfabet","sessionId":"a0000000-0000-4000-8000-000000000005"}
+{"type":"assistant","message":{"model":"claude-opus-5-5","id":"msg_5_1","role":"assistant","content":[{"type":"text","text":"ok"}],"usage":{"input_tokens":1,"output_tokens":1}},"requestId":"req_5_1","uuid":"a-5-1","timestamp":"2026-12-01T12:05:00.000Z","cwd":"/Users/dev/www/app-alfabet","sessionId":"a0000000-0000-4000-8000-000000000005"}
