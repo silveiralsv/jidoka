@@ -8,21 +8,57 @@
     "empty": "Nada aqui neste período."
   },
   "nav": {
-    "overview": "Visão geral",
     "workOrders": "Work orders",
-    "prs": "PRs",
     "costs": "Custos",
-    "log": "Log",
-    "settings": "Configurações"
-  },
-  "header": {
-    "allCtos": "Todos os CTOs",
-    "ctosWithData": "{n} de {total} CTOs com dados",
-    "lastDays": "Últimos {n} dias",
+    "settings": "Configurações",
+    "settingsShort": "Config",
+    "clients": "Clients",
+    "allClients": "Todos",
+    "noClient": "Sem client",
+    "accounts": "Contas",
     "language": "Idioma",
     "lang": {
       "en": "EN",
       "pt-BR": "PT-BR"
+    }
+  },
+  "status": {
+    "all": "Todos",
+    "todo": "Todo",
+    "planned": "Planejado",
+    "running": "Rodando",
+    "pr_open": "PR aberta",
+    "blocked": "Bloqueado",
+    "done": "Done"
+  },
+  "workOrders": {
+    "summary": {
+      "running": {
+        "one": "{n} rodando",
+        "other": "{n} rodando"
+      },
+      "pr": {
+        "one": "{n} PR aberta",
+        "other": "{n} PRs abertas"
+      },
+      "you": {
+        "one": "{n} espera você",
+        "other": "{n} esperam você"
+      }
+    },
+    "project": "Projeto",
+    "ticket": "Ticket",
+    "ticketsOf": "{done} de {total} tickets",
+    "pr": "PR #{n}",
+    "client": "Client",
+    "empty": "Nenhum work order aqui.",
+    "detail": {
+      "paper": "Rascunho no Paper",
+      "paperShort": "Paper",
+      "tickets": "Tickets",
+      "noDoc": "Este work order não tem {file}.",
+      "noTickets": "Este projeto ainda não tem tickets.",
+      "notFound": "Este work order não está na pasta de workflows."
     }
   },
   "agents": {
@@ -317,176 +353,6 @@
     "answeredAt": "Respondido às {time}:",
     "answeredNoTime": "Respondido:",
     "answeredFooter": "Este pedido já foi respondido"
-  },
-  "wo": {
-    "shape": {
-      "single": "única",
-      "parent": "pai",
-      "child": "filha",
-      "project": "projeto"
-    },
-    "status": {
-      "ready": "pronta",
-      "running": "rodando",
-      "waiting_approval": "esperando aprovação"
-    },
-    "kind": {
-      "question": "pergunta",
-      "deviation": "desvio do plano",
-      "decision": "decisão",
-      "deploy": "deploy"
-    },
-    "v1Note": "Arquivo de estado v1: só leitura, sem nota.",
-    "score": {
-      "value": "nota {n}",
-      "ranAlone": "rodou sozinha, nota {n}"
-    },
-    "viewPlan": "Ver plano",
-    "approve": "Aprovar e rodar",
-    "approved": "Aprovado ✓",
-    "reviewPr": "Revisar a PR ↗",
-    "closed": "fechada {when}",
-    "steps": {
-      "title": "Etapas",
-      "sub": "o Planner monta até o plano; o Lead faz o resto",
-      "handoff": "passa para o Lead",
-      "skipped": "pulado",
-      "youReview": "você revisa",
-      "understand": "Entender",
-      "prototype": "Protótipo",
-      "plan": "Plano",
-      "tests": "Testes",
-      "implement": "Implementar",
-      "verify": "Verificar",
-      "pr": "PR"
-    },
-    "detail": {
-      "openIn": "Abrir no {site} ↗",
-      "openPr": "Abrir a PR ↗",
-      "needsYouSub": "direto dos Leads desta work order, em tempo real",
-      "noneTitle": "Nada agora",
-      "noneBody": "O Lead só pergunta se algo desviar do plano ou da linha de chegada. A PR chega aqui para você revisar.",
-      "approval": "O plano espera a sua aprovação · nota {n}/10",
-      "seeScore": "Ver a nota",
-      "answered": "Respondidas · {n}",
-      "log": "Log desta work order",
-      "fullLog": "Log completo ↗",
-      "plannedFiles": "Arquivos planejados",
-      "notFound": "Esta work order não existe, ou é um arquivo de pedidos do CTO."
-    },
-    "reply": {
-      "toLead": "Responder ao Lead de {ticket}…",
-      "toPlanner": "Responder ao Planner de {ticket}…",
-      "sendLead": "Enviar ao Lead",
-      "sendPlanner": "Enviar ao Planner",
-      "sent": "Enviado via hc send às {time}.",
-      "readOnly": "Responder ao Lead ou ao Planner fica liberado só para o dono do dashboard."
-    },
-    "panel": {
-      "alone": "Roda sozinha",
-      "notAlone": "Não roda sozinha",
-      "rule": "8 ou mais roda no auto-intake, com janela de veto",
-      "noScore": "O Planner ainda não deu nota a este plano.",
-      "criteria": {
-        "clear-goal": "Objetivo claro",
-        "finish-line": "Linha de chegada medível",
-        "bounded-impact": "Impacto limitado",
-        "blast-radius": "Raio de impacto {blast}",
-        "no-product-decision": "Sem decisão de produto"
-      },
-      "blast": {
-        "green": "verde",
-        "yellow": "amarelo",
-        "red": "vermelho"
-      },
-      "answerFirst": "Responda a pergunta aberta e a nota pode subir",
-      "openWorkOrder": "Abrir a work order",
-      "vetoOpen": "Janela de veto aberta: sem STOP o Planner aprova sozinho.",
-      "openPlan": "Abrir o plano",
-      "approveAnyway": "Aprovar mesmo assim",
-      "stop": "Parar (STOP)",
-      "sent": {
-        "approve": "APPROVED enviado ao Planner.",
-        "stop": "STOP enviado ao Planner."
-      }
-    },
-    "board": {
-      "runningSub": "uma sessão trabalhando neste momento",
-      "needsYouSub": "parado até você agir",
-      "waitingSub": "ninguém trabalhando; o motivo de cada um",
-      "runningShort": "Rodando",
-      "needsYouShort": "Você",
-      "runningCard": "{leads} Leads trabalhando · {planners} Planners",
-      "done": "Feitas · {n} dias",
-      "doneCard": "{n} hoje · ver lista ›",
-      "doneRow": "Feitas · {n} dias · {count}",
-      "doneTitle": "Feitas nos últimos {n} dias",
-      "none": "nada agora",
-      "emptyRunning": "Nada rodando agora.",
-      "emptyNeedsYou": "Nada precisa de você agora.",
-      "emptyWaiting": "Nada esperando.",
-      "emptyDone": "Nada feito neste período.",
-      "more": "+ {n} esperando",
-      "childOf": "filha de {title}",
-      "parentTitle": "{title} · {n} filhas prontas",
-      "since": "Projeto em espera desde {when}",
-      "resume": "Retomar",
-      "resumeSent": "RESUME enviado",
-      "groupTitle": "{title} · {n} filhas esperando",
-      "seeAll": "Ver todas ›",
-      "blockWaiting": "Esperando · {n} filhas",
-      "loose": "Tickets soltos"
-    },
-    "need": {
-      "pr": "PR {pr} espera a sua revisão",
-      "prNone": "A PR espera a sua revisão",
-      "approval": "O plano espera a sua aprovação",
-      "blocked": "Bloqueada: {text}",
-      "blockedNone": "Bloqueada",
-      "answer": "Responder",
-      "review": "Revisar ↗",
-      "short": {
-        "pr": "PR para revisar",
-        "ask": "pergunta",
-        "approval": "plano para aprovar",
-        "blocked": "bloqueada"
-      }
-    },
-    "reason": {
-      "project_on_hold": "Projeto em espera",
-      "on_hold": "Data/outra pessoa",
-      "dependency": "Depende de",
-      "cto_held": "CTO segurou",
-      "queue": "Na fila do CTO",
-      "no_session": "Sem sessão",
-      "short": {
-        "project_on_hold": "projeto em espera",
-        "on_hold": "data/outra pessoa",
-        "dependency": "dependência",
-        "cto_held": "CTO segurou",
-        "queue": "na fila",
-        "no_session": "sem sessão"
-      }
-    },
-    "now": {
-      "running": "Rodando agora",
-      "needs_you": "Precisa de você",
-      "waiting": "Esperando · nada rodando agora",
-      "done": "Feita",
-      "waitingGroup": "Esperando",
-      "doneGroup": "Feitas",
-      "childrenRunning": "{n} rodando, veja abaixo",
-      "needs": "{n} para você abaixo",
-      "next": "A próxima é a",
-      "nothing": "Nenhuma filha esperando.",
-      "doneOf": "{done} de {total} feitas",
-      "ofDone": "de {total} feitas",
-      "none": "nada",
-      "emptyRunning": "Nenhuma filha com Lead trabalhando.",
-      "emptyWaiting": "Nenhuma filha esperando.",
-      "show": "Mostrar",
-      "lastDone": "a última: {ticket}, {when}"
-    }
   },
   "settings": {
     "title": "Configurações",

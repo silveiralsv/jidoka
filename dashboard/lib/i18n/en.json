@@ -8,21 +8,57 @@
     "empty": "Nothing here in this period."
   },
   "nav": {
-    "overview": "Overview",
     "workOrders": "Work orders",
-    "prs": "PRs",
     "costs": "Costs",
-    "log": "Log",
-    "settings": "Settings"
-  },
-  "header": {
-    "allCtos": "All CTOs",
-    "ctosWithData": "{n} of {total} CTOs reporting",
-    "lastDays": "Last {n} days",
+    "settings": "Settings",
+    "settingsShort": "Settings",
+    "clients": "Clients",
+    "allClients": "All",
+    "noClient": "No client",
+    "accounts": "Accounts",
     "language": "Language",
     "lang": {
       "en": "EN",
       "pt-BR": "PT-BR"
+    }
+  },
+  "status": {
+    "all": "All",
+    "todo": "Todo",
+    "planned": "Planned",
+    "running": "Running",
+    "pr_open": "PR open",
+    "blocked": "Blocked",
+    "done": "Done"
+  },
+  "workOrders": {
+    "summary": {
+      "running": {
+        "one": "{n} running",
+        "other": "{n} running"
+      },
+      "pr": {
+        "one": "{n} PR open",
+        "other": "{n} PRs open"
+      },
+      "you": {
+        "one": "{n} waits for you",
+        "other": "{n} wait for you"
+      }
+    },
+    "project": "Project",
+    "ticket": "Ticket",
+    "ticketsOf": "{done} of {total} tickets",
+    "pr": "PR #{n}",
+    "client": "Client",
+    "empty": "No work orders here.",
+    "detail": {
+      "paper": "Paper draft",
+      "paperShort": "Paper",
+      "tickets": "Tickets",
+      "noDoc": "This work order has no {file}.",
+      "noTickets": "This project has no tickets yet.",
+      "notFound": "This work order is not in the workflows folder."
     }
   },
   "agents": {
@@ -317,176 +353,6 @@
     "answeredAt": "Answered at {time}:",
     "answeredNoTime": "Answered:",
     "answeredFooter": "This ask was already answered"
-  },
-  "wo": {
-    "shape": {
-      "single": "single",
-      "parent": "parent",
-      "child": "child",
-      "project": "project"
-    },
-    "status": {
-      "ready": "ready",
-      "running": "running",
-      "waiting_approval": "waiting for approval"
-    },
-    "kind": {
-      "question": "question",
-      "deviation": "plan deviation",
-      "decision": "decision",
-      "deploy": "deploy"
-    },
-    "v1Note": "v1 state file: read only, without a score.",
-    "score": {
-      "value": "score {n}",
-      "ranAlone": "ran on its own, score {n}"
-    },
-    "viewPlan": "View plan",
-    "approve": "Approve and run",
-    "approved": "Approved ✓",
-    "reviewPr": "Review the PR ↗",
-    "closed": "closed {when}",
-    "steps": {
-      "title": "Steps",
-      "sub": "the Planner builds up to the plan; the Lead does the rest",
-      "handoff": "hands over to the Lead",
-      "skipped": "skipped",
-      "youReview": "you review",
-      "understand": "Understand",
-      "prototype": "Prototype",
-      "plan": "Plan",
-      "tests": "Tests",
-      "implement": "Implement",
-      "verify": "Verify",
-      "pr": "PR"
-    },
-    "detail": {
-      "openIn": "Open in {site} ↗",
-      "openPr": "Open the PR ↗",
-      "needsYouSub": "straight from the Leads of this work order, in real time",
-      "noneTitle": "Nothing now",
-      "noneBody": "The Lead asks only when something leaves the plan or the finish line. The PR comes here for you to review.",
-      "approval": "The plan waits for your approval · score {n}/10",
-      "seeScore": "See the score",
-      "answered": "Answered · {n}",
-      "log": "Log of this work order",
-      "fullLog": "Full Log ↗",
-      "plannedFiles": "Planned files",
-      "notFound": "This work order does not exist, or it is a CTO asks file."
-    },
-    "reply": {
-      "toLead": "Reply to the Lead of {ticket}…",
-      "toPlanner": "Reply to the Planner of {ticket}…",
-      "sendLead": "Send to the Lead",
-      "sendPlanner": "Send to the Planner",
-      "sent": "Sent via hc send at {time}.",
-      "readOnly": "Only the dashboard owner can answer the Lead or the Planner."
-    },
-    "panel": {
-      "alone": "Runs on its own",
-      "notAlone": "Does not run on its own",
-      "rule": "8 or more runs under auto-intake, with a veto window",
-      "noScore": "The Planner has not scored this plan yet.",
-      "criteria": {
-        "clear-goal": "Clear goal",
-        "finish-line": "Measurable finish line",
-        "bounded-impact": "Bounded impact",
-        "blast-radius": "Blast radius {blast}",
-        "no-product-decision": "No product decision"
-      },
-      "blast": {
-        "green": "green",
-        "yellow": "yellow",
-        "red": "red"
-      },
-      "answerFirst": "Answer the open ask and the score can go up",
-      "openWorkOrder": "Open the work order",
-      "vetoOpen": "Veto window open: without a STOP the Planner approves it on its own.",
-      "openPlan": "Open the plan",
-      "approveAnyway": "Approve anyway",
-      "stop": "Stop (STOP)",
-      "sent": {
-        "approve": "APPROVED sent to the Planner.",
-        "stop": "STOP sent to the Planner."
-      }
-    },
-    "board": {
-      "runningSub": "a session working right now",
-      "needsYouSub": "stopped until you act",
-      "waitingSub": "nobody working; the reason of each one",
-      "runningShort": "Running",
-      "needsYouShort": "You",
-      "runningCard": "{leads} Leads working · {planners} Planners",
-      "done": "Done · {n} days",
-      "doneCard": "{n} today · see the list ›",
-      "doneRow": "Done · {n} days · {count}",
-      "doneTitle": "Done in the last {n} days",
-      "none": "nothing now",
-      "emptyRunning": "Nothing running now.",
-      "emptyNeedsYou": "Nothing needs you now.",
-      "emptyWaiting": "Nothing waiting.",
-      "emptyDone": "Nothing done in this period.",
-      "more": "+ {n} waiting",
-      "childOf": "child of {title}",
-      "parentTitle": "{title} · {n} children ready",
-      "since": "Project on hold since {when}",
-      "resume": "Resume",
-      "resumeSent": "RESUME sent",
-      "groupTitle": "{title} · {n} children waiting",
-      "seeAll": "See all ›",
-      "blockWaiting": "Waiting · {n} children",
-      "loose": "Tickets without a project"
-    },
-    "need": {
-      "pr": "PR {pr} waits for your review",
-      "prNone": "The PR waits for your review",
-      "approval": "The plan waits for your approval",
-      "blocked": "Blocked: {text}",
-      "blockedNone": "Blocked",
-      "answer": "Reply",
-      "review": "Review ↗",
-      "short": {
-        "pr": "PR to review",
-        "ask": "question",
-        "approval": "plan to approve",
-        "blocked": "blocked"
-      }
-    },
-    "reason": {
-      "project_on_hold": "Project on hold",
-      "on_hold": "Date/another person",
-      "dependency": "Depends on",
-      "cto_held": "Held by the CTO",
-      "queue": "In the CTO's queue",
-      "no_session": "No session",
-      "short": {
-        "project_on_hold": "project on hold",
-        "on_hold": "date/another person",
-        "dependency": "dependency",
-        "cto_held": "held by the CTO",
-        "queue": "in the queue",
-        "no_session": "no session"
-      }
-    },
-    "now": {
-      "running": "Running now",
-      "needs_you": "Needs you",
-      "waiting": "Waiting · nothing running now",
-      "done": "Done",
-      "waitingGroup": "Waiting",
-      "doneGroup": "Done",
-      "childrenRunning": "{n} running, see below",
-      "needs": "{n} for you below",
-      "next": "The next one is",
-      "nothing": "No child waits.",
-      "doneOf": "{done} of {total} done",
-      "ofDone": "of {total} done",
-      "none": "none",
-      "emptyRunning": "No child with a Lead working.",
-      "emptyWaiting": "No child waits.",
-      "show": "Show",
-      "lastDone": "the last: {ticket}, {when}"
-    }
   },
   "settings": {
     "title": "Settings",
