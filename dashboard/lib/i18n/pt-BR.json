@@ -12,6 +12,8 @@
     "costs": "Custos",
     "settings": "Configurações",
     "settingsShort": "Config",
+    "notifications": "Notificações",
+    "notificationsShort": "Avisos",
     "clients": "Clients",
     "allClients": "Todos",
     "noClient": "Sem client",
@@ -356,42 +358,166 @@
   },
   "settings": {
     "title": "Configurações",
-    "intro": "Por repositório. Ao salvar, o dashboard avisa o CTO daquele repositório, e a regra vale para a próxima PR e para os Leads que estão rodando.",
-    "introPhone": "Quando abrir uma PR: a skill que o Lead roda até o merge, por repositório.",
-    "onPrOpen": {
-      "title": "Quando abrir uma PR",
-      "hint": "A skill que o Lead roda depois de abrir a PR, até o merge. Padrão: o Lead acompanha a PR sozinho (pr-watch)."
-    },
-    "cto": {
-      "live": "CTO ativo",
-      "lead": "CTO ativo · 1 Lead",
-      "leads": "CTO ativo · {n} Leads",
-      "none": "sem CTO agora"
-    },
-    "default": "Padrão: o Lead acompanha a PR (pr-watch)",
-    "defaultShort": "Padrão: pr-watch",
-    "defaultDescription": "O Lead acompanha a PR com o pr-watch e corrige CI e comentários até o merge.",
-    "noCtoHint": "Salvo no arquivo. O CTO lê quando abrir de novo.",
-    "missingSkill": "Esta skill não está mais instalada.",
-    "never": "nunca mudou",
-    "changed": "mudou {when}",
-    "saved": {
-      "notified": "salvo · CTO avisado {time}",
-      "noCto": "salvo · sem CTO agora (vale quando ele abrir)",
-      "notNotified": "salvo · o CTO não recebeu o aviso (hc send falhou)"
-    },
-    "undo": "Desfazer",
-    "save": "Salvar",
     "readOnly": "Só leitura: só o dono do dashboard pode salvar.",
-    "invalidJson": "{file} não é um JSON válido. Todo repositório mostra o padrão, e salvar fica desligado até você corrigir o arquivo.",
-    "empty": "Nenhum repositório ainda: nenhum CTO ativo e nenhum arquivo de estado cita um.",
-    "footer": "A lista mostra as skills instaladas em {dir}. Só o dono do dashboard pode salvar. Os outros veem a configuração só para leitura.",
+    "noAccounts": "Nenhuma conta do Claude neste Mac (as pastas ~/.claude* com projects/).",
+    "saved": "Salvo",
+    "account": {
+      "label": "Conta",
+      "hint": "Comando que abre os chats"
+    },
+    "repos": {
+      "label": "Repositórios",
+      "hint": "Onde os work orders desta conta rodam. O auto intake usa o primeiro.",
+      "placeholder": "~/www/app ou /caminho",
+      "add": "Adicionar",
+      "remove": "Remover",
+      "fromHistory": "pelo histórico",
+      "empty": "Nenhum repositório ainda.",
+      "error": {
+        "bad_input": "Precisa ser uma pasta que existe, com caminho absoluto ou começando com ~/ (até 30)."
+      }
+    },
+    "linear": {
+      "label": "Token de API do Linear",
+      "hint": "Notificações e monitores dos agentes usam este token",
+      "placeholder": "Cole o token de API",
+      "save": "Salvar",
+      "change": "Trocar",
+      "remove": "Remover",
+      "cancel": "Cancelar",
+      "noWorkspace": "workspace desconhecido",
+      "saved": "Salvo · workspace {workspace}",
+      "removed": "Token removido",
+      "permissions": "O arquivo de segredos pode ser lido por outros usuários, então foi ignorado. Rode chmod 600 nele.",
+      "broken": "O arquivo de segredos está quebrado, então foi ignorado. Conserte ou apague o arquivo.",
+      "error": {
+        "bad_input": "O token não pode ser vazio, ter espaços ou passar de 512 caracteres."
+      }
+    },
+    "autoIntake": {
+      "label": "Auto intake",
+      "hint": "Pega os tickets Todo atribuídos a você",
+      "on": "Planeja sozinho. Plano com nota 8 ou mais roda sem você.",
+      "needs": "Precisa de um token do Linear e de um repositório."
+    },
+    "maxParallel": {
+      "label": "Chats em paralelo",
+      "hint": "Máximo desta conta"
+    },
+    "onPrOpen": {
+      "title": "Quando uma PR abrir",
+      "hint": "O chat do ticket roda esta skill logo depois de abrir a PR.",
+      "none": "Nada · só avisa",
+      "empty": "Nenhum repositório nesta conta."
+    },
     "error": {
       "forbidden": "Só o dono do dashboard pode salvar.",
-      "unknown_skill": "Esta skill não está instalada. Recarregue a página.",
-      "not_found": "Este repositório não está mais na lista. Recarregue a página.",
+      "unknown_account": "Esta conta não existe neste Mac. Recarregue a página.",
+      "bad_input": "Valor inválido.",
       "invalid_settings": "O settings.json não é um JSON válido. Corrija o arquivo e salve de novo.",
+      "unknown_skill": "Esta skill não está instalada. Recarregue a página.",
+      "unknown_repo": "Este repositório não é de nenhum client. Recarregue a página.",
+      "linear_auth": "O Linear recusou este token.",
+      "linear_unavailable": "O Linear não respondeu. Tente de novo em um minuto.",
+      "secrets_file": "Não deu para gravar o arquivo de segredos. Confira o arquivo e as permissões.",
       "network": "Não foi possível falar com o dashboard. Tente de novo."
     }
+  },
+  "planLink": {
+    "placeholder": "Cole o link de um ticket, projeto ou épico…",
+    "open": "Planejar",
+    "submit": "Planejar",
+    "planning": "Abrindo…",
+    "resolving": "Lendo o link…",
+    "model": "Modelo",
+    "effort": "Esforço",
+    "models": {
+      "opus": "Opus",
+      "sonnet": "Sonnet",
+      "haiku": "Haiku"
+    },
+    "efforts": {
+      "low": "esforço baixo",
+      "medium": "esforço médio",
+      "high": "esforço alto",
+      "xhigh": "esforço muito alto",
+      "max": "esforço máximo"
+    },
+    "client": "Client",
+    "clientMenu": "Rodar em qual client? · uso da semana",
+    "suggested": "sugerido pelo link",
+    "repo": "Repositório",
+    "project": {
+      "one": "Projeto do Linear · {title} · 1 ticket",
+      "other": "Projeto do Linear · {title} · {n} tickets"
+    },
+    "issue": "Ticket do Linear · {ticket} · {title}",
+    "otherWorkspace": "O link é do workspace {workspace}, de {suggested}. Você escolheu rodar em {account}.",
+    "otherAccount": "O link é de {suggested}. Você escolheu rodar em {account}.",
+    "noRepo": "{account} não tem repositório.",
+    "addRepo": "Adicionar em Configurações",
+    "error": {
+      "bad_url": "Isto não é um link http(s) válido.",
+      "not_found": "O Linear não achou este ticket ou projeto com o token desta conta.",
+      "linear_auth": "O Linear recusou o token da conta deste workspace. Troque o token em Configurações.",
+      "linear_unavailable": "O Linear não respondeu. Tente de novo em um minuto.",
+      "bad_input": "O link não dá um ticket e um título válidos.",
+      "unknown_account": "Esta conta não existe neste Mac. Recarregue a página.",
+      "unknown_repo": "Este repositório não é de nenhum client. Adicione em Configurações.",
+      "exists": "Já existe um work order para este ticket.",
+      "hc_failed": "O Herdr não abriu o space ou o Planner. O work order ficou como falhou: veja o Log dele.",
+      "forbidden": "Só o dono do dashboard pode planejar.",
+      "network": "Não foi possível falar com o dashboard. Tente de novo."
+    }
+  },
+  "notifications": {
+    "title": "Notificações",
+    "summary": {
+      "none": "Do Linear · nada novo",
+      "one": "Do Linear · 1 não lida",
+      "other": "Do Linear · {n} não lidas"
+    },
+    "workspace": "Linear · {name}",
+    "noToken": "Esta conta não tem token do Linear.",
+    "auth": "O Linear recusou o token desta conta.",
+    "unavailable": "O Linear não respondeu agora. A página tenta de novo em um minuto.",
+    "toSettings": "Abrir Configurações",
+    "empty": "Nenhuma notificação.",
+    "noAccounts": "Nenhuma conta do Claude neste Mac.",
+    "workOrder": "work order {id}",
+    "noWorkOrder": "ainda não é um work order",
+    "read": "lida",
+    "unread": "não lida",
+    "plan": "Planejar",
+    "open": "Abrir",
+    "type": {
+      "issueAssignedToYou": "Atribuído a você",
+      "issueMention": "Você foi mencionado",
+      "issueCommentMention": "Mencionado num comentário",
+      "issueNewComment": "Comentário novo",
+      "issueStatusChanged": "Status mudou",
+      "issueCreated": "Ticket novo",
+      "projectUpdateCreated": "Atualização do projeto"
+    },
+    "category": {
+      "appsAndIntegrations": "Integração",
+      "assignments": "Atribuição",
+      "billing": "Cobrança",
+      "commentsAndReplies": "Comentário",
+      "customers": "Cliente",
+      "documentChanges": "Documento",
+      "feed": "Feed",
+      "loops": "Loop",
+      "mentions": "Menção",
+      "postsAndUpdates": "Atualização",
+      "reactions": "Reação",
+      "reminders": "Lembrete",
+      "reviews": "Revisão",
+      "statusChanges": "Status",
+      "subscriptions": "Inscrição",
+      "system": "Sistema",
+      "triage": "Triagem"
+    },
+    "generic": "Notificação"
   }
 }

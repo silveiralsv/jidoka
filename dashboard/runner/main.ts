@@ -7,7 +7,8 @@
 // --once: one pass, then exit. --dry-run: print the decided actions and the waiting list as JSON lines, apply nothing,
 // write nothing and take no lock. Otherwise: a pass at start, every 60 s (a merged PR or a dead session changes no
 // file), and ~2 s after a change to a `<ticket>/state.md` or the root's `settings.json`, the only files that change a
-// decision.
+// decision. A pass that is not a dry run also runs the auto-intake watch (runner/intake.ts), at most once every 15
+// minutes: one log line per planned ticket and per error.
 import { realpathSync, watch } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -15,8 +16,10 @@ import { fileURLToPath } from "node:url";
 import { listAccounts, repoAccounts } from "../lib/accounts";
 import { readClientSettings } from "../lib/client-settings";
 import { closeTab, findSession, listSpaces, openSession, openSpace, type Role } from "../lib/herdr";
+import { intakeDeps, planWorkOrder } from "../lib/intake";
+import { createLinear } from "../lib/linear";
 import { workflowsRoot } from "../lib/paths";
-import { sessionEnvFrom } from "../lib/secrets";
+import { linearToken, sessionEnvFrom } from "../lib/secrets";
 import { hc, isLocal } from "../lib/sources/herdr";
 import { execRun, runFor, type Run } from "../lib/sources/run";
 import { readStates } from "../lib/sources/states";
@@ -24,6 +27,7 @@ import { stamp, updateState } from "../lib/state-write";
 import { readLimits } from "../lib/usage-limits";
 import { apply, type ApplyCtx } from "./apply";
 import { decide, type Action, type Input, type Waiting } from "./decide";
+import { watchIntake } from "./intake";
 
 export type RunCtx = ApplyCtx & {
   maxParallel: (client: string) => number;
@@ -84,6 +88,10 @@ export async function runOnce(ctx: RunCtx): Promise<{ actions: Action[]; waiting
   }
   return { ...out, errors };
 }
+
+// The auto-intake watch runs at most once every 15 minutes: Linear asks for no tight polling.
+const INTAKE_EVERY_MS = 15 * 60_000;
+export const dueIntake = (last: number | null, now: number) => last === null || now - last >= INTAKE_EVERY_MS;
 
 const alive = (pid: number) => {
   if (!Number.isInteger(pid) || pid <= 0) return false;
@@ -158,12 +166,26 @@ async function main(args: string[]) {
     process.exit(1); // launchd tries again later
   }
 
+  let lastIntake: number | null = null;
   const pass = async () => {
     const out = await runOnce(await realCtx(dryRun, log));
     if (dryRun) {
       for (const action of out.actions) console.log(JSON.stringify({ action }));
       for (const waiting of out.waiting) console.log(JSON.stringify({ waiting }));
       for (const error of out.errors) console.log(JSON.stringify({ error }));
+    } else if (dueIntake(lastIntake, Date.now())) {
+      lastIntake = Date.now();
+      const intake = await watchIntake({
+        workflows: root,
+        listAccounts,
+        readClientSettings,
+        linearToken,
+        createLinear,
+        readStates,
+        planWorkOrder: (input) => planWorkOrder(input, intakeDeps()),
+      }).catch((e) => ({ planned: [], errors: [firstLine(e)] }));
+      for (const t of intake.planned) log(`intake planned ${t}`);
+      for (const e of intake.errors) log(`error intake ${e}`);
     }
     return out;
   };

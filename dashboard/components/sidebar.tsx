@@ -16,6 +16,7 @@ const NAV = [
   ["/work-orders", "nav.workOrders", "nav.workOrders"],
   ["/costs", "nav.costs", "nav.costs"],
   ["/settings", "nav.settings", "nav.settingsShort"],
+  ["/notifications", "nav.notifications", "nav.notificationsShort"],
 ] as const;
 
 const useActive = () => {
@@ -23,7 +24,18 @@ const useActive = () => {
   return (path: string) => pathname === path || pathname.startsWith(`${path}/`);
 };
 
-export function Sidebar({ total, clients, accounts }: { total: number; clients: { name: string | null; count: number }[]; accounts: { name: string }[] }) {
+// `unread`: the unread notifications badge (a server component in Suspense), next to Notificações.
+export function Sidebar({
+  total,
+  clients,
+  accounts,
+  unread,
+}: {
+  total: number;
+  clients: { name: string | null; count: number }[];
+  accounts: { name: string }[];
+  unread?: React.ReactNode;
+}) {
   const { t } = useI18n();
   const active = useActive();
   const onList = usePathname() === "/work-orders";
@@ -54,6 +66,7 @@ export function Sidebar({ total, clients, accounts }: { total: number; clients: 
             >
               {t(key)}
               {path === "/work-orders" && <span className="font-mono text-xs leading-4 font-normal text-muted-foreground">{total}</span>}
+              {path === "/notifications" && unread}
             </Link>
           ))}
         </nav>
@@ -101,7 +114,7 @@ export function AccountList({ accounts }: { accounts: { name: string }[] }) {
   );
 }
 
-export function TabBar() {
+export function TabBar({ unread }: { unread?: React.ReactNode }) {
   const { t } = useI18n();
   const active = useActive();
   return (
@@ -111,9 +124,10 @@ export function TabBar() {
           key={path}
           href={path}
           prefetch={false}
-          className={cn("flex h-full flex-1 items-center justify-center text-center text-[13px] leading-4 text-muted-foreground", active(path) && "font-semibold text-foreground")}
+          className={cn("flex h-full flex-1 items-center justify-center gap-1 text-center text-[13px] leading-4 text-muted-foreground", active(path) && "font-semibold text-foreground")}
         >
           {t(key)}
+          {path === "/notifications" && unread}
         </Link>
       ))}
       <LanguageSelect short />

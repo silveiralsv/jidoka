@@ -1,10 +1,18 @@
-// The one reader of settings.json for the client model: `clients.<account>.{repos[], maxParallel, autoIntake}` and each
-// repo's post-PR skill, `repos.<basename>.onPrOpen.skill`. Reads only: a missing or broken file, or a value of the wrong
-// type, gives the defaults and never throws.
-import { readFile } from "node:fs/promises";
-import { basename } from "node:path";
-import { expandHome } from "./paths";
-import { settingsFile } from "./settings";
+// The one reader and writer of settings.json for the client model: `clients.<account>.{repos[], maxParallel,
+// autoIntake}` and each repo's post-PR skill, `repos.<basename>.onPrOpen.skill`; and the Settings page's view of each
+// account, with its Linear token (lib/secrets.ts). A read never throws: a missing or broken file, or a value of the
+// wrong type, gives the defaults. A write is refused on a broken file, which is never overwritten. No write tells any
+// session: the scheduler and the Leads read the file.
+import { statSync } from "node:fs";
+import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { basename, dirname, join } from "node:path";
+import { listAccounts, repoAccounts } from "./accounts";
+import { canSend } from "./auth";
+import { createLinear, LinearError } from "./linear";
+import { expandHome, skillsRoot, workflowsRoot } from "./paths";
+import { linearTokenStatus, removeLinearToken, setLinearToken, type TokenStatus } from "./secrets";
+import { readStates } from "./sources/states";
 
 export type Client = { repos: string[]; maxParallel: number; autoIntake: boolean };
 export type ClientSettings = {
@@ -12,11 +20,15 @@ export type ClientSettings = {
   repoClient: Map<string, string>; // normalized repo path -> account
   onPrOpen: (repo: string) => string | null;
 };
+export type Skill = { name: string; description: string };
+type RequestHeaders = Headers | Record<string, string>;
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
 // Own keys only: `__proto__` or `constructor` is never a client or a repo.
 const own = (o: Obj, key: string): Obj => (Object.hasOwn(o, key) && isObj(o[key]) ? (o[key] as Obj) : {});
+
+export const settingsFile = () => join(workflowsRoot(), "settings.json");
 
 // `~/www/app` and `/Users/dev/www/app/` are the same repo.
 export const normRepo = (repo: string) => expandHome(repo).replace(/\/+$/, "");
@@ -52,5 +64,245 @@ export async function readClientSettings(): Promise<ClientSettings> {
       const skill = own(own(repos, basename(repo)), "onPrOpen").skill;
       return typeof skill === "string" && SKILL.test(skill) ? skill : null;
     },
+  };
+}
+
+// The repos a request may name: every client's and every state file's, normalized. A request never names another folder.
+export async function knownRepos(): Promise<string[]> {
+  const [settings, states] = await Promise.all([readClientSettings(), readStates()]);
+  return [...new Set([...settings.repoClient.keys(), ...states.flatMap((s) => (s.repo ? [normRepo(s.repo)] : []))])];
+}
+
+function unquote(v: string): string {
+  if (/^".*"$/.test(v)) {
+    try {
+      return JSON.parse(v) as string;
+    } catch {
+      return v.slice(1, -1);
+    }
+  }
+  return /^'.*'$/.test(v) ? v.slice(1, -1).replace(/''/g, "'") : v;
+}
+
+// The top-level keys of a SKILL.md frontmatter. A value may go on over indented lines (a plain scalar, or a `>` / `|`
+// block): they join into one line. Surrounding quotes are removed.
+function frontmatter(text: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  let key: string | null = null;
+  for (const line of /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)?.[1].split(/\r?\n/) ?? []) {
+    const kv = /^([\w-]+):\s*(.*)$/.exec(line);
+    if (kv) {
+      key = kv[1];
+      out[key] = /^[>|][-+0-9]*$/.test(kv[2].trim()) ? "" : kv[2].trim();
+    } else if (key && (line.trim() === "" || /^\s/.test(line))) out[key] = `${out[key]} ${line.trim()}`.trim();
+    else key = null;
+  }
+  for (const k of Object.keys(out)) out[k] = unquote(out[k]);
+  return out;
+}
+
+// Every <root>/<dir>/SKILL.md (a symlinked dir is followed; a broken one, or a dir without SKILL.md, is skipped),
+// sorted by name. The name is the frontmatter `name`, else the dir name; the first of two equal names wins.
+export async function readSkills(): Promise<Skill[]> {
+  const root = skillsRoot();
+  let dirs: string[];
+  try {
+    dirs = await readdir(root);
+  } catch {
+    return [];
+  }
+  const found = await Promise.all(
+    dirs
+      .filter((d) => !d.startsWith("."))
+      .sort()
+      .map(async (dir) => {
+        try {
+          const fm = frontmatter(await readFile(join(root, dir, "SKILL.md"), "utf8"));
+          return { name: fm.name || dir, description: fm.description ?? "" };
+        } catch {
+          return null;
+        }
+      }),
+  );
+  const skills = new Map<string, Skill>();
+  for (const s of found) if (s && !skills.has(s.name)) skills.set(s.name, s);
+  return [...skills.values()].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+}
+
+// Writes a temp file in the same dir, then renames it over `path`: a reader sees the old file or the new one.
+export async function writeAtomic(path: string, text: string) {
+  await mkdir(dirname(path), { recursive: true });
+  const tmp = `${path}.${process.pid}.${Date.now()}.tmp`;
+  try {
+    await writeFile(tmp, text, { flag: "wx" });
+    await rename(tmp, path);
+  } catch (e) {
+    await rm(tmp, { force: true });
+    throw e;
+  }
+}
+
+// ---------- writes ----------
+
+export type SaveError = "forbidden" | "unknown_account" | "bad_input" | "invalid_settings" | "unknown_skill" | "unknown_repo";
+
+// ponytail: one write at a time in this process (saveClient and saveRepoSkill share it); another process writing
+// settings.json at the same moment can still lose an update (a lock file if a second writer appears).
+let queue: Promise<unknown> = Promise.resolve();
+
+// Reads settings.json ({} when there is none), lets `edit` change it and writes it back. A file that is not a JSON
+// object, or whose `clients` or `repos` is not one, is invalid_settings and stays as it is.
+function update(edit: (file: Obj) => Obj): Promise<{ ok: true } | { error: "invalid_settings" }> {
+  const run = queue.then(async () => {
+    let file: unknown = {};
+    try {
+      file = JSON.parse(await readFile(settingsFile(), "utf8"));
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "ENOENT") return { error: "invalid_settings" as const };
+    }
+    if (!isObj(file) || [file.clients, file.repos].some((v) => v !== undefined && !isObj(v))) return { error: "invalid_settings" as const };
+    await writeAtomic(settingsFile(), `${JSON.stringify(edit(file), null, 2)}\n`);
+    return { ok: true as const };
+  });
+  queue = run.catch(() => {});
+  return run;
+}
+
+const isAccount = async (account: unknown) => typeof account === "string" && (await listAccounts()).some((a) => a.name === account);
+
+// An absolute or ~/ path of an existing folder, normalized; null for anything else (`/`, the home, a file). A repo the
+// account already has may stay even when its folder is gone: removing or adding another one must not fail on it.
+function repoPath(v: unknown, saved: string[]): string | null {
+  if (typeof v !== "string" || !(v.startsWith("/") || v.startsWith("~/"))) return null;
+  const path = normRepo(v);
+  if (!path || path === normRepo(homedir())) return null;
+  if (saved.includes(path)) return path;
+  try {
+    return statSync(path).isDirectory() ? path : null;
+  } catch {
+    return null;
+  }
+}
+
+// Changes only the given fields of `clients.<account>`; every other key of the file stays.
+export async function saveClient(input: {
+  account: string;
+  maxParallel?: number;
+  autoIntake?: boolean;
+  repos?: string[];
+  headers: RequestHeaders;
+}): Promise<{ ok: true } | { error: SaveError }> {
+  if (!canSend(input.headers)) return { error: "forbidden" };
+  if (!(await isAccount(input.account))) return { error: "unknown_account" };
+  const fields: Obj = {};
+  const { maxParallel: n, autoIntake, repos } = input;
+  if (n !== undefined) {
+    if (typeof n !== "number" || !Number.isInteger(n) || n < 1 || n > 10) return { error: "bad_input" };
+    fields.maxParallel = n;
+  }
+  if (autoIntake !== undefined) {
+    if (typeof autoIntake !== "boolean") return { error: "bad_input" };
+    fields.autoIntake = autoIntake;
+  }
+  if (repos !== undefined) {
+    if (!Array.isArray(repos) || repos.length > 30) return { error: "bad_input" };
+    const saved = (await readClientSettings()).client(input.account).repos.map(normRepo);
+    const paths = repos.map((r) => repoPath(r, saved));
+    if (paths.some((p) => p === null)) return { error: "bad_input" };
+    fields.repos = [...new Set(paths)];
+  }
+  if (!Object.keys(fields).length) return { error: "bad_input" };
+  return update((file) => {
+    const clients = own(file, "clients");
+    return { ...file, clients: { ...clients, [input.account]: { ...own(clients, input.account), ...fields } } };
+  });
+}
+
+// Writes `repos.<basename>.onPrOpen.skill` (AC22): an installed skill, or null for the default (the Lead only warns).
+export async function saveRepoSkill(input: { repo: string; skill: string | null; headers: RequestHeaders }): Promise<{ ok: true } | { error: SaveError }> {
+  if (!canSend(input.headers)) return { error: "forbidden" };
+  const { skill } = input;
+  if (skill !== null && (typeof skill !== "string" || !(await readSkills()).some((s) => s.name === skill))) return { error: "unknown_skill" };
+  const repo = typeof input.repo === "string" ? normRepo(input.repo) : "";
+  if (!repo || !(await knownRepos()).includes(repo)) return { error: "unknown_repo" };
+  const name = basename(repo);
+  return update((file) => {
+    const repos = own(file, "repos");
+    const entry = own(repos, name);
+    return { ...file, repos: { ...repos, [name]: { ...entry, onPrOpen: { ...own(entry, "onPrOpen"), skill } } } };
+  });
+}
+
+export type TokenError = "forbidden" | "unknown_account" | "bad_input" | "linear_auth" | "linear_unavailable" | "secrets_file";
+
+// Checks the token with Linear (viewer) before it is stored with its workspace. The result carries the workspace's name
+// and the last 4 characters, never the token.
+export async function saveLinearToken(
+  input: { account: string; token: string; headers: RequestHeaders },
+  deps: { createLinear: typeof createLinear } = { createLinear },
+): Promise<{ ok: true; workspace: string; last4: string | null } | { error: TokenError }> {
+  if (!canSend(input.headers)) return { error: "forbidden" };
+  if (!(await isAccount(input.account))) return { error: "unknown_account" };
+  const token = typeof input.token === "string" ? input.token.trim() : "";
+  if (!token || token.length > 512 || /[\s\u0000-\u001f\u007f]/.test(token)) return { error: "bad_input" };
+  let workspace;
+  try {
+    ({ workspace } = await deps.createLinear({ token }).viewer());
+  } catch (e) {
+    return { error: e instanceof LinearError && e.kind === "auth" ? "linear_auth" : "linear_unavailable" };
+  }
+  try {
+    await setLinearToken(input.account, token, workspace);
+  } catch {
+    return { error: "secrets_file" };
+  }
+  return { ok: true, workspace: workspace.name, last4: (await linearTokenStatus(input.account)).last4 };
+}
+
+export async function clearLinearToken(input: { account: string; headers: RequestHeaders }): Promise<{ ok: true } | { error: TokenError }> {
+  if (!canSend(input.headers)) return { error: "forbidden" };
+  if (!(await isAccount(input.account))) return { error: "unknown_account" };
+  try {
+    await removeLinearToken(input.account);
+  } catch {
+    return { error: "secrets_file" };
+  }
+  return { ok: true };
+}
+
+// ---------- the Settings page ----------
+
+export type AccountSettings = {
+  name: string;
+  maxParallel: number;
+  autoIntake: boolean;
+  repos: { path: string; name: string; skill: string | null }[];
+  saved: string[]; // the repos of its settings entry: the ones a save can remove; the first gets the auto intake
+  linear: TokenStatus;
+};
+
+// Per account of this machine (listAccounts order): its settings, the repos it runs (its settings repos, then the state
+// files' repos repoAccounts gives it) with each one's post-PR skill, and its token's status; and the installed skills.
+// Reads only.
+export async function getClientSettings(): Promise<{ accounts: AccountSettings[]; skills: Skill[] }> {
+  const [accounts, settings, clientOf, states, skills] = await Promise.all([listAccounts(), readClientSettings(), repoAccounts(), readStates(), readSkills()]);
+  const stateRepos = [...new Set(states.flatMap((s) => (s.repo ? [normRepo(s.repo)] : [])))].sort();
+  return {
+    accounts: await Promise.all(
+      accounts.map(async ({ name }) => {
+        const c = settings.client(name);
+        const saved = [...new Set(c.repos.map(normRepo))];
+        const paths = [...new Set([...saved, ...stateRepos.filter((r) => clientOf(r) === name)])];
+        return {
+          name,
+          maxParallel: c.maxParallel,
+          autoIntake: c.autoIntake,
+          repos: paths.map((path) => ({ path, name: basename(path), skill: settings.onPrOpen(path) })),
+          saved,
+          linear: await linearTokenStatus(name),
+        };
+      }),
+    ),
+    skills,
   };
 }

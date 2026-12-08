@@ -8,7 +8,10 @@ the pull request of each finished Lead (`gh pr view`), then:
 - sets a parent `running` when its first child starts, and `done` when every child is done or cancelled;
 - closes a Planner whose plan is finished, and a Lead whose work order is cancelled, or done with a merged pull request
   (or none);
-- removes the worktrees of merged pull requests (`skills/jidoka/worktree-sweep.sh`), never one with a process inside.
+- removes the worktrees of merged pull requests (`skills/jidoka/worktree-sweep.sh`), never one with a process inside;
+- at most every 15 minutes (never in a dry run), for each client with auto intake on, opens a Planner for up to 3 of the
+  Todo tickets assigned to its Linear token's user that have no work order yet, on the client's first repo
+  (`runner/intake.ts`).
 
 It runs a pass at start, every 60 s, and about 2 s after a change to a `<ticket>/state.md` or to the root's
 `settings.json`: the only files that change a decision. Other files (evidence, logs) never wake it; the 60 s pass
@@ -32,7 +35,8 @@ pnpm runner                    # the loop; Ctrl-C stops it after the pass in pro
 ## Settings
 
 `<root>/settings.json`, `clients.<account>.maxParallel`: how many Leads one client runs at once. The default is 3. A Lead
-whose work order is `pr_open` takes no place.
+whose work order is `pr_open` takes no place. `clients.<account>.autoIntake` and `clients.<account>.repos`: the auto
+intake watch and the repos of the client; the Configurações page writes them.
 
 `repos.<repo basename>.onPrOpen.skill`: the skill a Lead runs when it opens a pull request, given as the `Post-PR skill:`
 line of its brief. It is read when the Lead starts: a skill saved later does not reach a Lead that already runs.

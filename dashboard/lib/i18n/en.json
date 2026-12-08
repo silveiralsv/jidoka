@@ -12,6 +12,8 @@
     "costs": "Costs",
     "settings": "Settings",
     "settingsShort": "Settings",
+    "notifications": "Notifications",
+    "notificationsShort": "Alerts",
     "clients": "Clients",
     "allClients": "All",
     "noClient": "No client",
@@ -356,42 +358,166 @@
   },
   "settings": {
     "title": "Settings",
-    "intro": "Per repository. When you save, the dashboard tells the CTO of that repository, and the rule applies to the next PR and to the Leads that are running.",
-    "introPhone": "When a PR opens: the skill the Lead runs until the merge, per repository.",
+    "readOnly": "Read only: only the dashboard's owner can save.",
+    "noAccounts": "No Claude account on this Mac (the ~/.claude* folders with projects/).",
+    "saved": "Saved",
+    "account": {
+      "label": "Account",
+      "hint": "The command that opens the chats"
+    },
+    "repos": {
+      "label": "Repositories",
+      "hint": "Where this account's work orders run. Auto intake uses the first one.",
+      "placeholder": "~/www/app or /a/path",
+      "add": "Add",
+      "remove": "Remove",
+      "fromHistory": "from history",
+      "empty": "No repository yet.",
+      "error": {
+        "bad_input": "It must be a folder that exists, with an absolute path or one that starts with ~/ (up to 30)."
+      }
+    },
+    "linear": {
+      "label": "Linear API token",
+      "hint": "Notifications and the agents' monitors use this token",
+      "placeholder": "Paste the API token",
+      "save": "Save",
+      "change": "Change",
+      "remove": "Remove",
+      "cancel": "Cancel",
+      "noWorkspace": "unknown workspace",
+      "saved": "Saved · workspace {workspace}",
+      "removed": "Token removed",
+      "permissions": "Other users can read the secrets file, so it was ignored. Run chmod 600 on it.",
+      "broken": "The secrets file is broken, so it was ignored. Fix or delete the file.",
+      "error": {
+        "bad_input": "The token cannot be empty, have spaces or be longer than 512 characters."
+      }
+    },
+    "autoIntake": {
+      "label": "Auto intake",
+      "hint": "Takes the Todo tickets assigned to you",
+      "on": "Plans on its own. A plan scored 8 or more runs without you.",
+      "needs": "Needs a Linear token and a repository."
+    },
+    "maxParallel": {
+      "label": "Chats in parallel",
+      "hint": "The most this account runs"
+    },
     "onPrOpen": {
       "title": "When a PR opens",
-      "hint": "The skill the Lead runs after it opens the PR, until the merge. Default: the Lead follows the PR on its own (pr-watch)."
+      "hint": "The ticket's chat runs this skill right after it opens the PR.",
+      "none": "Nothing · only warns",
+      "empty": "No repository in this account."
     },
-    "cto": {
-      "live": "CTO live",
-      "lead": "CTO live · 1 Lead",
-      "leads": "CTO live · {n} Leads",
-      "none": "no CTO now"
-    },
-    "default": "Default: the Lead follows the PR (pr-watch)",
-    "defaultShort": "Default: pr-watch",
-    "defaultDescription": "The Lead watches the PR with pr-watch and fixes CI and review comments until the merge.",
-    "noCtoHint": "Saved in the file. The CTO reads it when it opens again.",
-    "missingSkill": "This skill is not installed anymore.",
-    "never": "never changed",
-    "changed": "changed {when}",
-    "saved": {
-      "notified": "saved · CTO told {time}",
-      "noCto": "saved · no CTO now (applies when it opens)",
-      "notNotified": "saved · the CTO did not get the notice (hc send failed)"
-    },
-    "undo": "Undo",
-    "save": "Save",
-    "readOnly": "Read-only: only the dashboard owner can save.",
-    "invalidJson": "{file} is not valid JSON. Every repository shows the default, and saving is off until you fix the file.",
-    "empty": "No repository yet: no live CTO and no state file names one.",
-    "footer": "The list shows the skills installed in {dir}. Only the dashboard owner can save. Others see the settings read-only.",
     "error": {
-      "forbidden": "Only the dashboard owner can save.",
+      "forbidden": "Only the dashboard's owner can save.",
+      "unknown_account": "This account does not exist on this Mac. Reload the page.",
+      "bad_input": "Invalid value.",
+      "invalid_settings": "settings.json is not valid JSON. Fix the file and save again.",
       "unknown_skill": "This skill is not installed. Reload the page.",
-      "not_found": "This repository is not in the list anymore. Reload the page.",
-      "invalid_settings": "settings.json is not valid JSON. Fix the file, then save again.",
+      "unknown_repo": "This repository belongs to no client. Reload the page.",
+      "linear_auth": "Linear refused this token.",
+      "linear_unavailable": "Linear did not answer. Try again in a minute.",
+      "secrets_file": "Could not write the secrets file. Check the file and its permissions.",
       "network": "Could not reach the dashboard. Try again."
     }
+  },
+  "planLink": {
+    "placeholder": "Paste the link of a ticket, project or epic…",
+    "open": "Plan",
+    "submit": "Plan",
+    "planning": "Opening…",
+    "resolving": "Reading the link…",
+    "model": "Model",
+    "effort": "Effort",
+    "models": {
+      "opus": "Opus",
+      "sonnet": "Sonnet",
+      "haiku": "Haiku"
+    },
+    "efforts": {
+      "low": "low effort",
+      "medium": "medium effort",
+      "high": "high effort",
+      "xhigh": "extra high effort",
+      "max": "max effort"
+    },
+    "client": "Client",
+    "clientMenu": "Run on which client? · week usage",
+    "suggested": "suggested by the link",
+    "repo": "Repository",
+    "project": {
+      "one": "Linear project · {title} · 1 ticket",
+      "other": "Linear project · {title} · {n} tickets"
+    },
+    "issue": "Linear ticket · {ticket} · {title}",
+    "otherWorkspace": "The link is from the {workspace} workspace, of {suggested}. You chose to run on {account}.",
+    "otherAccount": "The link is from {suggested}. You chose to run on {account}.",
+    "noRepo": "{account} has no repository.",
+    "addRepo": "Add one in Settings",
+    "error": {
+      "bad_url": "This is not a valid http(s) link.",
+      "not_found": "Linear found no ticket or project for this link with this account's token.",
+      "linear_auth": "Linear refused the token of this workspace's account. Change the token in Settings.",
+      "linear_unavailable": "Linear did not answer. Try again in a minute.",
+      "bad_input": "The link gives no valid ticket and title.",
+      "unknown_account": "This account does not exist on this Mac. Reload the page.",
+      "unknown_repo": "This repository belongs to no client. Add it in Settings.",
+      "exists": "A work order for this ticket already exists.",
+      "hc_failed": "Herdr did not open the space or the Planner. The work order is marked failed: see its Log.",
+      "forbidden": "Only the dashboard's owner can plan.",
+      "network": "Could not reach the dashboard. Try again."
+    }
+  },
+  "notifications": {
+    "title": "Notifications",
+    "summary": {
+      "none": "From Linear · nothing new",
+      "one": "From Linear · 1 unread",
+      "other": "From Linear · {n} unread"
+    },
+    "workspace": "Linear · {name}",
+    "noToken": "This account has no Linear token.",
+    "auth": "Linear refused this account's token.",
+    "unavailable": "Linear did not answer now. The page tries again in a minute.",
+    "toSettings": "Open Settings",
+    "empty": "No notifications.",
+    "noAccounts": "No Claude account on this Mac.",
+    "workOrder": "work order {id}",
+    "noWorkOrder": "not a work order yet",
+    "read": "read",
+    "unread": "unread",
+    "plan": "Plan",
+    "open": "Open",
+    "type": {
+      "issueAssignedToYou": "Assigned to you",
+      "issueMention": "You were mentioned",
+      "issueCommentMention": "Mentioned in a comment",
+      "issueNewComment": "New comment",
+      "issueStatusChanged": "Status changed",
+      "issueCreated": "New ticket",
+      "projectUpdateCreated": "Project update"
+    },
+    "category": {
+      "appsAndIntegrations": "Integration",
+      "assignments": "Assignment",
+      "billing": "Billing",
+      "commentsAndReplies": "Comment",
+      "customers": "Customer",
+      "documentChanges": "Document",
+      "feed": "Feed",
+      "loops": "Loop",
+      "mentions": "Mention",
+      "postsAndUpdates": "Update",
+      "reactions": "Reaction",
+      "reminders": "Reminder",
+      "reviews": "Review",
+      "statusChanges": "Status",
+      "subscriptions": "Subscription",
+      "system": "System",
+      "triage": "Triage"
+    },
+    "generic": "Notification"
   }
 }
