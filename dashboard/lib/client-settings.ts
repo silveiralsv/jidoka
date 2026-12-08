@@ -34,12 +34,12 @@ export type ClientSettings = {
   postPrSkill: (account: string, repo: string) => string | null; // the skill a Lead of this account and repo runs
 };
 export type Skill = { name: string; description: string };
-type RequestHeaders = Headers | Record<string, string>;
+export type RequestHeaders = Headers | Record<string, string>;
 
-type Obj = Record<string, unknown>;
-const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
+export type Obj = Record<string, unknown>;
+export const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
 // Own keys only: `__proto__` or `constructor` is never a client or a repo.
-const own = (o: Obj, key: string): Obj => (Object.hasOwn(o, key) && isObj(o[key]) ? (o[key] as Obj) : {});
+export const own = (o: Obj, key: string): Obj => (Object.hasOwn(o, key) && isObj(o[key]) ? (o[key] as Obj) : {});
 
 export const settingsFile = () => join(workflowsRoot(), "settings.json");
 
@@ -48,23 +48,33 @@ export const normRepo = (repo: string) => expandHome(repo).replace(/\/+$/, "");
 
 // The skill goes into the Lead's prompt: a plain or plugin skill name, nothing else.
 const SKILL = /^[a-z0-9][a-z0-9:_-]*$/;
-const skillOf = (onPrOpen: Obj) => (typeof onPrOpen.skill === "string" && SKILL.test(onPrOpen.skill) ? onPrOpen.skill : null);
+export const skillOf = (onPrOpen: Obj) => (typeof onPrOpen.skill === "string" && SKILL.test(onPrOpen.skill) ? onPrOpen.skill : null);
+// The read rules a client and a board share: the strings of a list, and a parallel limit (a positive integer, else 3).
+export const strings = (v: unknown) => (Array.isArray(v) ? v.filter((r): r is string => typeof r === "string") : []);
+export const maxParallelOf = (n: unknown) => (typeof n === "number" && Number.isInteger(n) && n > 0 ? n : 3);
 
-export async function readClientSettings(): Promise<ClientSettings> {
+// settings.json's object, for a read: {} when it is missing or not a JSON object.
+export async function readSettings(): Promise<Obj> {
   let file: unknown = null;
   try {
     file = JSON.parse(await readFile(settingsFile(), "utf8"));
   } catch {}
+  return isObj(file) ? file : {};
+}
+
+export const readClientSettings = async (): Promise<ClientSettings> => clientSettingsFrom(await readSettings());
+
+// The client model of a parsed settings.json (anything that is not an object reads as {}).
+export function clientSettingsFrom(file: unknown): ClientSettings {
   const root = isObj(file) ? file : {};
   const clients = own(root, "clients");
   const repos = own(root, "repos");
 
   const client = (account: string): Client => {
     const c = own(clients, account);
-    const n = c.maxParallel;
     return {
-      repos: Array.isArray(c.repos) ? c.repos.filter((r): r is string => typeof r === "string") : [],
-      maxParallel: typeof n === "number" && Number.isInteger(n) && n > 0 ? n : 3,
+      repos: strings(c.repos),
+      maxParallel: maxParallelOf(c.maxParallel),
       autoIntake: c.autoIntake === true,
       onPrOpen: skillOf(own(c, "onPrOpen")),
     };
@@ -161,21 +171,28 @@ export async function writeAtomic(path: string, text: string) {
 
 export type SaveError = "forbidden" | "unknown_account" | "bad_input" | "invalid_settings" | "unknown_skill";
 
-// ponytail: one write at a time in this process (every saveClient shares it); another process writing
+// ponytail: one write at a time in this process (every settings.json write shares it); another process writing
 // settings.json at the same moment can still lose an update (a lock file if a second writer appears).
 let queue: Promise<unknown> = Promise.resolve();
 
-// Reads settings.json ({} when there is none), lets `edit` change it and writes it back. A file that is not a JSON
-// object, or whose `clients` or `repos` is not one, is invalid_settings and stays as it is.
-function update(edit: (file: Obj) => Obj): Promise<{ ok: true } | { error: "invalid_settings" }> {
+// settings.json's object for a write: {} when there is none; null when it is broken (not JSON, not an object, or its
+// `clients`, `repos` or `boards` there but not an object), which no write overwrites.
+export async function settingsForWrite(): Promise<Obj | null> {
+  let file: unknown = {};
+  try {
+    file = JSON.parse(await readFile(settingsFile(), "utf8"));
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== "ENOENT") return null;
+  }
+  return isObj(file) && [file.clients, file.repos, file.boards].every((v) => v === undefined || isObj(v)) ? file : null;
+}
+
+// Reads settings.json (settingsForWrite), lets `edit` change it and writes it back; a broken file is invalid_settings
+// and stays as it is.
+export function updateSettings(edit: (file: Obj) => Obj): Promise<{ ok: true } | { error: "invalid_settings" }> {
   const run = queue.then(async () => {
-    let file: unknown = {};
-    try {
-      file = JSON.parse(await readFile(settingsFile(), "utf8"));
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== "ENOENT") return { error: "invalid_settings" as const };
-    }
-    if (!isObj(file) || [file.clients, file.repos].some((v) => v !== undefined && !isObj(v))) return { error: "invalid_settings" as const };
+    const file = await settingsForWrite();
+    if (!file) return { error: "invalid_settings" as const };
     await writeAtomic(settingsFile(), `${JSON.stringify(edit(file), null, 2)}\n`);
     return { ok: true as const };
   });
@@ -183,11 +200,31 @@ function update(edit: (file: Obj) => Obj): Promise<{ ok: true } | { error: "inva
   return run;
 }
 
-const isAccount = async (account: unknown) => typeof account === "string" && (await listAccounts()).some((a) => a.name === account);
+export const isAccount = async (account: unknown) => typeof account === "string" && (await listAccounts()).some((a) => a.name === account);
+
+// The fields a client and a board share, checked: onPrOpen an installed skill or null (saved as `{ skill }`),
+// maxParallel an integer 1..10, autoIntake a boolean. Only the given ones.
+export async function sharedFields(input: { maxParallel?: unknown; autoIntake?: unknown; onPrOpen?: unknown }): Promise<{ fields: Obj } | { error: "bad_input" | "unknown_skill" }> {
+  const fields: Obj = {};
+  const { maxParallel: n, autoIntake, onPrOpen: skill } = input;
+  if (skill !== undefined) {
+    if (skill !== null && (typeof skill !== "string" || !(await readSkills()).some((s) => s.name === skill))) return { error: "unknown_skill" };
+    fields.onPrOpen = { skill };
+  }
+  if (n !== undefined) {
+    if (typeof n !== "number" || !Number.isInteger(n) || n < 1 || n > 10) return { error: "bad_input" };
+    fields.maxParallel = n;
+  }
+  if (autoIntake !== undefined) {
+    if (typeof autoIntake !== "boolean") return { error: "bad_input" };
+    fields.autoIntake = autoIntake;
+  }
+  return { fields };
+}
 
 // An absolute or ~/ path of an existing folder, normalized; null for anything else (`/`, the home, a file). A repo the
 // account already has may stay even when its folder is gone: removing or adding another one must not fail on it.
-function repoPath(v: unknown, saved: string[]): string | null {
+export function repoPath(v: unknown, saved: string[]): string | null {
   if (typeof v !== "string" || !(v.startsWith("/") || v.startsWith("~/"))) return null;
   const path = normRepo(v);
   if (!path || path === normRepo(homedir())) return null;
@@ -211,20 +248,10 @@ export async function saveClient(input: {
 }): Promise<{ ok: true } | { error: SaveError }> {
   if (!canSend(input.headers)) return { error: "forbidden" };
   if (!(await isAccount(input.account))) return { error: "unknown_account" };
-  const fields: Obj = {};
-  const { maxParallel: n, autoIntake, repos, onPrOpen: skill } = input;
-  if (skill !== undefined) {
-    if (skill !== null && (typeof skill !== "string" || !(await readSkills()).some((s) => s.name === skill))) return { error: "unknown_skill" };
-    fields.onPrOpen = { skill };
-  }
-  if (n !== undefined) {
-    if (typeof n !== "number" || !Number.isInteger(n) || n < 1 || n > 10) return { error: "bad_input" };
-    fields.maxParallel = n;
-  }
-  if (autoIntake !== undefined) {
-    if (typeof autoIntake !== "boolean") return { error: "bad_input" };
-    fields.autoIntake = autoIntake;
-  }
+  const shared = await sharedFields(input);
+  if ("error" in shared) return shared;
+  const { fields } = shared;
+  const { repos } = input;
   if (repos !== undefined) {
     if (!Array.isArray(repos) || repos.length > 30) return { error: "bad_input" };
     const saved = (await readClientSettings()).client(input.account).repos.map(normRepo);
@@ -233,7 +260,7 @@ export async function saveClient(input: {
     fields.repos = [...new Set(paths)];
   }
   if (!Object.keys(fields).length) return { error: "bad_input" };
-  return update((file) => {
+  return updateSettings((file) => {
     const clients = own(file, "clients");
     return { ...file, clients: { ...clients, [input.account]: { ...own(clients, input.account), ...fields } } };
   });
