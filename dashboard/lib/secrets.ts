@@ -1,10 +1,10 @@
 // The only module that touches the Linear token file: JIDOKA_SECRETS, else ~/.config/jidoka/secrets.json, outside the
 // repository and the workflows root. Shape: `{ "linear": { "<account>": "<token>" } }`. The folder is 0700, the file
 // 0600, and a file that group or others can read is refused. Nothing here logs, and no error carries a token.
+import { existsSync } from "node:fs";
 import { mkdir, open, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { expandHome } from "./paths";
 
 export type TokenStatus = { set: boolean; last4: string | null; problem: "broken" | "permissions" | null };
@@ -108,11 +108,16 @@ export async function linearTokenStatus(account: string): Promise<TokenStatus> {
   return { set: !!token, last4: token && token.length > 4 ? token.slice(-4) : null, problem };
 }
 
+// The repository's bin folder: JIDOKA_BIN, else <cwd>/../bin, since the server and the scheduler both run in dashboard/.
+// Not import.meta.url: a Next server bundle moves it.
+const binDir = () => expandHome(process.env.JIDOKA_BIN || join(process.cwd(), "..", "bin"));
+
 // The commands a session of this account runs at start to set its variables (openSession envFrom): LINEAR_API_KEY from
 // bin/jidoka-secret.mjs when the account has a usable token. Never the token itself: a value would be in the hc command
-// line, which herdr-core keeps and `ps` shows. Only the runner (tsx) calls this: a Next bundle moves import.meta.url.
+// line, which herdr-core keeps and `ps` shows. No script at that path gives {}: a session without the variable beats a
+// start command that points at nothing.
 export async function sessionEnvFrom(account: string): Promise<Record<string, string[]>> {
-  if (!(await linearToken(account))) return {};
-  const script = fileURLToPath(new URL("../../bin/jidoka-secret.mjs", import.meta.url));
+  const script = join(binDir(), "jidoka-secret.mjs");
+  if (!existsSync(script) || !(await linearToken(account))) return {};
   return { LINEAR_API_KEY: [process.execPath, script, "linear", account] };
 }
