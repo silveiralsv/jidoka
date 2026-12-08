@@ -98,13 +98,16 @@ async function build(t: Listed, ctx: Ctx): Promise<{ chat: Chat; got: Got | null
   // `where` is "<space> / <tab>".
   const where = t.where ?? "";
   const cut = where.indexOf(" / ");
+  const space = cut >= 0 ? where.slice(0, cut) : null;
+  const tab = cut >= 0 ? where.slice(cut + 3) : "";
   const state = got?.status?.state ?? t.status;
   // An open ask of its work order needs the person, whatever the terminal is doing.
   const asked = !!ticket && ctx.states.some((s) => s.ticket === ticket && s.asks.length > 0);
   const chat: Chat = {
     id: t.address,
-    title: (cut >= 0 ? where.slice(cut + 3) : "") || got?.title || t.name || t.address,
-    space: cut >= 0 ? where.slice(0, cut) : null,
+    // A tab the person opened by hand has only a number for a name: the session's own title says more.
+    title: (/^\d+$/.test(tab) ? "" : tab) || got?.title || t.name || (tab && space ? `${space} · ${tab}` : t.address),
+    space,
     role: ROLES.find((r) => r === labels.role) ?? null,
     ticket,
     account: term?.account ?? (got ? accountOfArgv(got.argv ?? [], ctx.accounts) : null),

@@ -509,6 +509,47 @@ describe("listChats", () => {
     expect(list.t370).toMatchObject({ title: "t370", space: null });
   });
 
+  // Herdr names a tab the user opened by hand with a bare number ("1", "2", "7"): that name says nothing, so the title
+  // falls back to the terminal's own title, then its hc name, then `<space> · <tab number>`.
+  describe("a tab whose name is only digits (opened by hand in Herdr)", () => {
+    const numbered = (address: string, where: string, o: { name?: string; title?: string; get?: "fail" } = {}): Term => ({
+      ls: { address, agent: "claude-code", cwd: CWD_ALFA, ...(o.name ? { name: o.name } : {}), state: "live", status: "idle", turn: 1, where },
+      get:
+        o.get ??
+        ({ address, argv: ["claude"], cwd: CWD_ALFA, labels: {}, name: o.name ?? null, state: "live", status: { state: "idle" }, title: o.title ?? "" } as Record<string, unknown>),
+    });
+    const list = async (terms: Term[]) => {
+      files();
+      fake(terms);
+      return byId((await (await chats()).listChats()) as Chat[]);
+    };
+
+    it("RF7: a numbered tab with a terminal title gets the terminal title", async () => {
+      const l = await list([numbered("t380", "app-alfa / 2", { name: "chat-chat-m5", title: "✳ Issues of the project" })]);
+      expect(l.t380).toMatchObject({ title: "✳ Issues of the project", space: "app-alfa" });
+    });
+
+    it("RF7: a numbered tab without a terminal title gets the terminal's hc name", async () => {
+      const l = await list([numbered("t381", "app-alfa / 7", { name: "chat-chat-m6" })]);
+      expect(l.t381).toMatchObject({ title: "chat-chat-m6", space: "app-alfa" });
+    });
+
+    it("RF7: a numbered tab with neither gets `<space> · <tab number>`, so two numbered tabs in different spaces differ", async () => {
+      const l = await list([numbered("t382", "app-alfa / 2", { get: "fail" }), numbered("t383", "app-beta / 2")]);
+      expect(l.t382).toMatchObject({ title: "app-alfa · 2", space: "app-alfa" });
+      expect(l.t383).toMatchObject({ title: "app-beta · 2", space: "app-beta" });
+    });
+
+    it("RF7: a tab name that is not only digits wins over the terminal title", async () => {
+      const l = await list([
+        numbered("t384", "app-alfa / ACM-398 send invoice emails", { name: "lead-acm-398", title: "✳ ACM-398" }),
+        numbered("t385", "app-alfa / 2nd try", { title: "✳ Retry" }),
+      ]);
+      expect(l.t384).toMatchObject({ title: "ACM-398 send invoice emails", space: "app-alfa" });
+      expect(l.t385).toMatchObject({ title: "2nd try", space: "app-alfa" });
+    });
+  });
+
   it("RF7: role and ticket come from the labels; a terminal without labels has null for both", async () => {
     files();
     fake();
