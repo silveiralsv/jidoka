@@ -1,6 +1,8 @@
 // Herdr spaces, tabs and sessions: their names, and the commands that open, find, list, rename and close them.
 // Spaces and tabs belong to the app (`herdr-app`); a session is a herdr-core terminal (`hc run`) in a space's tab.
 // Every command goes through the runner of sources/herdr.ts (setRunner swaps it in the tests). Never --force.
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { expandHome } from "./paths";
 import { hc, isLocal, runCommand } from "./sources/herdr";
@@ -9,6 +11,33 @@ import { hc, isLocal, runCommand } from "./sources/herdr";
 const app = () => process.env.JIDOKA_HERDR_APP || "herdr-app";
 
 export type Role = "planner" | "lead" | "chat";
+
+// The first line of an error, without the command line of a failed `hc run`: it carries the prompt and the env. Any
+// other `KEY=value` left in it becomes `KEY=***`: the value could be a token.
+export const reasonOf = (e: unknown) =>
+  (e instanceof Error ? e.message : String(e))
+    .split(/\r?\n/)[0]
+    .replace(/Command failed:.*/, "command failed")
+    .replace(/\b([A-Z_][A-Z0-9_]*)=\S+/g, "$1=***")
+    .trim();
+
+// <workflows>/.runner/spaces.json: root work order -> the Herdr space its Planner and Leads open in. Written by the
+// scheduler and by the dashboard's Planejar.
+// ponytail: read-modify-write; two processes that add an entry in the same instant can lose one (a lock file if it bites).
+const spacesFile = (workflows: string) => join(workflows, ".runner", "spaces.json");
+export async function readSpaces(workflows: string): Promise<Record<string, string>> {
+  try {
+    return JSON.parse(await readFile(spacesFile(workflows), "utf8"));
+  } catch {
+    return {};
+  }
+}
+export async function writeSpaces(workflows: string, map: Record<string, string>) {
+  await mkdir(join(workflows, ".runner"), { recursive: true });
+  const tmp = `${spacesFile(workflows)}.${process.pid}.tmp`;
+  await writeFile(tmp, `${JSON.stringify(map, null, 2)}\n`);
+  await rename(tmp, spacesFile(workflows));
+}
 
 // The first tab of a work order's space, where the Planner runs.
 export const PLAN_TAB = "plano";

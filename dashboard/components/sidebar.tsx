@@ -1,6 +1,7 @@
 "use client";
 // The app shell: from md a left sidebar (logo, nav, the clients as filters of the Work orders list, the week limit of
-// each account and the language); below md a tab bar fixed at the bottom (Costs is reached from Settings there).
+// each account and the language); below md a tab bar fixed at the bottom (Costs and the language are on the Settings
+// page there).
 import { GlobeIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -19,10 +20,12 @@ const NAV = [
   ["/chats", "nav.chats"],
   ["/costs", "nav.costs"],
   ["/settings", "nav.settings"],
+  ["/notifications", "nav.notifications"],
 ] as const;
 const TABS = [
   ["/work-orders", "nav.workOrders"],
   ["/chats", "nav.chats"],
+  ["/notifications", "nav.notificationsShort"],
   ["/settings", "nav.settingsShort"],
 ] as const;
 
@@ -31,7 +34,20 @@ const useActive = () => {
   return (path: string) => pathname === path || pathname.startsWith(`${path}/`);
 };
 
-export function Sidebar({ total, chats, clients, bars }: { total: number; chats: number; clients: { name: string | null; count: number }[]; bars: AccountBar[] }) {
+// `unread`: the unread notifications badge (a server component in Suspense), next to Notificações.
+export function Sidebar({
+  total,
+  chats,
+  clients,
+  bars,
+  unread,
+}: {
+  total: number;
+  chats: number;
+  clients: { name: string | null; count: number }[];
+  bars: AccountBar[];
+  unread?: React.ReactNode;
+}) {
   const { t } = useI18n();
   const active = useActive();
   const onList = usePathname() === "/work-orders";
@@ -63,6 +79,7 @@ export function Sidebar({ total, chats, clients, bars }: { total: number; chats:
               {t(key)}
               {path === "/work-orders" && <span className="font-mono text-xs leading-4 font-normal text-muted-foreground">{total}</span>}
               {path === "/chats" && <span className="font-mono text-xs leading-4 font-normal text-muted-foreground">{chats}</span>}
+              {path === "/notifications" && unread}
             </Link>
           ))}
         </nav>
@@ -94,7 +111,7 @@ export function Sidebar({ total, chats, clients, bars }: { total: number; chats:
   );
 }
 
-export function TabBar({ chats }: { chats: number }) {
+export function TabBar({ chats, unread }: { chats: number; unread?: React.ReactNode }) {
   const { t } = useI18n();
   const active = useActive();
   return (
@@ -104,19 +121,19 @@ export function TabBar({ chats }: { chats: number }) {
           key={path}
           href={path}
           prefetch={false}
-          className={cn("flex h-full flex-1 items-center justify-center text-center text-[13px] leading-4 text-muted-foreground", active(path) && "font-semibold text-foreground")}
+          className={cn("flex h-full flex-1 items-center justify-center gap-1 text-center text-[13px] leading-4 whitespace-nowrap text-muted-foreground", active(path) && "font-semibold text-foreground")}
         >
           {t(key)}
           {path === "/chats" && ` · ${chats}`}
+          {path === "/notifications" && unread}
         </Link>
       ))}
-      <LanguageSelect short />
     </nav>
   );
 }
 
 // `short`: the trigger shows the language code ("PT", "EN") instead of the item label.
-function LanguageSelect({ short = false }: { short?: boolean }) {
+export function LanguageSelect({ short = false }: { short?: boolean }) {
   const { t, locale } = useI18n();
   const router = useRouter();
   const [, startTransition] = useTransition();

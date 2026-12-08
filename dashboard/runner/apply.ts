@@ -2,11 +2,10 @@
 // start_lead goes worktree -> space -> state file -> session, so a failure before the session writes nothing, and a
 // failed session puts the work order back to `ready`.
 import { existsSync } from "node:fs";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Account } from "../lib/accounts";
-import { spaceName, tabName, terminalName, type closeTab, type findSession, type listSpaces, type openSession, type openSpace } from "../lib/herdr";
+import { readSpaces, reasonOf, spaceName, tabName, terminalName, writeSpaces, type closeTab, type findSession, type listSpaces, type openSession, type openSpace } from "../lib/herdr";
 import { hc } from "../lib/sources/herdr";
 import type { Run } from "../lib/sources/run";
 import { stateByTicket, type State } from "../lib/sources/states";
@@ -33,31 +32,6 @@ export type ApplyCtx = {
   closeTab: typeof closeTab;
   run: Run;
 };
-
-// The first line of an error, without the command line of a failed `hc run`: it carries the prompt and the env. Any
-// other `KEY=value` left in it becomes `KEY=***`: the value could be a token.
-export const reasonOf = (e: unknown) =>
-  (e instanceof Error ? e.message : String(e))
-    .split(/\r?\n/)[0]
-    .replace(/Command failed:.*/, "command failed")
-    .replace(/\b([A-Z_][A-Z0-9_]*)=\S+/g, "$1=***")
-    .trim();
-
-// <workflows>/.runner/spaces.json: root work order -> the Herdr space its Leads open in.
-const spacesFile = (ctx: ApplyCtx) => join(ctx.workflows, ".runner", "spaces.json");
-async function readSpaces(ctx: ApplyCtx): Promise<Record<string, string>> {
-  try {
-    return JSON.parse(await readFile(spacesFile(ctx), "utf8"));
-  } catch {
-    return {};
-  }
-}
-async function writeSpaces(ctx: ApplyCtx, map: Record<string, string>) {
-  await mkdir(join(ctx.workflows, ".runner"), { recursive: true });
-  const tmp = `${spacesFile(ctx)}.${process.pid}.tmp`;
-  await writeFile(tmp, `${JSON.stringify(map, null, 2)}\n`);
-  await rename(tmp, spacesFile(ctx));
-}
 
 // `<repo>-<slug>`, as the CTO made it: reused when it exists, else a detached checkout of the origin's default branch.
 async function worktree(ctx: ApplyCtx, repo: string, path: string) {
@@ -99,14 +73,14 @@ async function startLead(ticket: string, ctx: ApplyCtx) {
   await worktree(ctx, repo, wt);
 
   // The root's space while the app still has it, else a new one; its placeholder tab closes once the Lead is in.
-  const map = await readSpaces(ctx);
+  const map = await readSpaces(ctx.workflows);
   let space = map[root];
   let placeholder: string | null = null;
   if (!space || !(await ctx.listSpaces()).some((x) => x.id === space)) {
     const opened = await ctx.openSpace({ name: spaceName(client, rootTitle), folder: repo });
     space = opened.space;
     placeholder = opened.tab;
-    await writeSpaces(ctx, { ...map, [root]: space });
+    await writeSpaces(ctx.workflows, { ...map, [root]: space });
   }
 
   await ctx.updateState(stateFile, { fields: { lead: name, worktree: wt, status: "running" }, log: `lead started: ${name}` }, ctx.now);

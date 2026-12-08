@@ -1,81 +1,22 @@
 // The Settings tab: per repository (one CTO per repo), the skill a Lead runs when it opens a pull request, or the
 // default (the Lead's own pr-watch loop). Kept in <workflows root>/settings.json, the only file the dashboard writes.
 // A save tells the live CTO of that repo with `hc send`; its address comes from hc on the server, never from the request.
-import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { basename, dirname, join } from "node:path";
+import { readFile } from "node:fs/promises";
+import { basename } from "node:path";
 import { canSend } from "./auth";
+import { readSkills, settingsFile, writeAtomic } from "./client-settings";
 import { IDLE } from "./data";
 
 const NO_LEAD = new Set(["ready", "running", "planning", "designing", "waiting_approval"]);
-import { skillsRoot, workflowsRoot } from "./paths";
 import { listCtos, sendText } from "./sources/herdr";
 import { readStates } from "./sources/states";
 
-export type Skill = { name: string; description: string };
 export type SettingsError = "forbidden" | "unknown_skill" | "not_found" | "invalid_settings";
 type Obj = Record<string, unknown>;
-
-export const settingsFile = () => join(workflowsRoot(), "settings.json");
 
 const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
 const own = (o: Obj, key: string): Obj => (Object.hasOwn(o, key) && isObj(o[key]) ? (o[key] as Obj) : {});
 const str = (v: unknown) => (typeof v === "string" ? v : null);
-
-function unquote(v: string): string {
-  if (/^".*"$/.test(v)) {
-    try {
-      return JSON.parse(v) as string;
-    } catch {
-      return v.slice(1, -1);
-    }
-  }
-  return /^'.*'$/.test(v) ? v.slice(1, -1).replace(/''/g, "'") : v;
-}
-
-// The top-level keys of a SKILL.md frontmatter. A value may go on over indented lines (a plain scalar, or a `>` / `|`
-// block): they join into one line. Surrounding quotes are removed.
-export function frontmatter(text: string): Record<string, string> {
-  const out: Record<string, string> = {};
-  let key: string | null = null;
-  for (const line of /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)?.[1].split(/\r?\n/) ?? []) {
-    const kv = /^([\w-]+):\s*(.*)$/.exec(line);
-    if (kv) {
-      key = kv[1];
-      out[key] = /^[>|][-+0-9]*$/.test(kv[2].trim()) ? "" : kv[2].trim();
-    } else if (key && (line.trim() === "" || /^\s/.test(line))) out[key] = `${out[key]} ${line.trim()}`.trim();
-    else key = null;
-  }
-  for (const k of Object.keys(out)) out[k] = unquote(out[k]);
-  return out;
-}
-
-// Every <root>/<dir>/SKILL.md (a symlinked dir is followed; a broken one, or a dir without SKILL.md, is skipped),
-// sorted by name. The name is the frontmatter `name`, else the dir name; the first of two equal names wins.
-async function readSkills(): Promise<Skill[]> {
-  const root = skillsRoot();
-  let dirs: string[];
-  try {
-    dirs = await readdir(root);
-  } catch {
-    return [];
-  }
-  const found = await Promise.all(
-    dirs
-      .filter((d) => !d.startsWith("."))
-      .sort()
-      .map(async (dir) => {
-        try {
-          const fm = frontmatter(await readFile(join(root, dir, "SKILL.md"), "utf8"));
-          return { name: fm.name || dir, description: fm.description ?? "" };
-        } catch {
-          return null;
-        }
-      }),
-  );
-  const skills = new Map<string, Skill>();
-  for (const s of found) if (s && !skills.has(s.name)) skills.set(s.name, s);
-  return [...skills.values()].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-}
 
 // settings.json: {} when it does not exist; null when it is not a JSON object (or its `repos` is not one), or
 // cannot be read. A null file is never overwritten.
@@ -121,19 +62,6 @@ export async function getSettings() {
     skills,
     settingsError: file ? null : ("invalid_json" as const),
   };
-}
-
-// Writes a temp file in the same dir, then renames it over `path`: a reader sees the old file or the new one.
-async function writeAtomic(path: string, text: string) {
-  await mkdir(dirname(path), { recursive: true });
-  const tmp = `${path}.${process.pid}.${Date.now()}.tmp`;
-  try {
-    await writeFile(tmp, text, { flag: "wx" });
-    await rename(tmp, path);
-  } catch (e) {
-    await rm(tmp, { force: true });
-    throw e;
-  }
 }
 
 const loginOf = (headers: Headers | Record<string, string>) =>

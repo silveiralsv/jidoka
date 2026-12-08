@@ -1,15 +1,19 @@
-// The Work orders list: the six statuses as tabs (?status), the clients as filters (?client, in the sidebar; below md
-// a select), and the top-level work orders grouped by client. Every row opens its work order. Below md the week limit
-// of each account sits under the title (the sidebar shows it from md).
+// The Work orders list: the "Planejar" bar (?plan=<url>&account=<name> fills it, from the Notificações page), the six
+// statuses as tabs (?status), the clients as filters (?client, in the sidebar; below md a select), and the top-level
+// work orders grouped by client. Every row opens its work order. Below md the week limit of each account sits under
+// the title (the sidebar shows it from md).
 import Link from "next/link";
+import { PlanBar } from "@/components/plan-bar";
 import { QuerySelect } from "@/components/query-controls";
 import { WeekBars } from "@/components/usage-bars";
 import { WorkOrderRow } from "@/components/work-order-row";
 import { accountBars } from "@/lib/chat-view";
+import { getClientSettings } from "@/lib/client-settings";
 import { getI18n } from "@/lib/i18n/server";
+import { EFFORTS } from "@/lib/intake";
+import { readLimits } from "@/lib/usage-limits";
 import { href, readQuery, type SearchParams } from "@/lib/query";
 import { STATUSES } from "@/lib/status";
-import { readLimits } from "@/lib/usage-limits";
 import { cn } from "@/lib/utils";
 import { boardOf, listWorkOrders, type WorkOrder } from "@/lib/work-orders";
 
@@ -21,7 +25,10 @@ const reposOf = (rows: WorkOrder[]): string => {
 
 export default async function WorkOrdersPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const query = readQuery(await searchParams);
-  const [{ t }, list, limits] = await Promise.all([getI18n(), listWorkOrders(), readLimits()]);
+  const [{ t }, list, settings, limits] = await Promise.all([getI18n(), listWorkOrders(), getClientSettings(), readLimits()]);
+  const week = new Map(limits.map((l) => [l.account, l.week?.used ?? null]));
+  const planAccounts = settings.accounts.map((a) => ({ name: a.name, repos: a.repos.map((r) => r.path), week: week.get(a.name) ?? null, workspace: a.linear.workspace }));
+  const plan = query.get("plan");
   const b = boardOf(list, query);
   const c = b.counts;
   const client = query.client === "all" ? null : (query.client ?? "none"); // the ?client of the links
@@ -41,6 +48,13 @@ export default async function WorkOrdersPage({ searchParams }: { searchParams: P
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 md:items-baseline">
           <h1 className="text-[28px] leading-[34px] font-semibold tracking-[-0.02em] md:text-[30px] md:leading-9">{t("nav.workOrders")}</h1>
+          {/* Below md it shows the Planejar bar: the checkbox right after this row is its switch. */}
+          <label
+            htmlFor="plan-open"
+            className="flex h-9 shrink-0 cursor-pointer items-center rounded-full bg-primary px-4 text-[15px] leading-5 font-medium text-primary-foreground md:hidden"
+          >
+            {t("planLink.open")}
+          </label>
           <QuerySelect
             param="client"
             value={query.client === "all" ? "all" : (query.client ?? "none")}
@@ -56,6 +70,14 @@ export default async function WorkOrdersPage({ searchParams }: { searchParams: P
         <div className="md:hidden">
           <WeekBars bars={accountBars(limits)} t={t} compact />
         </div>
+        <input id="plan-open" type="checkbox" defaultChecked={!!plan} className="peer sr-only md:hidden" />
+        <PlanBar
+          accounts={planAccounts}
+          efforts={EFFORTS}
+          initialUrl={plan}
+          initialAccount={query.get("account") || null}
+          className="hidden peer-checked:flex md:flex"
+        />
         <nav className="flex flex-wrap gap-1.5 md:flex-nowrap md:gap-5 md:border-b">
           {(["all", ...STATUSES] as const).map((s) => {
             const n = c[s];

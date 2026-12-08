@@ -5,6 +5,9 @@ import { canSend } from "@/lib/auth";
 import { openChat, sendToChat, type Quote } from "@/lib/chats";
 import { sendReply } from "@/lib/reply";
 import { saveRepoSetting } from "@/lib/settings";
+import { clearLinearToken, saveClient, saveLinearToken, saveRepoSkill } from "@/lib/client-settings";
+import { intakeDeps, planFromLink } from "@/lib/intake";
+import { resolveLink } from "@/lib/plan-link";
 
 // The input of a client: an object or nothing, each field a string or "".
 const fields = (input: unknown) => (input && typeof input === "object" ? (input as Record<string, unknown>) : {});
@@ -74,5 +77,66 @@ export async function startChat(input: { account: string; repo: string; title: s
     headers: h,
   });
   logSend(h, { open: str(i.account), repo: str(i.repo), chars: text.trim().length, ...("ok" in result ? { chat: result.id } : {}) }, result);
+  return result;
+}
+
+// ---------- Planejar, Configurações (JIDOKA-ENXUTO P8, P11, P12) ----------
+// Each takes one object; the owner check is the first step of each. One log line per call: the result and the account
+// or the link's host and ticket, never a title, a URL's query string or any part of a token.
+
+const opt = (v: unknown) => (typeof v === "string" && v ? v : undefined);
+const hostOf = (url: string) => (URL.canParse(url) ? new URL(url).host : "");
+const asResult = (r: object) => ("error" in r ? (r as { error: string }) : { ok: true as const });
+
+// What a pasted link is: ticket, title, kind, the account it suggests. Nothing is written.
+export async function resolvePlanLink(input: { url: string }) {
+  const h = Object.fromEntries(await headers());
+  const url = str(input?.url);
+  const result = canSend(h) ? await resolveLink(url, intakeDeps()) : { error: "forbidden" as const };
+  logSend(h, { action: "resolvePlanLink", host: hostOf(url), ...("ticket" in result ? { ticket: result.ticket } : {}) }, asResult(result));
+  return result;
+}
+
+// Creates the work order of a link and opens its Planner on the chosen account (lib/intake.ts).
+export async function planLink(input: { url: string; account: string; repo: string; model?: string; effort?: string }) {
+  const h = Object.fromEntries(await headers());
+  const url = str(input?.url);
+  const account = str(input?.account);
+  const result = await planFromLink({ url, account, repo: str(input?.repo), model: opt(input?.model), effort: opt(input?.effort), headers: h });
+  logSend(h, { action: "planLink", host: hostOf(url), account, ...("id" in result ? { ticket: result.id } : {}) }, asResult(result));
+  return result;
+}
+
+export async function saveClientSettings(input: { account: string; maxParallel?: number; autoIntake?: boolean; repos?: string[] }) {
+  const h = Object.fromEntries(await headers());
+  const account = str(input?.account);
+  const result = await saveClient({ account, maxParallel: input?.maxParallel, autoIntake: input?.autoIntake, repos: input?.repos, headers: h });
+  logSend(h, { setting: "client", account, fields: Object.keys(input ?? {}).filter((k) => k !== "account").join(",") }, result);
+  return result;
+}
+
+export async function saveRepoSkillSetting(input: { repo: string; skill: string | null }) {
+  const h = Object.fromEntries(await headers());
+  const repo = str(input?.repo);
+  const skill = input?.skill == null ? null : String(input.skill);
+  const result = await saveRepoSkill({ repo, skill, headers: h });
+  logSend(h, { setting: "onPrOpen", repo: repo.split("/").at(-1) ?? "", skill: skill ?? "none" }, result);
+  return result;
+}
+
+// The token goes to Linear (viewer) and to the secrets file; it never comes back and is never logged.
+export async function saveLinearTokenSetting(input: { account: string; token: string }) {
+  const h = Object.fromEntries(await headers());
+  const account = str(input?.account);
+  const result = await saveLinearToken({ account, token: str(input?.token), headers: h });
+  logSend(h, { setting: "linearToken", account }, asResult(result));
+  return result;
+}
+
+export async function clearLinearTokenSetting(input: { account: string }) {
+  const h = Object.fromEntries(await headers());
+  const account = str(input?.account);
+  const result = await clearLinearToken({ account, headers: h });
+  logSend(h, { setting: "linearToken", account, cleared: true }, result);
   return result;
 }

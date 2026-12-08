@@ -1,73 +1,57 @@
-// The Settings tab: per repository, the skill a Lead runs when it opens a pull request (default: its pr-watch loop).
-// Only the owner saves; a save tells that repo's live CTO. Below md it also links to Costs.
+// Configurações, per client (an account of this machine): one tab per account (?account=<name>), then that account's
+// settings (components/client-settings-form.tsx). Only the owner saves; anyone else sees them read only. Below md the
+// top row also holds the language and the link to Costs: the phone's tab bar has neither.
 import { homedir } from "node:os";
 import { headers } from "next/headers";
 import Link from "next/link";
-import { SettingsRows, type SettingsRow } from "@/components/settings-client";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { ClientSettingsForm } from "@/components/client-settings-form";
+import { LanguageSelect } from "@/components/sidebar";
 import { canSend } from "@/lib/auth";
+import { getClientSettings } from "@/lib/client-settings";
 import { getI18n } from "@/lib/i18n/server";
-import { skillsRoot } from "@/lib/paths";
 import { href, readQuery, type SearchParams } from "@/lib/query";
-import { getSettings, settingsFile } from "@/lib/settings";
-
-const tilde = (p: string) => (p.startsWith(`${homedir()}/`) ? `~${p.slice(homedir().length)}` : p);
+import { cn } from "@/lib/utils";
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  const [{ t, fmt }, s, h, sp] = await Promise.all([getI18n(), getSettings(), headers(), searchParams]);
+  const [{ t }, s, h, sp] = await Promise.all([getI18n(), getClientSettings(), headers(), searchParams]);
   const owner = canSend(Object.fromEntries(h));
-  const now = new Date();
-  // "changed <when>" is formatted here, on the server, so the client never formats a date while it hydrates.
-  const rows: SettingsRow[] = s.repos.map((r) => {
-    const at = r.updated ? new Date(r.updated) : null;
-    return {
-      repo: r.repo,
-      leads: r.cto ? r.cto.leads : null,
-      skill: r.onPrOpen.skill,
-      changed: at && !Number.isNaN(at.getTime()) ? t("settings.changed", { when: fmt.when(at, now) }) : null,
-    };
-  });
-  const title = "text-2xl leading-[30px] font-bold tracking-tight";
+  const query = readQuery(sp);
+  const want = query.get("account");
+  const current = s.accounts.find((a) => a.name === want) ?? s.accounts[0];
 
   return (
-    <>
-      <div className="-mx-4 -mt-4 flex flex-col gap-1.5 border-b px-4 pt-4 pb-4 md:hidden">
-        <div className="flex items-center justify-between gap-3">
-          <Link href={href("/", readQuery(sp))} prefetch={false} className="w-fit text-sm leading-[18px] text-auto">
-            ‹ jidoka
-          </Link>
-          {/* The phone's tab bar has no Costs: it is reached from here. */}
-          <Link href={href("/costs", readQuery(sp))} prefetch={false} className="w-fit text-sm leading-[18px] text-auto">
-            {t("settings.costs")} ›
-          </Link>
-        </div>
-        <h1 className={title}>{t("settings.title")}</h1>
-        <p className="text-[13px] leading-[19px] text-neutral-600">{t("settings.introPhone")}</p>
+    <div className="flex min-w-0 flex-col gap-5 md:gap-6">
+      <div className="flex items-center justify-between gap-3 md:hidden">
+        <LanguageSelect short />
+        <Link href={href("/costs", query)} prefetch={false} className="w-fit text-sm leading-[18px] text-auto">
+          {t("settings.costs")} ›
+        </Link>
       </div>
-      <div className="flex w-full max-w-[1040px] flex-col gap-3 md:gap-6 md:p-2">
-        <div className="hidden flex-col gap-1.5 md:flex">
-          <h1 className={title}>{t("settings.title")}</h1>
-          <p className="text-sm leading-5 text-neutral-600">{t("settings.intro")}</p>
-        </div>
-        {s.settingsError && (
-          <Alert variant="destructive">
-            <AlertDescription>{t("settings.invalidJson", { file: tilde(settingsFile()) })}</AlertDescription>
-          </Alert>
-        )}
-        {!owner && <p className="text-[13px] leading-5 text-muted-foreground">{t("settings.readOnly")}</p>}
-        <section className="flex flex-col gap-3 md:gap-0 md:overflow-clip md:rounded-xl md:border">
-          <header className="hidden flex-col gap-0.5 border-b bg-primary-foreground px-5 py-4 md:flex">
-            <h2 className="text-[15px] leading-[18px] font-semibold">{t("settings.onPrOpen.title")}</h2>
-            <p className="text-[13px] leading-4 text-muted-foreground">{t("settings.onPrOpen.hint")}</p>
-          </header>
-          {rows.length ? (
-            <SettingsRows rows={rows} skills={s.skills} canEdit={owner && !s.settingsError} />
-          ) : (
-            <p className="text-sm text-muted-foreground md:px-5 md:py-4">{t("settings.empty")}</p>
-          )}
-        </section>
-        <p className="hidden text-[13px] leading-5 text-muted-foreground md:block">{t("settings.footer", { dir: tilde(skillsRoot()) })}</p>
-      </div>
-    </>
+      <h1 className="text-[28px] leading-[34px] font-semibold tracking-[-0.02em] md:text-[30px] md:leading-9">{t("settings.title")}</h1>
+      {current ? (
+        <>
+          <nav className="flex flex-wrap gap-x-[22px] border-b">
+            {s.accounts.map((a) => (
+              <Link
+                key={a.name}
+                href={`/settings?account=${encodeURIComponent(a.name)}`}
+                prefetch={false}
+                aria-current={a === current ? "page" : undefined}
+                className={cn(
+                  "-mb-px border-b-2 pb-2.5 font-mono text-[13px] leading-5 whitespace-nowrap",
+                  a === current ? "border-foreground font-medium text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {a.name}
+              </Link>
+            ))}
+          </nav>
+          {!owner && <p className="text-[13px] leading-5 text-muted-foreground">{t("settings.readOnly")}</p>}
+          <ClientSettingsForm key={current.name} account={current} skills={s.skills} canEdit={owner} home={homedir()} />
+        </>
+      ) : (
+        <p className="text-sm text-muted-foreground">{t("settings.noAccounts")}</p>
+      )}
+    </div>
   );
 }

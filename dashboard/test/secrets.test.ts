@@ -248,7 +248,7 @@ describe("linearTokenStatus", () => {
     writeSecrets({ linear: { "claude-acme": TOKEN } });
     const st = await (await secrets()).linearTokenStatus("claude-acme");
 
-    expect(st).toEqual({ set: true, last4: "WXYZ", problem: null });
+    expect(st).toEqual({ set: true, last4: "WXYZ", workspace: null, problem: null });
   });
 
   it("AC23: nothing the status returns holds more than the last 4 characters of the token", async () => {
@@ -263,32 +263,32 @@ describe("linearTokenStatus", () => {
       writeSecrets({ linear: { "claude-acme": short } });
       const st = await (await secrets()).linearTokenStatus("claude-acme");
 
-      expect(st).toEqual({ set: true, last4: null, problem: null });
+      expect(st).toEqual({ set: true, last4: null, workspace: null, problem: null });
       expect(JSON.stringify(st)).not.toContain(short);
     });
 
   it("AC23: a token of 5 characters shows its last 4", async () => {
     writeSecrets({ linear: { "claude-acme": "VWXYZ" } });
-    expect(await (await secrets()).linearTokenStatus("claude-acme")).toEqual({ set: true, last4: "WXYZ", problem: null });
+    expect(await (await secrets()).linearTokenStatus("claude-acme")).toEqual({ set: true, last4: "WXYZ", workspace: null, problem: null });
   });
 
   it("no file, or no entry: not set, no problem", async () => {
     const s = await secrets();
-    expect(await s.linearTokenStatus("claude-acme")).toEqual({ set: false, last4: null, problem: null });
+    expect(await s.linearTokenStatus("claude-acme")).toEqual({ set: false, last4: null, workspace: null, problem: null });
     writeSecrets({ linear: { claude: OTHER } });
-    expect(await s.linearTokenStatus("claude-acme")).toEqual({ set: false, last4: null, problem: null });
+    expect(await s.linearTokenStatus("claude-acme")).toEqual({ set: false, last4: null, workspace: null, problem: null });
   });
 
   it("a broken file: not set, problem broken", async () => {
     writeSecrets("{ linear: ");
-    expect(await (await secrets()).linearTokenStatus("claude-acme")).toEqual({ set: false, last4: null, problem: "broken" });
+    expect(await (await secrets()).linearTokenStatus("claude-acme")).toEqual({ set: false, last4: null, workspace: null, problem: "broken" });
   });
 
   it("AC23: a file group or others can read: refused, problem permissions, no characters of the token", async () => {
     writeSecrets({ linear: { "claude-acme": TOKEN } }, 0o644);
     const st = await (await secrets()).linearTokenStatus("claude-acme");
 
-    expect(st).toEqual({ set: false, last4: null, problem: "permissions" });
+    expect(st).toEqual({ set: false, last4: null, workspace: null, problem: "permissions" });
   });
 });
 
