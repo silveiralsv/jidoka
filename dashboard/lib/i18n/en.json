@@ -7,6 +7,7 @@
     "empty": "Nothing here in this period."
   },
   "nav": {
+    "tasks": "Tasks",
     "workOrders": "Work orders",
     "chats": "Chats",
     "costs": "Costs",
@@ -27,6 +28,12 @@
     "tailnet": "Tailnet only · {name}",
     "noTailnet": "Tailscale is not running"
   },
+  "boards": {
+    "title": "Boards",
+    "all": "All",
+    "new": "New board",
+    "needsYou": "A task needs you"
+  },
   "status": {
     "all": "All",
     "needs_you": "Needs you",
@@ -37,6 +44,109 @@
     "pr_open": "PR open",
     "blocked": "Blocked",
     "done": "Done"
+  },
+  "tasks": {
+    "title": "Tasks",
+    "board": "Board {board}",
+    "synced": "Board {board} · synced {ago}",
+    "planLink": "Plan a link",
+    "status": {
+      "backlog": "Backlog",
+      "todo": "Todo",
+      "planning": "Planning",
+      "in_progress": "In progress",
+      "in_review": "In review",
+      "done": "Done"
+    },
+    "statusHint": {
+      "in_review": "PR open",
+      "done": "PR merged · last 14 days"
+    },
+    "filters": {
+      "status": "Status",
+      "all": "All",
+      "show": "Show the statuses",
+      "source": "Source",
+      "needsYou": "Only what needs you",
+      "you": "You",
+      "clear": "Clear filters",
+      "shown": "{n} of {total} tasks",
+      "grouped": "Grouped by status",
+      "countIn": "Counts in {source}"
+    },
+    "columns": {
+      "id": "ID",
+      "task": "Task",
+      "source": "Source",
+      "board": "Board",
+      "account": "Account",
+      "updated": "Updated"
+    },
+    "needs": {
+      "one": "1 needs you",
+      "other": "{n} need you"
+    },
+    "empty": "No task here.",
+    "plan": "Plan",
+    "sourceFailed": "{source} did not sync ({kind}): its tasks may be missing.",
+    "line": {
+      "state": "{state} in {tracker}",
+      "parent": "part of {parent}",
+      "noParent": "no parent ticket",
+      "pr": "PR #{number} open",
+      "running": "Running {ago}",
+      "score": "score {score}"
+    },
+    "need": {
+      "approve": "The plan waits for your approval",
+      "answer": {
+        "one": "A question for you",
+        "other": "{n} questions for you"
+      },
+      "blocked": "Blocked: see why"
+    },
+    "needAction": {
+      "approve": "Approve plan",
+      "answer": "Answer",
+      "blocked": "See why"
+    },
+    "waits": {
+      "dependency": {
+        "one": "approved · waits for {ids} to finish",
+        "other": "approved · waits for {ids} to finish"
+      },
+      "parent_on_hold": "approved · its project is paused",
+      "parent_not_approved": "waits for its project's plan"
+    },
+    "repo": {
+      "title": "Which repo?",
+      "other": "Another folder (absolute or ~/)",
+      "plan": "Plan here",
+      "invalid": "This folder does not exist. Use an absolute path or one that starts with ~/."
+    },
+    "many": {
+      "asked": {
+        "one": "1 waits for its repo",
+        "other": "{n} wait for their repo"
+      },
+      "account": "Board {board} · goes to {account}, the account with the most limit left",
+      "row": {
+        "asked": "Pick its repo to plan it"
+      }
+    },
+    "detail": {
+      "open": "Open {id} in {tracker}",
+      "parent": "Part of {parent}",
+      "board": "Board",
+      "account": "Account",
+      "repo": "Repo",
+      "pr": "PR #{number}",
+      "notFound": "This task is not on any board.",
+      "unplanned": "No plan yet. Plan opens a Planner for this task."
+    },
+    "timeline": {
+      "waits": "waits for you"
+    }
   },
   "workOrders": {
     "summary": {
@@ -386,6 +496,98 @@
       "online": "tailnet · online",
       "offline": "tailnet · offline",
       "seen": "tailnet · offline · {ago}"
+    },
+    "board": {
+      "hint": "Each board has its own sources, accounts and rules",
+      "new": "New board",
+      "general": "General (tailnet, Herdr)",
+      "noRepos": "No repositories: a task picks its repo when it is planned",
+      "save": "Save",
+      "saved": "Saved",
+      "delete": "Delete board",
+      "deleteConfirm": "Delete the board {name}? Its tokens go too; its tasks stay in the trackers.",
+      "name": {
+        "label": "Name",
+        "hint": "Shows in the sidebar."
+      },
+      "sources": {
+        "label": "Sources",
+        "hint": "Every task assigned to you in a source comes into this board.",
+        "workspace": "{tracker} · workspace {workspace}",
+        "tasks": "{n} tasks of yours",
+        "add": "Add a {tracker} token",
+        "paste": "Paste token",
+        "change": "Change",
+        "remove": "Remove",
+        "placeholder": "Paste the API token"
+      },
+      "accounts": {
+        "label": "Claude accounts",
+        "hint": "Who runs the tasks of this board.",
+        "free": "{n}% free",
+        "add": "Add account",
+        "rule": "With two accounts, each task goes to the one with the most weekly limit left when you click Plan. You can change the account on the task.",
+        "taken": "in board {board}"
+      },
+      "autoIntake": {
+        "label": "Auto intake",
+        "hint": "Plan what comes into Todo on its own.",
+        "on": "On. A plan scored 8 or more runs after a 10 min veto. Below 8, the task waits for you in Planning.",
+        "off": "Off. Every task waits for you to click Plan."
+      },
+      "maxParallel": {
+        "label": "Chats in parallel",
+        "hint": "How many tasks of this board run at the same time."
+      },
+      "onPrOpen": {
+        "label": "When a PR opens",
+        "hint": "A skill that runs on every PR this board opens.",
+        "note": "The task stays in In review until the PR is merged."
+      },
+      "memory": {
+        "label": "Remembered repos",
+        "hint": "Plan asks a team's or a project's repo once and remembers it here.",
+        "forget": "Forget",
+        "defaults": "Known before boards: {repos}"
+      },
+      "create": {
+        "title": "New board",
+        "hint": "A board brings your tasks from one or more sources.",
+        "name": "Name",
+        "source": "Source",
+        "accounts": "Claude accounts",
+        "found": "Workspace {workspace} · {tracker}",
+        "tasks": "{n} tasks assigned to you",
+        "checking": "Checking the token…",
+        "defaults": "Auto intake off, 3 chats in parallel and no skill on PRs. Change them later in Settings.",
+        "submit": "Create board",
+        "submitTasks": "Create board and bring {n} tasks",
+        "cancel": "Cancel",
+        "week": "{n}% free this week"
+      },
+      "migrate": {
+        "title": "No board yet",
+        "hint": "Boards group your trackers and Claude accounts. Create them from what is set per account today: no token, skill or limit is lost.",
+        "action": "Create the boards from the current configuration",
+        "done": "{n} boards created"
+      },
+      "error": {
+        "forbidden": "Only the dashboard's owner can change a board.",
+        "bad_input": "Invalid value.",
+        "unknown_account": "This account does not exist on this Mac. Reload the page.",
+        "unknown_skill": "This skill is not installed. Reload the page.",
+        "unknown_board": "This board does not exist any more. Reload the page.",
+        "account_taken": "This account is already in another board.",
+        "invalid_settings": "settings.json is not valid JSON. Fix the file and try again.",
+        "workspace_taken": "Another board already has this workspace.",
+        "linear_auth": "Linear refused this token.",
+        "linear_unavailable": "Linear did not answer. Try again in a minute.",
+        "shortcut_auth": "Shortcut refused this token.",
+        "shortcut_v4_token": "Shortcut refused this token. It starts with sct_, so it looks like a v4 token: use a v3 (legacy) API token.",
+        "shortcut_unavailable": "Shortcut did not answer. Try again in a minute.",
+        "secrets_file": "Could not write the secrets file. Check the file and its permissions.",
+        "network": "Could not reach the dashboard. Try again."
+      }
     }
   },
   "planLink": {
@@ -545,7 +747,14 @@
         "done": "Work order created just now",
         "failed": "{error} Still checked: try again."
       }
-    }
+    },
+    "onlyTracker": "Only what the tracker tells: mentions, comments and changes. Tasks assigned to you go straight to {tasks}.",
+    "hint": {
+      "shortcut_only": "{board}: Shortcut has no notifications.",
+      "no_source": "{board}: no Linear token, so no notifications."
+    },
+    "task": "Task {status}",
+    "noTask": "No task"
   },
   "time": {
     "now": "now",

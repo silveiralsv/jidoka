@@ -8,7 +8,7 @@ import Markdown, { type Components, type ExtraProps } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { obsidianToMarkdown, sectionsOf } from "@/lib/markdown";
 import { cn } from "@/lib/utils";
-import type { Doc } from "@/lib/work-orders";
+import type { Doc } from "@/lib/tasks";
 
 const HEADING = [
   "",

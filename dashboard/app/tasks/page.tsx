@@ -1,0 +1,426 @@
+// Tasks (RF1-RF5, RF9; AC6, AC7, AC11): every task assigned to the user in the trackers of each board, and every work
+// order, grouped by the six statuses (native <details>: Done folded). The filters live in the URL: the Status menu and
+// the "Só o que precisa de você" shortcut (?status, ?needs), the source chips (?source), the board in the sidebar
+// (?board); every filter is a link, no client state. A row that needs the user is amber, says why and has its one
+// action; a Backlog or Todo row has Planejar, and the owner can check several and plan them from the bar
+// (components/plan-many.tsx), each on its board's account with the most weekly limit left. A ticket that is not
+// assigned to the user is planned from its link (?plan=<url> opens the bar). Below md the statuses are chips and the
+// board is a menu next to the title.
+import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
+import { headers } from "next/headers";
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { PlanBar } from "@/components/plan-bar";
+import { PickRow, PlanMany, type PlanPick } from "@/components/plan-many";
+import { PlanTask } from "@/components/plan-task";
+import { ScrollRow } from "@/components/query-controls";
+import { SourceBadge, StatusIcon, trackerName } from "@/components/task-bits";
+import { mayWrite } from "@/lib/auth";
+import { listBoards, pickAccount } from "@/lib/boards";
+import { getClientSettings } from "@/lib/client-settings";
+import { getI18n } from "@/lib/i18n/server";
+import { EFFORTS } from "@/lib/intake";
+import { boardHref, href, readQuery, taskHref, type SearchParams } from "@/lib/query";
+import { TASK_STATUSES } from "@/lib/task-status";
+import { canPlan, needLink, secondLine, statusCounts, toggleSource, toggleStatus, visibleGroups, type LinePart } from "@/lib/task-view";
+import { groupTasks, listTasks, type Task } from "@/lib/tasks";
+import { readLimits, weekUsedOf } from "@/lib/usage-limits";
+import { cn } from "@/lib/utils";
+
+const CHECK = (
+  <svg aria-hidden viewBox="0 0 12 12" className="size-3">
+    <path d="M2.5 6.2l2.3 2.3 4.7-5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+// The Status menu's checkbox, drawn (the row is a link).
+const Box = ({ on }: { on: boolean }) => (
+  <span className={cn("flex size-4 shrink-0 items-center justify-center rounded-[4px] border", on ? "border-primary bg-primary text-primary-foreground" : "border-ring")}>{on && CHECK}</span>
+);
+const AMBER = "text-[#B45309]";
+
+export default async function TasksPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
+  const query = readQuery(await searchParams);
+  // The list as filtered; the board's tasks of the chosen sources (the menu's counts, the chips); all of the board.
+  const [{ t, fmt }, shown, scoped, every, boards, limits, settings, h] = await Promise.all([
+    getI18n(),
+    listTasks({}, query),
+    listTasks({}, { board: query.board, sources: query.sources }),
+    listTasks({}, { board: query.board }),
+    listBoards(),
+    readLimits(),
+    getClientSettings(),
+    headers(),
+  ]);
+  const owner = mayWrite(Object.fromEntries(h));
+  const used = weekUsedOf(limits);
+  // The account a new plan of each board goes to: the bar says it.
+  const accounts = Object.fromEntries(boards.map((b) => [b.id, pickAccount(b, used)]));
+  const names = Object.fromEntries(boards.map((b) => [b.id, b.name]));
+  const board = boards.find((b) => b.id === query.board);
+  const boardLabel = board?.name ?? t("boards.all");
+  const sources = new Map(scoped.sources.map((s) => [s.id, s]));
+  const { counts, needs } = statusCounts(scoped.tasks);
+  const groups = visibleGroups(groupTasks(shown.tasks), query).filter((g) => g.tasks.length || query.statuses.includes(g.status));
+  const filtered = query.statuses.length > 0 || query.sources.length > 0 || query.needs;
+  const link = (q: Partial<typeof query>) => href("/tasks", { ...query, ...q });
+  const plan = query.get("plan");
+  // The Planejar bar's accounts: each with its repos and its board's (default and remembered ones).
+  const planAccounts = settings.accounts.map((a) => {
+    const b = boards.find((x) => x.accounts.includes(a.name));
+    const repos = [...new Set([...a.repos.map((r) => r.path), ...(b ? [...b.defaultRepos, ...Object.values(b.repos)] : [])])];
+    return { name: a.name, repos, week: used(a.name), workspace: a.linear.workspace };
+  });
+  const picks: PlanPick[] = owner
+    ? shown.tasks.filter(canPlan).map((task) => ({ key: `task:${task.id}`, account: "", kind: "task" as const, joins: null, ticket: task.id, board: task.board }))
+    : [];
+
+  const plural = (key: string, n: number) => t(`${key}.${n === 1 ? "one" : "other"}`, { n });
+  const summary = (
+    [
+      ["running", counts.in_progress],
+      ["pr", counts.in_review],
+      ["you", needs],
+    ] as const
+  )
+    .filter(([, n]) => n > 0)
+    .map(([key, n], i) => (
+      <span key={key} className={cn(key === "you" && `font-medium ${AMBER}`)}>
+        {i > 0 && <span className="font-normal text-muted-foreground"> · </span>}
+        {plural(`workOrders.summary.${key}`, n)}
+      </span>
+    ));
+  const statusLabel = query.statuses.length ? query.statuses.map((s) => t(`tasks.status.${s}`)).join(", ") : t("tasks.filters.all");
+
+  // A part of a row's second line, in words.
+  const part = (p: LinePart): ReactNode => {
+    switch (p.kind) {
+      case "state":
+        return t("tasks.line.state", { state: p.state, tracker: trackerName(p.tracker) });
+      case "parent":
+        return t("tasks.line.parent", { parent: p.label });
+      case "noParent":
+        return t("tasks.line.noParent");
+      case "need":
+        return (
+          <span className={cn("font-medium", AMBER)}>
+            {p.need.reason === "answer" ? plural("tasks.need.answer", p.need.count) : t(`tasks.need.${p.need.reason}`)}
+          </span>
+        );
+      case "waits":
+        return p.waits.reason === "dependency" ? t(`tasks.waits.dependency.${p.waits.ids.length === 1 ? "one" : "other"}`, { ids: p.waits.ids.join(", ") }) : t(`tasks.waits.${p.waits.reason}`);
+      case "pr":
+        return t("tasks.line.pr", { number: p.number });
+      case "running":
+        return t("tasks.line.running", { ago: fmt.ago(p.since) });
+      case "score":
+        return t("tasks.line.score", { score: p.score });
+    }
+  };
+
+  const row = (task: Task) => {
+    const parts = secondLine(task);
+    const action = needLink(task, query);
+    const source = task.source ? sources.get(task.source) : undefined;
+    const tracker = task.source?.split(":")[0] ?? null;
+    const open = href(taskHref(task.id), query);
+    return (
+      <PickRow
+        key={task.id}
+        canEdit={owner}
+        pick={canPlan(task) ? `task:${task.id}` : null}
+        href={open}
+        inset={owner ? "pl-7" : ""}
+        className={cn("md:h-14 md:pr-2 md:pl-3", task.need && "relative bg-warning/7 before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:bg-warning")}
+        lead={
+          <>
+            <span className="min-w-0 shrink-0 truncate font-mono text-xs leading-4 text-muted-foreground md:w-[84px] md:text-[13px]">{task.id}</span>
+            {/* Below md the source, board and account sit on the first line; from md they are columns. */}
+            <span className="flex min-w-0 items-center gap-1.5 truncate pl-2 text-xs leading-4 text-muted-foreground md:hidden">
+              {tracker && <SourceBadge tracker={tracker} />}
+              <span className="truncate">{[source?.workspace ?? (task.board && names[task.board]), task.account].filter(Boolean).join(" · ")}</span>
+            </span>
+            <time
+              dateTime={task.updatedAt?.toISOString()}
+              title={task.updatedAt ? fmt.exact(task.updatedAt) : undefined}
+              className="ml-auto shrink-0 pl-2 text-xs leading-4 whitespace-nowrap text-muted-foreground md:order-last md:ml-0 md:w-[72px] md:text-right"
+            >
+              {fmt.ago(task.updatedAt)}
+            </time>
+          </>
+        }
+        title={
+          <Link href={open} prefetch={false} className={cn("text-[15px] leading-5 font-medium break-words md:truncate md:text-sm", task.status === "done" && "text-muted-foreground")}>
+            {task.title}
+          </Link>
+        }
+        note={
+          parts.length > 0 && (
+            <>
+              {parts.map((p, i) => (
+                <span key={i}>
+                  {i > 0 && " · "}
+                  {part(p)}
+                </span>
+              ))}
+            </>
+          )
+        }
+        cols={
+          <>
+            <span className="hidden w-[128px] shrink-0 items-center gap-1.5 text-xs leading-4 text-neutral-700 md:flex">
+              {tracker ? (
+                <>
+                  <SourceBadge tracker={tracker} />
+                  <span className="truncate">{source?.workspace ?? trackerName(tracker)}</span>
+                </>
+              ) : (
+                <span className="text-ring">—</span>
+              )}
+            </span>
+            <span className="hidden w-[72px] shrink-0 truncate text-xs leading-4 text-neutral-700 md:block">{(task.board && names[task.board]) ?? "—"}</span>
+            <span className={cn("hidden w-[104px] shrink-0 truncate font-mono text-xs leading-4 md:block", task.account ? "text-foreground" : "text-ring")}>{task.account ?? "—"}</span>
+          </>
+        }
+        action={
+          canPlan(task) ? (
+            <PlanTask id={task.id} canEdit={owner} strong={task.status === "todo"} className="md:pr-4" />
+          ) : action ? (
+            <span className="md:pr-4">
+              <Link
+                href={action.href}
+                prefetch={false}
+                className="flex h-8 items-center rounded-sm border border-foreground bg-background px-3 text-[13px] leading-4 font-medium whitespace-nowrap hover:bg-muted md:h-[30px]"
+              >
+                {t(`tasks.needAction.${action.reason}`)}
+              </Link>
+            </span>
+          ) : null
+        }
+      />
+    );
+  };
+
+  return (
+    <>
+      <div className="flex min-w-0 flex-col gap-4 md:gap-5">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 md:items-baseline">
+            <h1 className="text-[28px] leading-[34px] font-semibold tracking-[-0.02em] md:text-[30px] md:leading-9">{t("tasks.title")}</h1>
+            <span className="hidden text-sm leading-5 text-muted-foreground md:inline">
+              {shown.syncedAt ? t("tasks.synced", { board: boardLabel, ago: fmt.ago(shown.syncedAt) }) : t("tasks.board", { board: boardLabel })}
+            </span>
+            {/* Below md the board is a menu next to the title. */}
+            <details className="relative md:hidden">
+              <summary className="flex h-8 cursor-pointer list-none items-center gap-1 rounded-full border px-3 text-sm leading-5 [&::-webkit-details-marker]:hidden">
+                {boardLabel}
+                <ChevronDownIcon className="size-3.5 text-muted-foreground" />
+              </summary>
+              <div className="absolute top-full left-0 z-20 mt-1.5 flex w-48 flex-col rounded-lg border bg-background p-1 shadow-md">
+                {[{ id: "all", name: t("boards.all") }, ...boards].map((b) => (
+                  <Link
+                    key={b.id}
+                    href={boardHref("/tasks", query, b.id)}
+                    prefetch={false}
+                    className={cn("flex h-9 items-center rounded-sm px-2.5 text-sm", query.board === b.id && "bg-muted font-medium")}
+                  >
+                    {b.name}
+                  </Link>
+                ))}
+              </div>
+            </details>
+          </div>
+          <p className="hidden text-sm leading-5 text-muted-foreground md:block">
+            {filtered ? (
+              <>
+                {t("tasks.filters.shown", { n: shown.tasks.length, total: every.tasks.length })} ·{" "}
+                <Link href={href("/tasks", { days: query.days, board: query.board })} prefetch={false} className="underline underline-offset-2 hover:text-foreground">
+                  {t("tasks.filters.clear")}
+                </Link>
+              </>
+            ) : (
+              summary
+            )}
+          </p>
+        </div>
+        {/* The link of a ticket that is not assigned to the user: the label below shows the bar (?plan= opens it). */}
+        <input id="plan-open" type="checkbox" defaultChecked={!!plan} className="peer sr-only" />
+        <PlanBar
+          accounts={planAccounts}
+          efforts={EFFORTS}
+          initialUrl={plan}
+          initialAccount={query.get("account") || null}
+          canEdit={owner}
+          className="hidden peer-checked:flex"
+        />
+        {/* Below md: the needs chip and the statuses, a row that scrolls sideways. */}
+        <ScrollRow label={t("tasks.filters.status")} className="-mx-5 gap-2 px-5 md:hidden">
+          <Link
+            href={link({ needs: !query.needs })}
+            prefetch={false}
+            aria-current={query.needs ? "true" : undefined}
+            className={cn(
+              "flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[13px] leading-4 font-medium whitespace-nowrap",
+              query.needs ? "border-[#B45309] bg-warning/25 text-[#B45309]" : "border-warning/50 bg-warning/8 text-[#B45309]",
+            )}
+          >
+            <span className="size-1.5 rounded-full bg-warning" />
+            {t("tasks.filters.you")} {needs}
+          </Link>
+          {TASK_STATUSES.map((s) => {
+            const on = query.statuses.includes(s);
+            return (
+              <Link
+                key={s}
+                href={link({ statuses: toggleStatus(query.statuses, s) })}
+                prefetch={false}
+                aria-current={on ? "true" : undefined}
+                className={cn(
+                  "flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[13px] leading-4 whitespace-nowrap text-neutral-700",
+                  on && "border-primary bg-primary font-medium text-primary-foreground",
+                )}
+              >
+                {t(`tasks.status.${s}`)}
+                <span className={cn("font-mono text-xs", on ? "text-primary-foreground/70" : "text-muted-foreground")}>{counts[s]}</span>
+              </Link>
+            );
+          })}
+        </ScrollRow>
+        {/* From md: the Status menu and the source chips. */}
+        <div className="hidden min-w-0 items-center gap-2 pb-1 md:flex">
+          <details className="relative">
+            <summary
+              className={cn(
+                "flex h-8 cursor-pointer list-none items-center gap-1.5 rounded-sm border bg-background px-2.5 text-[13px] leading-4 [&::-webkit-details-marker]:hidden",
+                query.statuses.length > 0 && "border-foreground",
+              )}
+            >
+              <span className="text-muted-foreground">{t("tasks.filters.status")}</span>
+              <span className="max-w-[260px] truncate font-medium">{statusLabel}</span>
+              <ChevronDownIcon className="size-3.5 text-muted-foreground" />
+            </summary>
+            <div className="absolute top-full left-0 z-20 mt-2 flex w-[272px] flex-col rounded-lg border bg-background p-1.5 shadow-[0_12px_32px_#0a0a0a1f,0_1px_2px_#0a0a0a0f]">
+              <p className="px-2 pt-1.5 pb-2 text-xs leading-4 font-medium text-muted-foreground">{t("tasks.filters.show")}</p>
+              {TASK_STATUSES.map((s) => {
+                const on = query.statuses.includes(s);
+                return (
+                  <Link
+                    key={s}
+                    href={link({ statuses: toggleStatus(query.statuses, s) })}
+                    prefetch={false}
+                    role="menuitemcheckbox"
+                    aria-checked={on}
+                    className={cn("flex h-8 shrink-0 items-center gap-2.5 rounded-sm px-2 text-[13px] leading-4 hover:bg-muted", on && "bg-muted font-medium")}
+                  >
+                    <Box on={on} />
+                    <StatusIcon status={s} />
+                    <span className="grow">{t(`tasks.status.${s}`)}</span>
+                    <span className="font-mono text-xs font-normal text-muted-foreground">{counts[s]}</span>
+                  </Link>
+                );
+              })}
+              <span className="mt-1.5 h-px shrink-0 bg-border" />
+              <Link
+                href={link({ needs: !query.needs })}
+                prefetch={false}
+                role="menuitemcheckbox"
+                aria-checked={query.needs}
+                className={cn("mt-1 flex h-[34px] shrink-0 items-center gap-2.5 rounded-sm px-2 text-[13px] leading-4 font-medium hover:bg-muted", AMBER, query.needs && "bg-warning/10")}
+              >
+                <span className="mx-[5px] size-1.5 shrink-0 rounded-full bg-warning" />
+                <span className="grow">{t("tasks.filters.needsYou")}</span>
+                <span className="font-mono text-xs font-normal text-muted-foreground">{needs}</span>
+              </Link>
+              <div className="mt-1 flex justify-between gap-3 border-t px-2 pt-2 pb-1 text-xs leading-4 text-muted-foreground">
+                <Link href={link({ statuses: [] })} prefetch={false} className="underline underline-offset-2 hover:text-foreground">
+                  {t("tasks.filters.all")}
+                </Link>
+                {query.sources.length === 1 && sources.get(query.sources[0]) && (
+                  <span className="text-right">
+                    {t("tasks.filters.countIn", { source: `${trackerName(sources.get(query.sources[0])!.tracker)} · ${sources.get(query.sources[0])!.workspace}` })}
+                  </span>
+                )}
+              </div>
+            </div>
+          </details>
+          {scoped.sources.length > 0 && (
+            <>
+              <span aria-hidden className="h-4 w-px shrink-0 bg-border" />
+              <span className="pr-0.5 text-[13px] leading-4 text-muted-foreground">{t("tasks.filters.source")}</span>
+              {scoped.sources.map((s) => {
+                const on = query.sources.includes(s.id);
+                return (
+                  <Link
+                    key={s.id}
+                    href={link({ sources: toggleSource(query.sources, s.id) })}
+                    prefetch={false}
+                    aria-current={on ? "true" : undefined}
+                    className={cn(
+                      "flex h-7 shrink-0 items-center gap-1.5 rounded-[14px] border pr-2.5 pl-2 text-[13px] leading-4 text-neutral-700 hover:bg-muted",
+                      on && "border-primary bg-primary text-primary-foreground hover:bg-primary",
+                    )}
+                  >
+                    <span className={cn(on && "rounded-[4px] ring-1 ring-primary-foreground")}>
+                      <SourceBadge tracker={s.tracker} />
+                    </span>
+                    {trackerName(s.tracker)} · {s.workspace}
+                    <span className={cn("font-mono text-xs", on ? "text-primary-foreground/70" : "text-muted-foreground")}>{s.count}</span>
+                  </Link>
+                );
+              })}
+            </>
+          )}
+          <span className="grow" />
+          {owner && (
+            <label htmlFor="plan-open" className="cursor-pointer text-[13px] leading-4 font-medium whitespace-nowrap hover:underline">
+              {t("tasks.planLink")}
+            </label>
+          )}
+          <span className="text-[13px] leading-4 whitespace-nowrap text-muted-foreground">{t("tasks.filters.grouped")}</span>
+        </div>
+        {scoped.errors.map((e) => {
+          const s = sources.get(e.source);
+          return (
+            <p key={`${e.board}:${e.source}`} className="text-[13px] leading-5 text-muted-foreground">
+              {t("tasks.sourceFailed", { source: s ? `${trackerName(s.tracker)} · ${s.workspace}` : e.source, kind: e.kind })}
+            </p>
+          );
+        })}
+      </div>
+      {groups.length ? (
+        <PlanMany picks={picks} canEdit={owner} query={{ days: query.days, statuses: query.statuses, sources: query.sources, board: query.board, needs: query.needs }} accounts={accounts} boards={names}>
+          <div className="flex min-w-0 flex-col gap-[18px] md:gap-5">
+            <div className={cn("hidden h-6 shrink-0 items-center border-b pr-2 pl-3 text-xs leading-4 text-muted-foreground md:flex", owner && "pl-10")}>
+              <span className="w-[84px] shrink-0">{t("tasks.columns.id")}</span>
+              <span className="grow">{t("tasks.columns.task")}</span>
+              <span className="w-[128px] shrink-0">{t("tasks.columns.source")}</span>
+              <span className="w-[72px] shrink-0">{t("tasks.columns.board")}</span>
+              <span className="w-[104px] shrink-0">{t("tasks.columns.account")}</span>
+              <span className="w-[150px] shrink-0" />
+              <span className="w-[72px] shrink-0 text-right">{t("tasks.columns.updated")}</span>
+            </div>
+            {groups.map((g) => (
+              <details key={g.status} open={g.open} className="group flex min-w-0 flex-col">
+                <summary className="flex h-8 min-w-0 cursor-pointer list-none items-center gap-2 md:pl-1 [&::-webkit-details-marker]:hidden">
+                  <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-90" />
+                  <StatusIcon status={g.status} />
+                  <h2 className="shrink-0 text-sm leading-5 font-semibold">{t(`tasks.status.${g.status}`)}</h2>
+                  <span className="font-mono text-xs leading-4 text-muted-foreground">{g.tasks.length}</span>
+                  {g.status === "done" && <span className="hidden truncate pl-1 text-xs leading-4 text-muted-foreground md:inline">· {t("tasks.statusHint.done")}</span>}
+                  {g.needs > 0 && (
+                    <span className={cn("ml-auto flex shrink-0 items-center gap-1.5 pr-2 text-xs leading-4 font-medium", AMBER)}>
+                      <span className="size-1.5 rounded-full bg-warning" />
+                      {t(`tasks.needs.${g.needs === 1 ? "one" : "other"}`, { n: g.needs })}
+                    </span>
+                  )}
+                </summary>
+                <div className="flex min-w-0 flex-col border-b">{g.tasks.map(row)}</div>
+              </details>
+            ))}
+          </div>
+        </PlanMany>
+      ) : (
+        <p className="text-sm text-muted-foreground">{t("tasks.empty")}</p>
+      )}
+    </>
+  );
+}

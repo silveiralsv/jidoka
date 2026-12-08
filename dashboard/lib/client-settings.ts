@@ -11,7 +11,7 @@ import { basename, dirname, join } from "node:path";
 import { listAccounts, repoAccounts } from "./accounts";
 import { canSend } from "./auth";
 import { boardsFrom } from "./boards";
-import { createLinear, LinearError } from "./linear";
+import { createLinear } from "./linear";
 import { expandHome, skillsRoot, workflowsRoot } from "./paths";
 import {
   linearTokenStatus,
@@ -24,7 +24,7 @@ import {
   type Tracker,
   type Workspace,
 } from "./secrets";
-import { createShortcut, ShortcutError } from "./shortcut";
+import { createShortcut } from "./shortcut";
 import { readStates } from "./sources/states";
 
 export type Client = { repos: string[]; maxParallel: number; autoIntake: boolean; onPrOpen: string | null };
@@ -287,13 +287,30 @@ const STORE = {
   shortcut: { set: setShortcutToken, remove: removeShortcutToken, status: shortcutTokenStatus },
 };
 
+// A token as the trackers take it: a string, trimmed, 1 to 512 characters, no whitespace or control character inside;
+// null for anything else. The board writers (lib/board-settings.ts) share it.
+export function tokenOf(v: unknown): string | null {
+  const token = typeof v === "string" ? v.trim() : "";
+  return !token || token.length > 512 || /[\s\u0000-\u001f\u007f]/.test(token) ? null : token;
+}
+
+// What a tracker's refusal of `token` means. Shortcut: only a 401 for a token that starts with `sct_` says it is a v4
+// token, which the v3 API this uses does not take; the token's shape is never checked otherwise. The error is known by
+// its name, not its class: a second copy of lib/linear.ts (a reloaded module) has a class of its own.
+export function trackerError(tracker: Tracker, token: string, e: unknown): TokenError {
+  const auth = e instanceof Error && e.name === (tracker === "linear" ? "LinearError" : "ShortcutError") && (e as { kind?: unknown }).kind === "auth";
+  if (tracker === "linear") return auth ? "linear_auth" : "linear_unavailable";
+  if (!auth) return "shortcut_unavailable";
+  return token.startsWith("sct_") ? "shortcut_v4_token" : "shortcut_auth";
+}
+
 // The owner, the account and the token's shape first; then `check` asks the tracker for the token's workspace, and only
 // a token it accepts is stored with it. The result carries the workspace's name and the last 4 characters, never the token.
 async function saveToken(tracker: Tracker, input: TokenInput, check: (token: string) => Promise<Workspace | { error: TokenError }>): Promise<Saved> {
   if (!canSend(input.headers)) return { error: "forbidden" };
   if (!(await isAccount(input.account))) return { error: "unknown_account" };
-  const token = typeof input.token === "string" ? input.token.trim() : "";
-  if (!token || token.length > 512 || /[\s\u0000-\u001f\u007f]/.test(token)) return { error: "bad_input" };
+  const token = tokenOf(input.token);
+  if (!token) return { error: "bad_input" };
   const workspace = await check(token);
   if ("error" in workspace) return workspace;
   try {
@@ -321,19 +338,17 @@ export const saveLinearToken = (input: TokenInput, deps: { createLinear: typeof 
     try {
       return (await deps.createLinear({ token }).viewer()).workspace;
     } catch (e) {
-      return { error: e instanceof LinearError && e.kind === "auth" ? "linear_auth" : "linear_unavailable" };
+      return { error: trackerError("linear", token, e) };
     }
   });
 
-// Checks the token with Shortcut (member) before it is stored with its workspace. The token's shape is never checked:
-// only a 401 for a token that starts with `sct_` says it is a v4 token, which the v3 API this uses does not take.
+// Checks the token with Shortcut (member) before it is stored with its workspace.
 export const saveShortcutToken = (input: TokenInput, deps: { createShortcut: typeof createShortcut } = { createShortcut }) =>
   saveToken("shortcut", input, async (token) => {
     try {
       return (await deps.createShortcut({ token }).member()).workspace;
     } catch (e) {
-      if (!(e instanceof ShortcutError && e.kind === "auth")) return { error: "shortcut_unavailable" };
-      return { error: token.startsWith("sct_") ? "shortcut_v4_token" : "shortcut_auth" };
+      return { error: trackerError("shortcut", token, e) };
     }
   });
 

@@ -7,6 +7,7 @@
     "empty": "Nada aqui neste período."
   },
   "nav": {
+    "tasks": "Tasks",
     "workOrders": "Work orders",
     "chats": "Chats",
     "costs": "Custos",
@@ -27,6 +28,12 @@
     "tailnet": "Só tailnet · {name}",
     "noTailnet": "Tailscale não está rodando"
   },
+  "boards": {
+    "title": "Boards",
+    "all": "Todos",
+    "new": "Novo board",
+    "needsYou": "Uma task precisa de você"
+  },
   "status": {
     "all": "Todos",
     "needs_you": "Precisa de você",
@@ -37,6 +44,109 @@
     "pr_open": "PR aberta",
     "blocked": "Bloqueado",
     "done": "Done"
+  },
+  "tasks": {
+    "title": "Tasks",
+    "board": "Board {board}",
+    "synced": "Board {board} · sincronizado {ago}",
+    "planLink": "Planejar um link",
+    "status": {
+      "backlog": "Backlog",
+      "todo": "Todo",
+      "planning": "Planning",
+      "in_progress": "In progress",
+      "in_review": "In review",
+      "done": "Done"
+    },
+    "statusHint": {
+      "in_review": "PR aberta",
+      "done": "PR mergeada · últimos 14 dias"
+    },
+    "filters": {
+      "status": "Status",
+      "all": "Todos",
+      "show": "Mostrar os status",
+      "source": "Fonte",
+      "needsYou": "Só o que precisa de você",
+      "you": "Você",
+      "clear": "Limpar filtros",
+      "shown": "{n} de {total} tasks",
+      "grouped": "Agrupado por status",
+      "countIn": "Contagem em {source}"
+    },
+    "columns": {
+      "id": "ID",
+      "task": "Task",
+      "source": "Fonte",
+      "board": "Board",
+      "account": "Conta",
+      "updated": "Atualizado"
+    },
+    "needs": {
+      "one": "1 precisa de você",
+      "other": "{n} precisam de você"
+    },
+    "empty": "Nenhuma task aqui.",
+    "plan": "Planejar",
+    "sourceFailed": "{source} não sincronizou ({kind}): podem faltar tasks dela.",
+    "line": {
+      "state": "{state} no {tracker}",
+      "parent": "parte de {parent}",
+      "noParent": "sem ticket pai",
+      "pr": "PR #{number} aberta",
+      "running": "Rodando {ago}",
+      "score": "nota {score}"
+    },
+    "need": {
+      "approve": "Plano espera sua aprovação",
+      "answer": {
+        "one": "Pergunta para você",
+        "other": "{n} perguntas para você"
+      },
+      "blocked": "Bloqueado: veja o motivo"
+    },
+    "needAction": {
+      "approve": "Aprovar plano",
+      "answer": "Responder",
+      "blocked": "Ver bloqueio"
+    },
+    "waits": {
+      "dependency": {
+        "one": "aprovado · espera {ids} terminar",
+        "other": "aprovado · espera {ids} terminarem"
+      },
+      "parent_on_hold": "aprovado · o projeto está em pausa",
+      "parent_not_approved": "espera o plano do projeto"
+    },
+    "repo": {
+      "title": "Em qual repo?",
+      "other": "Outra pasta (absoluta ou ~/)",
+      "plan": "Planejar aqui",
+      "invalid": "Esta pasta não existe. Use um caminho absoluto ou que comece com ~/."
+    },
+    "many": {
+      "asked": {
+        "one": "1 espera o repo",
+        "other": "{n} esperam o repo"
+      },
+      "account": "Board {board} · vão na conta {account}, a que tem mais limite livre",
+      "row": {
+        "asked": "Escolha o repo para planejar"
+      }
+    },
+    "detail": {
+      "open": "Abrir {id} no {tracker}",
+      "parent": "Parte de {parent}",
+      "board": "Board",
+      "account": "Conta",
+      "repo": "Repo",
+      "pr": "PR #{number}",
+      "notFound": "Esta task não está em nenhum board.",
+      "unplanned": "Ainda sem plano. Planejar abre um Planner para esta task."
+    },
+    "timeline": {
+      "waits": "espera você"
+    }
   },
   "workOrders": {
     "summary": {
@@ -386,6 +496,98 @@
       "online": "tailnet · online",
       "offline": "tailnet · offline",
       "seen": "tailnet · offline · {ago}"
+    },
+    "board": {
+      "hint": "Cada board tem as suas fontes, contas e regras",
+      "new": "Novo board",
+      "general": "Geral (tailnet, Herdr)",
+      "noRepos": "Sem repositórios: a task escolhe o repo quando é planejada",
+      "save": "Salvar",
+      "saved": "Salvo",
+      "delete": "Excluir board",
+      "deleteConfirm": "Excluir o board {name}? Os tokens dele vão junto; as tasks continuam nos trackers.",
+      "name": {
+        "label": "Nome",
+        "hint": "Aparece na barra lateral."
+      },
+      "sources": {
+        "label": "Fontes",
+        "hint": "Toda task atribuída a você numa fonte entra neste board.",
+        "workspace": "{tracker} · workspace {workspace}",
+        "tasks": "{n} tasks suas",
+        "add": "Adicionar token do {tracker}",
+        "paste": "Colar token",
+        "change": "Trocar",
+        "remove": "Remover",
+        "placeholder": "Cole o token de API"
+      },
+      "accounts": {
+        "label": "Contas Claude",
+        "hint": "Quem roda as tasks deste board.",
+        "free": "{n}% livre",
+        "add": "Adicionar conta",
+        "rule": "Com duas contas, cada task vai para a que tem mais limite livre na semana quando você clica Planejar. Você troca a conta na task, se quiser.",
+        "taken": "no board {board}"
+      },
+      "autoIntake": {
+        "label": "Auto intake",
+        "hint": "Planejar sozinho o que chega em Todo.",
+        "on": "Ligado. Plano com nota 8 ou mais roda depois de 10 min de veto. Abaixo de 8, a task espera você em Planning.",
+        "off": "Desligado. Toda task espera você clicar Planejar."
+      },
+      "maxParallel": {
+        "label": "Chats em paralelo",
+        "hint": "Quantas tasks deste board rodam ao mesmo tempo."
+      },
+      "onPrOpen": {
+        "label": "Quando uma PR abre",
+        "hint": "Skill que roda em toda PR que este board abrir.",
+        "note": "A task fica em In review até a PR ser mergeada."
+      },
+      "memory": {
+        "label": "Repos lembrados",
+        "hint": "O Planejar pergunta o repo de um time ou projeto uma vez e lembra aqui.",
+        "forget": "Esquecer",
+        "defaults": "Conhecidos antes dos boards: {repos}"
+      },
+      "create": {
+        "title": "Novo board",
+        "hint": "Um board junta suas tasks de uma ou mais fontes.",
+        "name": "Nome",
+        "source": "Fonte",
+        "accounts": "Contas Claude",
+        "found": "Workspace {workspace} · {tracker}",
+        "tasks": "{n} tasks atribuídas a você",
+        "checking": "Conferindo o token…",
+        "defaults": "Auto intake desligado, 3 chats em paralelo e nenhuma skill nas PRs. Mude depois em Configurações.",
+        "submit": "Criar board",
+        "submitTasks": "Criar board e trazer {n} tasks",
+        "cancel": "Cancelar",
+        "week": "{n}% livre na semana"
+      },
+      "migrate": {
+        "title": "Nenhum board ainda",
+        "hint": "Um board junta seus trackers e contas Claude. Crie a partir do que está configurado por conta hoje: nenhum token, skill ou limite se perde.",
+        "action": "Criar os boards a partir da configuração atual",
+        "done": "{n} boards criados"
+      },
+      "error": {
+        "forbidden": "Só o dono do dashboard pode mudar um board.",
+        "bad_input": "Valor inválido.",
+        "unknown_account": "Esta conta não existe neste Mac. Recarregue a página.",
+        "unknown_skill": "Esta skill não está instalada. Recarregue a página.",
+        "unknown_board": "Este board não existe mais. Recarregue a página.",
+        "account_taken": "Esta conta já está em outro board.",
+        "invalid_settings": "O settings.json não é um JSON válido. Conserte o arquivo e tente de novo.",
+        "workspace_taken": "Outro board já tem este workspace.",
+        "linear_auth": "O Linear recusou este token.",
+        "linear_unavailable": "O Linear não respondeu. Tente de novo em um minuto.",
+        "shortcut_auth": "O Shortcut recusou este token.",
+        "shortcut_v4_token": "O Shortcut recusou este token. Ele começa com sct_, então parece um token v4: use um token de API v3 (legado).",
+        "shortcut_unavailable": "O Shortcut não respondeu. Tente de novo em um minuto.",
+        "secrets_file": "Não deu para gravar o arquivo de segredos. Confira o arquivo e as permissões dele.",
+        "network": "Não foi possível falar com o dashboard. Tente de novo."
+      }
     }
   },
   "planLink": {
@@ -545,7 +747,14 @@
         "done": "Work order criado agora",
         "failed": "{error} Continua marcado: tente de novo."
       }
-    }
+    },
+    "onlyTracker": "Só o que o tracker avisa: menções, comentários e mudanças. Tasks atribuídas a você entram direto em {tasks}.",
+    "hint": {
+      "shortcut_only": "{board}: o Shortcut não tem notificações.",
+      "no_source": "{board}: sem token do Linear, sem notificações."
+    },
+    "task": "Task {status}",
+    "noTask": "Sem task"
   },
   "time": {
     "now": "agora",

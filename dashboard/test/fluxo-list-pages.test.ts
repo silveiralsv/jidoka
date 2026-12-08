@@ -3,18 +3,11 @@
 // A screen is its file plus the local components it imports (`@/components/...`), so a row may live in either.
 // - AC5 (RF8): every list row renders the row date with the one formatter (`relTime(...)` or `fmt.ago(...)`, see
 //   fluxo-rel-time.test.ts) and puts the exact date in a `title` or `dateTime` attribute. The date of each list:
-//   a work order's `updatedAt`, a chat's `lastAt` (the session file's last write, already on Chat), a notification's
-//   `createdAt` (already on NotificationItem), an assigned ticket's `updatedAt`.
+//   a task's `updatedAt` (JIDOKA-TASKS B4: the Tasks row replaces the Work orders row), a chat's `lastAt` (the session
+//   file's last write, already on Chat), a notification's `createdAt` (already on NotificationItem).
 // - Chats: the date leaves the second line (secondLine) for its own right column, headed `chats.columns.updated`.
-// - AC7 (RF10): the work order row calls needOf and shows `workOrders.need.<reason>` and `workOrders.needAction.<reason>`;
-//   the Work orders page has the `needs_you` tab and the group header labels `workOrders.columns.needsYou` and
-//   `workOrders.columns.updated`.
-// - The row's second line says why a ready row waits: it reads `w.waits` and shows `workOrders.waits.<reason>`
-//   (dependency: `.one` / `.other` with `{ids}`).
-// - AC8 (RF2): Notificações calls listAssigned (lib/assigned.ts), filters its groups by the query's client with
-//   filterNotifications (so every filterNotifications call is checked by client-filter-pages.test.ts), and shows the
-//   block `notifications.assigned.title` with the Planejar button (`notifications.plan`, the server action
-//   planAssigned) or "Entra em <parent>" (`notifications.assigned.joins`).
+// - JIDOKA-TASKS B4 / B6 removed the Work orders checks (AC7) and the assigned block of Notificações (AC8): see the
+//   note at the end of this file.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import ts from "typescript";
@@ -70,17 +63,15 @@ const exactDate = (files: ts.SourceFile[], field: string) =>
     (f) => all(f, (n) => ts.isJsxAttribute(n) && ["title", "dateTime"].includes(n.name.getText()) && !!n.initializer && mentions(n.initializer, field)) as ts.JsxAttribute[],
   );
 
-const mentionsAny = (node: ts.Node, names: Set<string>) => all(node, (n) => ts.isIdentifier(n) && names.has(n.text)).length > 0;
-
 const hasText = (files: ts.SourceFile[], text: string) => files.some((f) => texts(f).some((t) => t.includes(text)));
 
 // ---------- AC5: the date on every row ----------
 
 const DATES: [list: string, file: string, field: string][] = [
-  ["Work orders (and a project's children)", "components/work-order-row.tsx", "updatedAt"],
+  // JIDOKA-TASKS B4: the Tasks row replaces the Work orders row; the assigned block left Notificações.
+  ["Tasks", "app/tasks/page.tsx", "updatedAt"],
   ["Chats", "app/chats/page.tsx", "lastAt"],
   ["Notificações, a notification", "app/notifications/page.tsx", "createdAt"],
-  ["Notificações, an assigned ticket", "app/notifications/page.tsx", "updatedAt"],
 ];
 
 describe("AC5: every list row shows its date, relative, with the exact date on hover", () => {
@@ -105,70 +96,6 @@ describe("AC5: every list row shows its date, relative, with the exact date on h
   });
 });
 
-// ---------- AC7: what needs you, on the row and as a tab ----------
-
-describe("AC7: the Work orders row and page show what needs you", () => {
-  const ROW = "components/work-order-row.tsx";
-  const PAGE = "app/work-orders/page.tsx";
-
-  it("AC7: the row calls needOf (lib/work-orders.ts) for its marker, reason and action", () => {
-    const file = parse(ROW);
-    expect(callsOf(file, "needOf").length).toBeGreaterThan(0);
-  });
-
-  it("AC7: the row's reason and action are workOrders.need.<reason> and workOrders.needAction.<reason>", () => {
-    const files = screen(ROW);
-    expect(hasText(files, "workOrders.need.")).toBe(true);
-    expect(hasText(files, "workOrders.needAction.")).toBe(true);
-  });
-
-  it("waits: the row's second line says why a ready row waits: it reads `waits` and shows workOrders.waits.<reason>", () => {
-    const files = screen(ROW);
-    const readsWaits = (n: ts.Node) => all(n, (x) => ts.isPropertyAccessExpression(x) && x.name.text === "waits").length > 0;
-    expect(files.some(readsWaits), "the row reads w.waits").toBe(true);
-    expect(hasText(files, "workOrders.waits.")).toBe(true);
-    // When the row keeps its `second` value (the line under the title), the wait is part of it: `second` reads waits, or
-    // a name whose value reads waits.
-    const decls = files.flatMap((f) => all(f, (n) => ts.isVariableDeclaration(n) && !!n.initializer)) as ts.VariableDeclaration[];
-    const bound = new Set(decls.filter((d) => readsWaits(d.initializer!)).map((d) => d.name.getText()));
-    for (const d of decls.filter((x) => x.name.getText() === "second"))
-      expect(readsWaits(d.initializer!) || mentionsAny(d.initializer!, bound), "the second line holds the wait").toBe(true);
-  });
-
-  it("AC7: the page has the needs_you tab", () => {
-    expect(hasText([parse(PAGE)], "needs_you")).toBe(true);
-  });
-
-  it("AC7: the group header has the column labels workOrders.columns.needsYou and workOrders.columns.updated", () => {
-    const files = [...screen(PAGE), parse(ROW)];
-    expect(hasText(files, "workOrders.columns.needsYou")).toBe(true);
-    expect(hasText(files, "workOrders.columns.updated")).toBe(true);
-  });
-});
-
-// ---------- AC8: the assigned tickets on Notificações ----------
-
-describe("AC8: Notificações shows the assigned tickets without a work order", () => {
-  const PAGE = "app/notifications/page.tsx";
-
-  it("AC8: the page calls listAssigned from @/lib/assigned", () => {
-    const file = parse(PAGE);
-    const from = file.statements.filter((s): s is ts.ImportDeclaration => ts.isImportDeclaration(s) && (s.moduleSpecifier as ts.StringLiteral).text === "@/lib/assigned");
-    expect(from.length, "imports @/lib/assigned").toBeGreaterThan(0);
-    expect(callsOf(file, "listAssigned").length).toBeGreaterThan(0);
-  });
-
-  it("AC8: the client filter applies to the assigned groups too: filterNotifications runs on both lists", () => {
-    expect(callsOf(parse(PAGE), "filterNotifications").length).toBeGreaterThanOrEqual(2);
-  });
-
-  it("AC8: the block title, the Planejar button and \"Entra em <parent>\" use notifications.assigned.title, notifications.plan, notifications.assigned.joins", () => {
-    const files = screen(PAGE);
-    for (const key of ["notifications.assigned.title", "notifications.plan", "notifications.assigned.joins"]) expect(hasText(files, key), key).toBe(true);
-  });
-
-  it("AC8: Planejar calls the server action planAssigned", () => {
-    const files = screen(PAGE);
-    expect(files.some((f) => mentions(f, "planAssigned"))).toBe(true);
-  });
-});
+// JIDOKA-TASKS B4 / B6: the Work orders row and page (AC7) and the assigned block of Notificações (AC8) are gone. What
+// needs you is on the Tasks row (task-view.test.ts needLink and secondLine, tasks-screens.test.ts), and Notificações
+// has no assigned block (tasks-screens.test.ts AC14).

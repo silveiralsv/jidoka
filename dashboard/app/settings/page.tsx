@@ -1,25 +1,36 @@
-// Configurações, per client (an account of this machine): one tab per account (?account=<name>), then that account's
-// settings (components/client-settings-form.tsx). Only the owner saves; anyone else sees them read only. Next to them
-// (below them on the phone), Segurança: who the dashboard answers, and the owner's tailnet devices (read only). Below md
-// the top row also holds the language and the link to Costs: the phone's tab bar has neither.
-import { homedir } from "node:os";
+// Configurações, per board (RF6, RF7): one tab per board (?board=<id>) and "+ Novo board" (?new=1 opens it), then that
+// board's form (components/board-settings.tsx). With no board yet, the entry that creates them from the per-account
+// configuration. Only the owner saves; anyone else sees it read only. Next to it (below it on the phone), Geral:
+// Segurança, who the dashboard answers, and the owner's tailnet devices (read only). Below md the top row also holds
+// the language and the link to Costs: the phone's tab bar has neither.
 import { headers } from "next/headers";
 import Link from "next/link";
-import { ClientSettingsForm } from "@/components/client-settings-form";
+import { BoardForm, MigrateBoards, NewBoard } from "@/components/board-settings";
 import { LanguageSelect } from "@/components/sidebar";
 import { mayWrite } from "@/lib/auth";
-import { getClientSettings } from "@/lib/client-settings";
+import { getBoardSettings } from "@/lib/board-settings";
 import { getI18n } from "@/lib/i18n/server";
 import { href, readQuery, type SearchParams } from "@/lib/query";
 import { tailnetStatus } from "@/lib/tailnet";
+import { readLimits, weekUsedOf } from "@/lib/usage-limits";
 import { cn } from "@/lib/utils";
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  const [{ t, fmt }, s, h, sp, tailnet] = await Promise.all([getI18n(), getClientSettings(), headers(), searchParams, tailnetStatus()]);
+  const [{ t, fmt }, h, sp, tailnet, limits] = await Promise.all([getI18n(), headers(), searchParams, tailnetStatus(), readLimits()]);
+  const s = await getBoardSettings({ readLimits: async () => limits });
   const owner = mayWrite(Object.fromEntries(h));
   const query = readQuery(sp);
-  const want = query.get("account");
-  const current = s.accounts.find((a) => a.name === want) ?? s.accounts[0];
+  const current = s.boards.find((b) => b.id === query.get("board")) ?? s.boards[0];
+  const used = weekUsedOf(limits);
+  // Every account of this machine, with its weekly limit left and the board it is in (the Novo board dialog).
+  const accounts = [
+    ...s.boards.flatMap((b) => b.accounts.map((a) => ({ ...a, board: b.name }))),
+    ...s.freeAccounts.map((name) => {
+      const u = used(name);
+      return { name, weekFree: u === null ? null : 100 - u, board: null };
+    }),
+  ].sort((a, b) => a.name.localeCompare(b.name));
+  const count = (b: (typeof s.boards)[number]) => b.sources.reduce((n, x) => n + (x.tasks ?? 0), 0);
 
   return (
     <div className="flex min-w-0 flex-col gap-5 md:gap-6">
@@ -29,35 +40,38 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           {t("settings.costs")} ›
         </Link>
       </div>
-      <h1 className="text-[28px] leading-[34px] font-semibold tracking-[-0.02em] md:text-[30px] md:leading-9">{t("settings.title")}</h1>
-      {current && (
-        <nav className="flex flex-wrap gap-x-[22px] border-b">
-          {s.accounts.map((a) => (
-            <Link
-              key={a.name}
-              href={`/settings?account=${encodeURIComponent(a.name)}`}
-              prefetch={false}
-              aria-current={a === current ? "page" : undefined}
-              className={cn(
-                "-mb-px border-b-2 pb-2.5 font-mono text-[13px] leading-5 whitespace-nowrap",
-                a === current ? "border-foreground font-medium text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {a.name}
-            </Link>
-          ))}
-        </nav>
-      )}
-      {current && !owner && <p className="text-[13px] leading-5 text-muted-foreground">{t("settings.readOnly")}</p>}
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <h1 className="text-[28px] leading-[34px] font-semibold tracking-[-0.02em] md:text-[30px] md:leading-9">{t("settings.title")}</h1>
+        <p className="text-sm leading-5 text-muted-foreground">{t("settings.board.hint")}</p>
+      </div>
+      <nav className="flex min-w-0 items-end gap-x-6 overflow-x-auto border-b">
+        {s.boards.map((b) => (
+          <Link
+            key={b.id}
+            href={`/settings?board=${encodeURIComponent(b.id)}`}
+            prefetch={false}
+            aria-current={b === current ? "page" : undefined}
+            className={cn(
+              "-mb-px flex shrink-0 items-baseline gap-1.5 border-b-2 pb-[9px] text-sm leading-5 whitespace-nowrap",
+              b === current ? "border-foreground font-medium text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
+            )}
+          >
+            {b.name}
+            <span className="font-mono text-xs leading-4 font-normal text-muted-foreground">{count(b)}</span>
+          </Link>
+        ))}
+        <NewBoard accounts={accounts} canEdit={owner} open={query.get("new") === "1"} />
+        <span className="grow" />
+        <a href="#general" className="hidden shrink-0 pb-[11px] text-[13px] leading-5 whitespace-nowrap text-muted-foreground hover:text-foreground md:block">
+          {t("settings.board.general")} ›
+        </a>
+      </nav>
+      {!owner && <p className="text-[13px] leading-5 text-muted-foreground">{t("settings.readOnly")}</p>}
       <div className="flex min-w-0 flex-col gap-8 xl:flex-row xl:gap-16">
         <div className="flex min-w-0 grow basis-0 flex-col">
-          {current ? (
-            <ClientSettingsForm key={current.name} account={current} skills={s.skills} canEdit={owner} home={homedir()} />
-          ) : (
-            <p className="text-sm text-muted-foreground">{t("settings.noAccounts")}</p>
-          )}
+          {current ? <BoardForm key={current.id} board={current} accounts={accounts} skills={s.skills} canEdit={owner} /> : <MigrateBoards canEdit={owner} />}
         </div>
-        <section className="flex flex-col gap-3.5 xl:w-[360px] xl:shrink-0">
+        <section id="general" className="flex scroll-mt-6 flex-col gap-3.5 xl:w-[320px] xl:shrink-0">
           <div className="flex flex-col gap-1">
             <h2 className="text-sm leading-5 font-semibold">{t("settings.security.title")}</h2>
             <p className="text-[13px] leading-[18px] text-muted-foreground">{t("settings.security.description")}</p>

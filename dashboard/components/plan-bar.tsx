@@ -1,16 +1,15 @@
 "use client";
-// The "Planejar" bar of the Work orders list: paste a link (resolvePlanLink says what it is and which account it
-// suggests), pick model and effort, the client (an account, with its week usage) and, when that account has more than
-// one, the repo; Planejar creates the work order and opens its page. Below md the controls are stacked, and the
+// The "Planejar" bar of the Tasks list (a ticket that is not assigned to the user): paste a link (resolvePlanLink says
+// what it is and which account it suggests), pick model and effort, the client (an account, with its week usage) and,
+// when that account has more than one, the repo; Planejar creates the work order and opens its task page. Below md the controls are stacked, and the
 // page's "Planejar" button shows them. `canEdit` false (a visitor who may not write): the bar is disabled and says why.
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useEffectEvent, useRef, useState, useTransition } from "react";
 import { planLink, resolvePlanLink } from "@/app/actions";
 import { useI18n } from "@/components/i18n-provider";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { workOrderHref } from "@/lib/query";
+import { taskHref } from "@/lib/query";
 import type { PlanLink } from "@/lib/plan-link";
 import { parseShortcutUrl } from "@/lib/shortcut";
 import { cn } from "@/lib/utils";
@@ -105,7 +104,7 @@ export function PlanBar({
         r = { error: "network" };
       }
       if ("error" in r) return setError(r.error);
-      router.push(workOrderHref(r.id));
+      router.push(taskHref(r.id));
     });
 
   const suggested = link?.suggestedAccount ?? null;
@@ -221,10 +220,7 @@ export function PlanBar({
           )}
           {chosen && !chosen.repos.length && (
             <p className="text-muted-foreground">
-              {t("planLink.noRepo", { account: chosen.name })}{" "}
-              <Link href={`/settings?account=${encodeURIComponent(chosen.name)}`} prefetch={false} className="font-medium text-foreground underline-offset-2 hover:underline">
-                {t("planLink.addRepo")}
-              </Link>
+              {t("planLink.noRepo", { account: chosen.name })}
             </p>
           )}
           {error && (

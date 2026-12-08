@@ -2,7 +2,7 @@
 // In a sent message (the bubble) and in the composer (`onRemove`: a blue chip with an X). No hooks. `data-quote-chip`:
 // a selection that touches it quotes nothing.
 import { XIcon } from "lucide-react";
-import type { T } from "@/components/work-order-row";
+import type { T } from "@/lib/i18n";
 import { preview } from "@/lib/citation";
 import type { Quote } from "@/lib/chats";
 import { cn } from "@/lib/utils";

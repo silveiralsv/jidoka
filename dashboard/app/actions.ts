@@ -1,8 +1,10 @@
 "use server";
 import { cookies, headers } from "next/headers";
 import { toLocale } from "@/lib/i18n";
-import { planAssignedTicket } from "@/lib/assigned";
 import { canSend } from "@/lib/auth";
+import { migrateBoards } from "@/lib/board-migrate";
+import { checkBoardToken, createBoardWithSource, removeBoardSource, saveBoardSource } from "@/lib/board-settings";
+import { deleteBoard, forgetRepo, rememberRepo, saveBoard } from "@/lib/boards";
 import { openChat, sendToChat, type Quote } from "@/lib/chats";
 import { clearLinearToken, clearShortcutToken, saveClient, saveLinearToken, saveShortcutToken } from "@/lib/client-settings";
 import { intakeDeps, planFromLink } from "@/lib/intake";
@@ -86,25 +88,20 @@ export async function planLink(input: { url: string; account: string; repo: stri
   return result;
 }
 
-// Plans a ticket assigned to the user that has no work order yet (Notificações), or joins it to the parent that already
-// has a plan. The ticket's title and link come from the tracker again, never from the browser.
-export async function planAssigned(input: { account: string; tracker: string; identifier: string }) {
+// Plans the issue of a notification row (Notificações), or joins it to the parent that already has a plan: a board
+// group's row (`board`) on the board's account, else the row's account. The server finds the notification again by
+// its id: no title or link from the browser.
+export async function planNotification(input: { account?: string; board?: string; id: string }) {
   const h = Object.fromEntries(await headers());
   const i = fields(input);
-  const [account, tracker, identifier] = [str(i.account), str(i.tracker), str(i.identifier)];
-  const result = await planAssignedTicket({ account, tracker, identifier, headers: h });
-  logSend(h, { action: "planAssigned", account, tracker, ticket: identifier, ...("joined" in result ? { joined: result.joined } : {}) }, asResult(result));
-  return result;
-}
-
-// Plans the issue of a notification row (Notificações), or joins it to the parent that already has a plan. The server
-// finds the notification again by its id: no title or link from the browser.
-export async function planNotification(input: { account: string; id: string }) {
-  const h = Object.fromEntries(await headers());
-  const i = fields(input);
-  const [account, id] = [str(i.account), str(i.id)];
-  const result = await planNotificationItem({ account, id, headers: h });
-  logSend(h, { action: "planNotification", account, notification: id, ...("id" in result ? { ticket: result.id } : {}), ...("joined" in result ? { joined: result.joined } : {}) }, asResult(result));
+  const [board, id] = [opt(i.board), str(i.id)];
+  const account = board ? opt(i.account) : str(i.account);
+  const result = await planNotificationItem(board ? { board, account, id, headers: h } : { account, id, headers: h });
+  logSend(
+    h,
+    { action: "planNotification", ...(board ? { board } : { account: account ?? "" }), notification: id, ...("id" in result ? { ticket: result.id } : {}), ...("joined" in result ? { joined: result.joined } : {}) },
+    asResult(result),
+  );
   return result;
 }
 
@@ -166,6 +163,93 @@ export async function clearShortcutTokenSetting(input: { account: string }) {
   const account = str(input?.account);
   const result = await clearShortcutToken({ account, headers: h });
   logSend(h, { setting: "shortcutToken", account, cleared: true }, result);
+  return result;
+}
+
+// ---------- Boards (JIDOKA-TASKS B5) ----------
+// Each takes one object and writes one log line: the board, the tracker and the result, never any part of a token.
+
+// Changes only the given fields of a board (name, accounts, auto intake, chats in parallel, the post-PR skill).
+export async function saveBoardAction(input: { id: string; name?: string; accounts?: string[]; autoIntake?: boolean; maxParallel?: number; onPrOpen?: string | null }) {
+  const h = Object.fromEntries(await headers());
+  const i = fields(input);
+  const id = str(i.id);
+  const { name, accounts, autoIntake, maxParallel, onPrOpen } = i; // saveBoard checks each one it gets
+  const result = await saveBoard({ id, name, accounts, autoIntake, maxParallel, onPrOpen, headers: h } as Parameters<typeof saveBoard>[0]);
+  const given = Object.keys({ name, accounts, autoIntake, maxParallel, onPrOpen }).filter((k) => i[k] !== undefined);
+  logSend(h, { setting: "board", board: id, fields: given.join(",") }, result);
+  return result;
+}
+
+// Novo board: the token (when there is one) is checked with its tracker before the board is created.
+export async function createBoardAction(input: { name: string; tracker?: string; token?: string; accounts: string[] }) {
+  const h = Object.fromEntries(await headers());
+  const i = fields(input);
+  const result = await createBoardWithSource({ name: i.name, tracker: i.tracker, token: i.token, accounts: i.accounts, headers: h });
+  logSend(h, { setting: "createBoard", tracker: str(i.tracker), ...("id" in result ? { board: result.id } : {}) }, asResult(result));
+  return result;
+}
+
+// What a pasted token is (its workspace and tasks), before the board exists. Nothing is written.
+export async function checkBoardTokenAction(input: { tracker: string; token: string }) {
+  const h = Object.fromEntries(await headers());
+  const i = fields(input);
+  const result = await checkBoardToken({ tracker: i.tracker, token: i.token, headers: h });
+  logSend(h, { setting: "checkBoardToken", tracker: str(i.tracker) }, asResult(result));
+  return result;
+}
+
+export async function deleteBoardAction(input: { id: string }) {
+  const h = Object.fromEntries(await headers());
+  const id = str(fields(input).id);
+  const result = await deleteBoard({ id, headers: h });
+  logSend(h, { setting: "deleteBoard", board: id }, asResult(result));
+  return result;
+}
+
+// The token goes to its tracker and to the secrets file; it never comes back and is never logged.
+export async function saveBoardSourceAction(input: { board: string; tracker: string; token: string }) {
+  const h = Object.fromEntries(await headers());
+  const i = fields(input);
+  const [board, tracker] = [str(i.board), str(i.tracker)];
+  const result = await saveBoardSource({ board, tracker, token: i.token, headers: h });
+  logSend(h, { setting: "boardSource", board, tracker }, asResult(result));
+  return result;
+}
+
+export async function removeBoardSourceAction(input: { board: string; tracker: string }) {
+  const h = Object.fromEntries(await headers());
+  const i = fields(input);
+  const [board, tracker] = [str(i.board), str(i.tracker)];
+  const result = await removeBoardSource({ board, tracker, headers: h });
+  logSend(h, { setting: "boardSource", board, tracker, cleared: true }, result);
+  return result;
+}
+
+// The repo a team or project of the board is planned in (`key`: "<tracker>:<team or project>").
+export async function rememberRepoAction(input: { id: string; key: string; repo: string }) {
+  const h = Object.fromEntries(await headers());
+  const i = fields(input);
+  const [id, key] = [str(i.id), str(i.key)];
+  const result = await rememberRepo({ id, key, repo: str(i.repo), headers: h });
+  logSend(h, { setting: "rememberRepo", board: id, key }, result);
+  return result;
+}
+
+export async function forgetRepoAction(input: { id: string; key: string }) {
+  const h = Object.fromEntries(await headers());
+  const i = fields(input);
+  const [id, key] = [str(i.id), str(i.key)];
+  const result = await forgetRepo({ id, key, headers: h });
+  logSend(h, { setting: "forgetRepo", board: id, key }, result);
+  return result;
+}
+
+// Creates the boards from today's per-account configuration (lib/board-migrate.ts): the owner only; the report.
+export async function migrateBoardsAction() {
+  const h = Object.fromEntries(await headers());
+  const result = await migrateBoards({ headers: h, now: new Date() });
+  logSend(h, { setting: "migrateBoards", ...("created" in result ? { created: result.created.length } : {}) }, asResult(result));
   return result;
 }
 

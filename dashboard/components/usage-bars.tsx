@@ -1,6 +1,6 @@
 // The usage bars: a thin bar of a percentage, and the week limit of each account (the sidebar's list, and the compact
 // row at the top of a phone list page). No hooks: the sidebar renders it on the client, the pages on the server.
-import type { T } from "@/components/work-order-row";
+import type { T } from "@/lib/i18n";
 import type { AccountBar, Level } from "@/lib/chat-view";
 import { cn } from "@/lib/utils";
 

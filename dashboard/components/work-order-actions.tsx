@@ -1,16 +1,16 @@
 "use client";
-// The work order page's actions: approve the plan or ask for changes, stop it in its veto window, pause and resume a
-// parent, and the "Precisa de você" block's answers; on Notificações, the Planejar of an assigned ticket. Each button calls its server action (app/actions.ts), is disabled
+// The task page's actions on its work order: approve the plan or ask for changes, stop it in its veto window, pause and
+// resume a parent, and the "Precisa de você" block's answers. Each button calls its server action (app/actions.ts), is disabled
 // while it sends, shows the lib error in its own words and refreshes the page after a success. `canEdit` false (a
 // visitor who may not write): every control is disabled with the "only the owner" line as its title, fields read only.
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { answerAskAction, approvePlanAction, pauseParentAction, planAssigned, requestChangesAction, resumeParentAction, stopPlanAction } from "@/app/actions";
+import { answerAskAction, approvePlanAction, pauseParentAction, requestChangesAction, resumeParentAction, stopPlanAction } from "@/app/actions";
 import { call } from "@/components/chat-client";
 import { useI18n } from "@/components/i18n-provider";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import type { OpenAsk } from "@/lib/work-orders";
+import type { OpenAsk } from "@/lib/tasks";
 
 type R = { ok: true } | { error: string };
 
@@ -163,54 +163,6 @@ export function ParentButton({ id, paused, canEdit }: { id: string; paused: bool
 export function planErrorText(t: (key: string) => string, code: string) {
   const key = `notifications.assigned.error.${code}`;
   return t(t(key) === key ? "notifications.assigned.error.other" : key);
-}
-
-// Notificações: "Planejar" an assigned ticket (a Planner), or "Entra em <parent>" when its parent already has a plan (a
-// ready child, no Planner). The server takes the ticket again from the tracker; a success refreshes the list.
-export function PlanAssignedButton({
-  account,
-  tracker,
-  identifier,
-  joins,
-  canEdit,
-}: {
-  account: string;
-  tracker: string;
-  identifier: string;
-  joins: string | null;
-  canEdit: boolean;
-}) {
-  const { t } = useI18n();
-  const s = useSend();
-  const [before, after] = t("notifications.assigned.joins").split("{parent}");
-  return (
-    <div className="flex flex-col gap-1 md:items-end">
-      <Button
-        variant={joins ? "outline" : "default"}
-        disabled={s.pending || !canEdit}
-        title={canEdit ? undefined : t("notifications.assigned.error.forbidden")}
-        onClick={() => s.run(() => planAssigned({ account, tracker, identifier }))}
-        className="h-8 w-fit rounded-sm px-3 text-[13px] leading-4 md:h-[30px]"
-      >
-        {s.pending ? (
-          t("workOrders.actions.sending")
-        ) : joins ? (
-          <span>
-            {before}
-            <span className="font-mono">{joins}</span>
-            {after}
-          </span>
-        ) : (
-          t("notifications.plan")
-        )}
-      </Button>
-      {s.error && (
-        <p role="alert" className="text-xs leading-4 text-destructive">
-          {planErrorText(t, s.error)}
-        </p>
-      )}
-    </div>
-  );
 }
 
 // "<text> · https://…": the text, and its trailing link as a link.

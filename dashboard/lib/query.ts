@@ -1,6 +1,7 @@
 // The query every page shares: ?days=14|30|90 and the client filter ?client=<account> (?client=none: no client) of
-// every list; the Work orders filter ?status=<status> (or needs_you); the Tasks filters ?status=<task statuses>,
-// ?source=<source ids> and ?board=<board id> (AC6), each list comma-separated.
+// Chats, Costs and Notificações; the old Work orders filter ?status=<status> (or needs_you), read for the redirect of
+// an old link; the Tasks filters ?status=<task statuses>, ?source=<source ids>, ?board=<board id> (AC6) and ?needs=1
+// (AC7, "Só o que precisa de você"), each list comma-separated.
 import { STATUSES, type Status } from "./status";
 import { TASK_STATUSES, type TaskStatus } from "./task-status";
 
@@ -22,6 +23,7 @@ export function readQuery(sp: SearchParams) {
     statuses: TASK_STATUSES.filter((s) => statuses.includes(s)), // [] is every status
     sources: [...new Set(one(sp.source).split(",").filter(Boolean))], // [] is every source
     board: one(sp.board) || "all",
+    needs: one(sp.needs) === "1",
     q: one(sp.q),
     get: (key: string) => one(sp[key]),
   };
@@ -36,12 +38,14 @@ export function readTab(value: string, { project, hasPlan, hasGoal }: { project:
   return hasPlan || !hasGoal ? "plan" : "goal";
 }
 
-// `path` with the shared query (days, client, board), the Tasks filters (statuses, sources) on a /tasks link only, and
-// `extra`; defaults and empty values are left out. An extra client "all" removes the query's client. The Tasks filters
-// share `status` with the Work orders filter: a link of an old page never carries them.
+export type LinkQuery = { days: number; client?: string | null; statuses?: TaskStatus[]; sources?: string[]; board?: string; needs?: boolean };
+
+// `path` with the shared query (days, client, board), the Tasks filters (statuses, sources, needs) on a /tasks link
+// only (the list and a task page), and `extra`; defaults and empty values are left out. An extra client "all" removes
+// the query's client.
 export function href(
   path: string,
-  query: { days: number; client?: string | null; statuses?: TaskStatus[]; sources?: string[]; board?: string },
+  query: LinkQuery,
   extra: Record<string, string | number | null | undefined> = {},
 ) {
   const p = new URLSearchParams();
@@ -51,6 +55,7 @@ export function href(
     const statuses = TASK_STATUSES.filter((s) => query.statuses?.includes(s));
     if (statuses.length) p.set("status", statuses.join(","));
     if (query.sources?.length) p.set("source", query.sources.join(","));
+    if (query.needs) p.set("needs", "1");
   }
   if (query.board && query.board !== "all") p.set("board", query.board);
   for (const [k, v] of Object.entries(extra))
@@ -60,11 +65,36 @@ export function href(
   return s ? `${path}?${s}` : path;
 }
 
-// The page of a work order, by its id (the folder name).
-export const workOrderHref = (id: string) => `/work-orders/${encodeURIComponent(id)}`;
+// The page of a task, by its id (a work order's folder opens its task too).
+export const taskHref = (id: string) => `/tasks/${encodeURIComponent(id)}`;
+
+// Where an old link goes: `/` and /work-orders (id null) to /tasks, /work-orders/<id> to /tasks/<id>, with every query
+// key kept (the first of a list; empty ones dropped). The old Work orders tab `status=needs_you` is `needs=1`.
+export function tasksRedirect(id: string | null, sp: SearchParams): string {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(sp)) {
+    const value = one(v);
+    if (k === "status" && value === "needs_you") p.set("needs", "1");
+    else if (value) p.set(k, value);
+  }
+  const path = id === null ? "/tasks" : taskHref(id);
+  const s = p.toString();
+  return s ? `${path}?${s}` : path;
+}
 
 const LISTS = ["/work-orders", "/chats", "/notifications", "/costs"];
 const under = (pathname: string, path: string) => pathname === path || pathname.startsWith(`${path}/`);
+
+// Where a board of the sidebar ("all" or a board id) goes from `pathname`: /tasks (or a task page) to /tasks with its
+// statuses and needs (a source belongs to a board: the sources go); a list of Chats, Notificações or Costs (or a chat
+// page) to that list; Settings to the board's tab; any other page to /tasks. `days` stays.
+export function boardHref(pathname: string, query: LinkQuery, board: string) {
+  if (under(pathname, "/settings")) return board === "all" ? "/settings" : `/settings?board=${encodeURIComponent(board)}`;
+  const list = ["/chats", "/notifications", "/costs"].find((l) => under(pathname, l));
+  if (list) return href(list, { days: query.days, board });
+  const tasks = under(pathname, "/tasks");
+  return href("/tasks", { days: query.days, board, ...(tasks ? { statuses: query.statuses, needs: query.needs } : {}) });
+}
 
 // Where a pick of `client` goes from `pathname`: a list page stays (its status on /work-orders only), a detail page goes
 // to its list, Settings opens the account's tab, any other page goes to Work orders.

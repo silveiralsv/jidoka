@@ -1,8 +1,9 @@
 // JIDOKA-FLUXO "planejar vários" · the wiring and the texts (a source guard: no DOM library here). The sources are
 // parsed with the TypeScript compiler, as in fluxo-list-pages.test.ts.
 // - The selection lives in the client component `components/plan-many.tsx` ("use client"), which imports the pure
-//   lib/plan-many.ts, calls summary, allState, prune and runMany, and plans with the server actions planAssigned (an
-//   assigned ticket) and planNotification (a notification row), both from app/actions.ts.
+//   lib/plan-many.ts, calls summary, allState, prune and runMany, and plans with the server actions planNotification (a
+//   notification row) and planTaskAction (a task row of the Tasks screen), both from app/actions.ts. JIDOKA-TASKS B4:
+//   planAssigned left with the assigned block of Notificações (tasks-screens.test.ts checks it is never called).
 // - app/notifications/page.tsx imports it from "@/components/plan-many" and renders it only for the owner: every element
 //   of that module sits under a condition on `owner` (or `canEdit` / mayWrite), or gets `canEdit={owner}`.
 // - lib/plan-many.ts reaches no Node built-in and no server module, through its own imports or theirs.
@@ -119,7 +120,7 @@ describe("components/plan-many.tsx: the selection, the bar and the run", () => {
     expect(componentFiles().some((f) => callsOf(f, name).length > 0)).toBe(true);
   });
 
-  it.each(["planAssigned", "planNotification"])("calls the server action %s, imported from app/actions", (name) => {
+  it.each(["planNotification", "planTaskAction"])("calls the server action %s, imported from app/actions", (name) => {
     const files = componentFiles();
     expect(files.some((f) => callsOf(f, name).length > 0), `a ${name}(...) call`).toBe(true);
     const from = files.flatMap((f) => imports(f).filter((s) => /(^@\/|\.\.?\/)(.*\/)?app\/actions$/.test(spec(s))));

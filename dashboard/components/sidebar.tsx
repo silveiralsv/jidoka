@@ -1,8 +1,9 @@
 "use client";
-// The app shell: from md a left sidebar (logo, nav, the clients as the filter of every list, the week limit of each
-// account, the language and this machine's tailnet); below md a tab bar fixed at the bottom (Costs and the language are
-// on the Settings page there). The nav and the tab bar keep the query's client across screens.
-import { GlobeIcon } from "lucide-react";
+// The app shell: from md a left sidebar (logo, nav, the boards as the filter of Tasks, the week limit of each account,
+// the language and this machine's tailnet); below md a tab bar fixed at the bottom (Costs and the language are on the
+// Settings page there). The nav and the tab bar keep the query's client across screens. A board picked on Tasks or
+// Settings stays there; from any other screen it opens Tasks (?board filters Tasks only).
+import { GlobeIcon, PlusIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTransition } from "react";
@@ -12,18 +13,18 @@ import { WeekBars } from "@/components/usage-bars";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { AccountBar } from "@/lib/chat-view";
 import { LOCALES } from "@/lib/i18n";
-import { clientHref, href, readQuery } from "@/lib/query";
+import { boardHref, href, readQuery } from "@/lib/query";
 import { cn } from "@/lib/utils";
 
 const NAV = [
-  ["/work-orders", "nav.workOrders"],
+  ["/tasks", "nav.tasks"],
   ["/chats", "nav.chats"],
+  ["/notifications", "nav.notifications"],
   ["/costs", "nav.costs"],
   ["/settings", "nav.settings"],
-  ["/notifications", "nav.notifications"],
 ] as const;
 const TABS = [
-  ["/work-orders", "nav.workOrders"],
+  ["/tasks", "nav.tasks"],
   ["/chats", "nav.chats"],
   ["/notifications", "nav.notificationsShort"],
   ["/settings", "nav.settingsShort"],
@@ -34,19 +35,18 @@ const useActive = () => {
   return (path: string) => pathname === path || pathname.startsWith(`${path}/`);
 };
 
-// `unread`: the unread notifications badge (a server component in Suspense), next to Notificações. `tailnet`: this
-// machine on the tailnet (lib/tailnet.ts), null when Tailscale does not run.
+// `boards`: boardCounts (lib/task-view.ts), "all" first; `needs` puts the amber dot. `unread`: the unread
+// notifications badge (a server component in Suspense), next to Notificações. `tailnet`: this machine on the tailnet
+// (lib/tailnet.ts), null when Tailscale does not run.
 export function Sidebar({
-  total,
+  boards,
   chats,
-  clients,
   bars,
   unread,
   tailnet,
 }: {
-  total: number;
+  boards: { id: string; name: string | null; count: number; needs: boolean }[];
   chats: number;
-  clients: { name: string | null; count: number }[];
   bars: AccountBar[];
   unread?: React.ReactNode;
   tailnet: { name: string; online: boolean } | null;
@@ -55,15 +55,15 @@ export function Sidebar({
   const active = useActive();
   const pathname = usePathname();
   const query = readQuery(Object.fromEntries(useSearchParams()));
-  const filters = [
-    { key: "all", label: t("nav.allClients"), count: total, client: "all" as string | null },
-    ...clients.map((c) => ({ key: c.name ?? "none", label: c.name ?? t("nav.noClient"), count: c.count, client: c.name })),
-  ];
+  const total = boards[0]?.count ?? 0;
+  // Tasks and Settings keep the board; any other screen goes to Tasks.
+  const from = active("/tasks") || active("/settings") ? pathname : "/tasks";
+  const picked = active("/tasks") || active("/settings") ? query.board : null;
 
   return (
     <aside className="sticky top-0 hidden h-svh w-[248px] shrink-0 flex-col justify-between overflow-y-auto border-r bg-primary-foreground px-3 pt-5 pb-4 md:flex">
       <div className="flex flex-col gap-6">
-        <Link href={href("/work-orders", query)} prefetch={false} className="flex items-center gap-2 px-2">
+        <Link href={href("/tasks", query)} prefetch={false} className="flex items-center gap-2 px-2">
           <span className="size-[18px] shrink-0 rounded-[5px] bg-primary" />
           <span className="text-base leading-5 font-semibold tracking-[-0.02em]">jidoka</span>
         </Link>
@@ -79,27 +79,35 @@ export function Sidebar({
               )}
             >
               {t(key)}
-              {path === "/work-orders" && <span className="font-mono text-xs leading-4 font-normal text-muted-foreground">{total}</span>}
+              {path === "/tasks" && <span className="font-mono text-xs leading-4 font-normal text-muted-foreground">{total}</span>}
               {path === "/chats" && <span className="font-mono text-xs leading-4 font-normal text-muted-foreground">{chats}</span>}
               {path === "/notifications" && unread}
             </Link>
           ))}
         </nav>
         <div className="flex flex-col gap-0.5">
-          <span className="px-2 pb-1.5 text-xs leading-4 font-medium text-muted-foreground">{t("nav.clients")}</span>
-          {filters.map((f) => (
+          <span className="flex h-[22px] items-center justify-between px-2 pb-1.5 text-xs leading-4 font-medium text-muted-foreground">
+            {t("boards.title")}
+            <Link href="/settings?new=1" prefetch={false} aria-label={t("boards.new")} title={t("boards.new")} className="-m-1 rounded-sm p-1 hover:text-foreground">
+              <PlusIcon className="size-3" />
+            </Link>
+          </span>
+          {boards.map((b) => (
             <Link
-              key={f.key}
-              href={clientHref(pathname, query, f.client)}
+              key={b.id}
+              href={boardHref(from, query, b.id)}
               prefetch={false}
-              aria-current={query.client === f.client ? "true" : undefined}
+              aria-current={picked === b.id ? "true" : undefined}
               className={cn(
                 "flex h-[30px] shrink-0 items-center justify-between gap-2 rounded-sm px-2 text-sm leading-5 text-neutral-700 hover:bg-muted",
-                query.client === f.client && "bg-[#EDEDED] font-medium text-foreground hover:bg-[#EDEDED]",
+                picked === b.id && "font-medium text-foreground",
               )}
             >
-              <span className="truncate">{f.label}</span>
-              <span className="font-mono text-xs leading-4 font-normal text-muted-foreground">{f.count}</span>
+              <span className="truncate">{b.name ?? t("boards.all")}</span>
+              <span className="flex shrink-0 items-center gap-2 font-mono text-xs leading-4 font-normal text-muted-foreground">
+                {b.needs && b.id !== "all" && <span role="img" aria-label={t("boards.needsYou")} className="size-1.5 rounded-full bg-warning" />}
+                {b.count}
+              </span>
             </Link>
           ))}
         </div>

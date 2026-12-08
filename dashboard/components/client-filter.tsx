@@ -3,12 +3,12 @@
 import { XIcon } from "lucide-react";
 import Link from "next/link";
 import { ScrollRow } from "@/components/query-controls";
-import type { T } from "@/components/work-order-row";
+import type { T } from "@/lib/i18n";
 import { listAccounts } from "@/lib/accounts";
 import { clientList } from "@/lib/clients";
 import { clientHref } from "@/lib/query";
+import { listTasks } from "@/lib/tasks";
 import { cn } from "@/lib/utils";
-import { boardOf, listWorkOrders } from "@/lib/work-orders";
 
 // The filtered client and a link that clears it; nothing for "all".
 export function ClientChip({ client, clearHref, t }: { client: string | null; clearHref: string; t: T }) {
@@ -24,12 +24,13 @@ export function ClientChip({ client, clearHref, t }: { client: string | null; cl
   );
 }
 
-// Todos, every client of the sidebar and "Sem client" when it has work orders; each link keeps the page.
+// Todos, every account and "Sem client" when a work order has none; each link keeps the page.
 export async function ClientPills({ path, query, t }: { path: string; query: Parameters<typeof clientHref>[1] & { client: string | null }; t: T }) {
-  const [list, accounts] = await Promise.all([listWorkOrders(), listAccounts()]);
+  const [{ tasks }, accounts] = await Promise.all([listTasks(), listAccounts()]);
+  const workOrders = [...Map.groupBy(tasks.filter((x) => x.workOrder), (x) => x.account)].map(([name, l]) => ({ name, count: l.length }));
   const pills = [
     { key: "all", label: t("nav.allClients"), client: "all" as string | null },
-    ...clientList({ accounts: accounts.map((a) => a.name), workOrders: boardOf(list).clients }).map((c) => ({
+    ...clientList({ accounts: accounts.map((a) => a.name), workOrders }).map((c) => ({
       key: c.name ?? "none",
       label: c.name ?? t("nav.noClient"),
       client: c.name,

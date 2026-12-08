@@ -7,10 +7,9 @@ import { Composer, ScrollToEnd } from "@/components/chat-client";
 import { ChatMarkdown } from "@/components/markdown-doc";
 import { QuoteChip } from "@/components/quote-chip";
 import { Bar, pct } from "@/components/usage-bars";
-import type { T } from "@/components/work-order-row";
 import { contextLevel, splitQuotes, usageLevel, type AccountBar } from "@/lib/chat-view";
 import type { Chat, Message } from "@/lib/chats";
-import type { Fmt } from "@/lib/i18n";
+import type { Fmt, T } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 export const chatHref = (id: string) => `/chats/${encodeURIComponent(id)}`;

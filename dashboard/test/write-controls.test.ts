@@ -188,12 +188,15 @@ const PROP = "canEdit";
 
 // Each page and the client components on it that render a write control.
 const PAGES: Record<string, string[]> = {
-  "app/work-orders/[ticket]/page.tsx": ["PlanButtons", "VetoLine", "ParentButton", "AsksBlock", "CitationProvider"],
-  "app/work-orders/page.tsx": ["PlanBar"],
+  // JIDOKA-TASKS B4-B6: the task page replaces the work order page (a task is never a parent: no ParentButton), the
+  // Tasks list plans through the selection (PlanMany), /work-orders only redirects, and Settings shows boards (its
+  // canEdit is checked in tasks-screens.test.ts).
+  "app/tasks/[id]/page.tsx": ["PlanButtons", "VetoLine", "AsksBlock", "CitationProvider"],
+  "app/tasks/page.tsx": ["PlanMany"],
   "app/chats/page.tsx": ["NewChat"],
   "app/chats/[id]/page.tsx": ["CitationProvider"],
   "app/notifications/page.tsx": [],
-  "app/settings/page.tsx": ["ClientSettingsForm"],
+  "app/settings/page.tsx": [],
 };
 
 describe("AC29: every page asks mayWrite and passes the answer to its write controls", () => {
@@ -243,7 +246,6 @@ const TAKES: Record<string, string[]> = {
   "components/work-order-actions.tsx": ["PlanButtons", "VetoLine", "ParentButton", "AsksBlock"],
   "components/chat-client.tsx": ["CitationProvider", "NewChat"],
   "components/plan-bar.tsx": ["PlanBar"],
-  "components/client-settings-form.tsx": ["ClientSettingsForm"],
 };
 // The components that read it from CitationProvider: the composer and the citation popover (both send).
 const READS: Record<string, string[]> = { "components/chat-client.tsx": ["Composer", "CitationLayer"] };

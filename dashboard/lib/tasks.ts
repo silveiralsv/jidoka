@@ -1,8 +1,8 @@
 // The user's tasks (RF1, RF2, RF12): every ticket assigned to the user in the trackers of each board (one source per
 // board token), merged with the state file of its work order, and every live work order the trackers do not return.
 // Each source is asked at most once a minute (RNF4); the state files are read on every call. Read-only: nothing here
-// writes to a tracker (RNF3), and nothing returns a token's text (RNF2). No page shows it yet; planTask
-// (lib/plan-task.ts) reads it.
+// writes to a tracker (RNF3), and nothing returns a token's text (RNF2). The Tasks screen, the task page, the sidebar
+// and planTask (lib/plan-task.ts) read it.
 import type { Wait } from "../runner/decide";
 import { boardOf, listBoards, scopeOf, type Board } from "./boards";
 import { keptFor } from "./kept";
@@ -13,6 +13,9 @@ import { createShortcut, ShortcutError, type ShortcutTask } from "./shortcut";
 import { readStates, stateByTicket, type State } from "./sources/states";
 import { TASK_STATUSES, taskStatusOf, type TaskStatus, type TrackerState } from "./task-status";
 import { getWorkOrder, isTicket, listWorkOrders, needOf, type Need, type WorkOrder, type WorkOrderDetail } from "./work-orders";
+
+// The screens read work orders through tasks (plan T2): what they need of lib/work-orders.ts.
+export { askRole, type Doc, type OpenAsk } from "./work-orders";
 
 export type TaskDeps = {
   createLinear: (o: { token: string }) => { myTasks: (o?: { doneSince?: Date }) => Promise<LinearTask[]> };
@@ -39,7 +42,7 @@ export type Task = {
   workOrder: string | null; // its state file's folder
   scope: string | null; // the team or project its repo is remembered for (boards.repos `<tracker>:<scope>`); null: no ticket
 };
-export type TaskFilter = { board?: string | "all"; statuses?: TaskStatus[]; sources?: string[] };
+export type TaskFilter = { board?: string | "all"; statuses?: TaskStatus[]; sources?: string[]; needs?: boolean };
 export type TaskList = { tasks: Task[]; sources: Source[]; errors: { board: string; source: string; kind: string }[]; syncedAt: Date | null };
 
 const DEFAULTS: TaskDeps = { createLinear, createShortcut, now: Date.now };
@@ -83,8 +86,8 @@ async function feedsOf(boards: Board[]): Promise<Feed[]> {
   return feeds.filter((f) => f !== null);
 }
 
-// Every task of every board, filtered by board, status (any of) and source (any of), all AND-ed; [] and "all" are no
-// filter. In status order, then the tasks that need the user, then newest first. A source that fails is one line in
+// Every task of every board, filtered by board, status (any of), source (any of) and, with `needs`, what needs the user,
+// all AND-ed; [], "all" and false are no filter. In status order, then the tasks that need the user, then newest first. A source that fails is one line in
 // `errors` (its kind only) and its tickets are missing; the state files still give their tasks.
 export async function listTasks(deps: Partial<TaskDeps> = {}, filter: TaskFilter = {}): Promise<TaskList> {
   const d = { ...DEFAULTS, ...deps };
@@ -159,7 +162,7 @@ export async function listTasks(deps: Partial<TaskDeps> = {}, filter: TaskFilter
         board: feed?.board ?? (account && boardOf(account, boards)?.id) ?? null,
         account,
         parent,
-        need: order ? needOf(order.w) : null,
+        need: order && status !== "done" ? needOf(order.w) : null, // a done task needs nobody (AC7)
         waits: order?.w.waits ?? null,
         second: state
           ? { kind: "work_order", raw: state.status, pr: prOf(state.pr), asks: state.asks.length, score: state.score }
@@ -177,7 +180,10 @@ export async function listTasks(deps: Partial<TaskDeps> = {}, filter: TaskFilter
   const mine = board ? all.filter((t) => t.board === board) : all;
   const listed = answers.filter((a) => !board || a.feed.board === board);
   const tasks = mine.filter(
-    (t) => (!filter.statuses?.length || filter.statuses.includes(t.status)) && (!filter.sources?.length || (t.source !== null && filter.sources.includes(t.source))),
+    (t) =>
+      (!filter.statuses?.length || filter.statuses.includes(t.status)) &&
+      (!filter.sources?.length || (t.source !== null && filter.sources.includes(t.source))) &&
+      (!filter.needs || t.need !== null),
   );
   const times = listed.flatMap((a) => (a.at === null ? [] : [a.at]));
   return {
@@ -201,10 +207,16 @@ export const groupTasks = (tasks: Task[]): { status: TaskStatus; tasks: Task[]; 
     return { status, tasks: mine, needs: mine.filter((t) => t.need !== null).length };
   });
 
-// A task by its id (any case), as the unfiltered list has it, with its work order's detail (goal, plan, asks, score,
-// the actions it allows); null for an unknown id.
-export async function getTask(id: string, deps: Partial<TaskDeps> = {}): Promise<{ task: Task; detail: WorkOrderDetail | null } | null> {
-  const task = (await listTasks(deps)).tasks.find((t) => key(t.id) === key(id));
+// A task by its id, else by its work order's folder (an old /work-orders/<folder> link), in any case, as the unfiltered
+// list has it, with its work order's detail (goal, plan, asks, score, the actions it allows) and its parent work
+// order's (a project paused or running: the task page resumes or pauses it); null for an unknown id.
+export async function getTask(
+  id: string,
+  deps: Partial<TaskDeps> = {},
+): Promise<{ task: Task; detail: WorkOrderDetail | null; parent: WorkOrderDetail | null } | null> {
+  const { tasks } = await listTasks(deps);
+  const task = tasks.find((t) => key(t.id) === key(id)) ?? tasks.find((t) => t.workOrder !== null && key(t.workOrder) === key(id));
   if (!task) return null;
-  return { task, detail: task.workOrder ? await getWorkOrder(task.workOrder) : null };
+  const detail = task.workOrder ? await getWorkOrder(task.workOrder) : null;
+  return { task, detail, parent: detail?.parent ? await getWorkOrder(detail.parent.id) : null };
 }

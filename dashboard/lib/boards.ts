@@ -3,7 +3,7 @@
 // per-account `clients` (lib/client-settings.ts), with its file rules: a read never throws (a missing or broken file
 // gives no board, a value of the wrong type its default), a write is the owner's only, keeps every other key, and is
 // refused on a broken file, which is never overwritten. An account is in one board at most. A board's tokens are in the
-// secrets file (lib/secrets.ts). The scheduler, the notifications and planTask read them; no page shows them yet.
+// secrets file (lib/secrets.ts). The scheduler, the notifications, planTask and the Settings page read them.
 import {
   isAccount,
   isObj,
@@ -129,15 +129,22 @@ const updateBoard = (id: string, edit: (board: Obj) => Obj) =>
     return { ...file, boards: { ...boards, [id]: edit(own(boards, id)) } };
   });
 
-// A new board with the defaults; its id is the slug of the name, made unique.
-export async function createBoard(input: { name: string; accounts: string[]; headers: RequestHeaders }): Promise<{ ok: true; id: string } | { error: BoardError }> {
-  if (!canSend(input.headers)) return { error: "forbidden" };
+// The name and the accounts of a new board, checked as createBoard checks them; nothing is written.
+export async function newBoardInput(input: { name: unknown; accounts: unknown }): Promise<{ name: string; accounts: string[] } | { error: BoardError }> {
   const name = typeof input.name === "string" ? input.name.trim() : "";
   if (!slug(name)) return { error: "bad_input" };
   const read = await current();
   if ("error" in read) return read;
   const accounts = await accountsOf(input.accounts, read.boards);
-  if ("error" in accounts) return accounts;
+  return "error" in accounts ? accounts : { name, accounts };
+}
+
+// A new board with the defaults; its id is the slug of the name, made unique.
+export async function createBoard(input: { name: string; accounts: string[]; headers: RequestHeaders }): Promise<{ ok: true; id: string } | { error: BoardError }> {
+  if (!canSend(input.headers)) return { error: "forbidden" };
+  const checked = await newBoardInput(input);
+  if ("error" in checked) return checked;
+  const { name, accounts } = checked;
   let id = "";
   const saved = await updateSettings((file) => {
     const boards = own(file, "boards");
@@ -214,4 +221,18 @@ export async function rememberRepo(input: { id: string; key: string; repo: strin
   if ("error" in read) return read;
   if (!read.boards.some((b) => b.id === input.id)) return { error: "unknown_board" };
   return updateBoard(input.id, (board) => ({ ...board, repos: { ...own(board, "repos"), [input.key]: path } }));
+}
+
+// Forgets the repo remembered for a team or project of the board: the next Planejar of that key asks again.
+export async function forgetRepo(input: { id: string; key: string; headers: RequestHeaders }): Result {
+  if (!canSend(input.headers)) return { error: "forbidden" };
+  if (typeof input.key !== "string" || !input.key) return { error: "bad_input" };
+  const read = await current();
+  if ("error" in read) return read;
+  if (!read.boards.some((b) => b.id === input.id)) return { error: "unknown_board" };
+  return updateBoard(input.id, (board) => {
+    const repos = { ...own(board, "repos") };
+    delete repos[input.key];
+    return { ...board, repos };
+  });
 }

@@ -5,9 +5,9 @@
 //   = a call argument holds `query.client`, the whole query, or a name bound to `query.client`.
 // - Each renders the shared chip <ClientChip client={...} clearHref={...} /> from components/client-filter.tsx:
 //   `client` holds the query's client and `clearHref` is built with clientHref (the "all" link).
-// - components/sidebar.tsx builds its client links with clientHref(pathname, ...) and its nav links (sidebar and tab
-//   bar) with href(path, query): the query's client survives a move between screens.
-// - app/layout.tsx gives the sidebar clientList(...) (every account, with its work-order count).
+// - components/sidebar.tsx builds its nav links (sidebar and tab bar) with href(path, query): the query's client
+//   survives a move between screens. JIDOKA-TASKS B4: /work-orders is a redirect page now, and the sidebar lists boards
+//   instead of clients (its links and the layout's boardCounts are checked in tasks-screens.test.ts).
 // - What stays global: the sidebar's week bars (layout calls no filterBars) and the unread badge (unread-badge.tsx calls
 //   no filterNotifications).
 import { existsSync, readFileSync } from "node:fs";
@@ -109,7 +109,6 @@ const line = (file: ts.SourceFile, n: ts.Node) => file.getLineAndCharacterOfPosi
 // ---------- the list pages ----------
 
 const PAGES: Record<string, string[]> = {
-  "app/work-orders/page.tsx": ["boardOf"],
   "app/chats/page.tsx": ["filterChats", "filterBars"],
   "app/notifications/page.tsx": ["filterNotifications"],
   "app/costs/page.tsx": ["getCosts"],
@@ -174,20 +173,7 @@ describe("RF1: the shared chip", () => {
 describe("RF1: the sidebar keeps the client across screens", () => {
   const SIDEBAR = "components/sidebar.tsx";
 
-  it("RF1: the client links are built with clientHref(pathname, ...), imported from @/lib/query", () => {
-    const file = parse(SIDEBAR);
-    expect(importsFrom(file, "@/lib/query")).toContain("clientHref");
-    const found = callsOf(file, "clientHref");
-    expect(found.length).toBeGreaterThan(0);
-    const pathnames = new Set(
-      declarations(file).flatMap((d) => (ts.isIdentifier(d.name) && d.initializer && ts.isCallExpression(d.initializer) && d.initializer.expression.getText() === "usePathname" ? [d.name.text] : [])),
-    );
-    for (const call of found) {
-      const first = call.arguments[0];
-      const isPathname = !!first && ((ts.isIdentifier(first) && pathnames.has(first.text)) || (ts.isCallExpression(first) && first.expression.getText() === "usePathname"));
-      expect(isPathname, `clientHref at line ${line(file, call)} gets the current pathname`).toBe(true);
-    }
-  });
+  // JIDOKA-TASKS B4: the sidebar lists boards (boardHref), no clients: tasks-screens.test.ts checks it.
 
   it("RF1: no client link goes to /work-orders by a fixed href any more", () => {
     const file = parse(SIDEBAR);
@@ -225,18 +211,7 @@ describe("RF1: the sidebar keeps the client across screens", () => {
 // ---------- the layout and what stays global ----------
 
 describe("RF1: the layout", () => {
-  it("RF1: app/layout.tsx gives the sidebar's clients from clientList (@/lib/clients) and listAccounts", () => {
-    const file = parse("app/layout.tsx");
-    expect(importsFrom(file, "@/lib/clients")).toContain("clientList");
-    expect(callsOf(file, "clientList").length).toBeGreaterThan(0);
-    expect(callsOf(file, "listAccounts").length).toBeGreaterThan(0);
-    const sidebars = elements(file, "Sidebar");
-    expect(sidebars.length).toBeGreaterThan(0);
-    for (const el of sidebars) {
-      const a = attribute(el, "clients");
-      expect(a?.initializer && usesCall(a.initializer, file, "clientList"), `clients of <Sidebar> at line ${line(file, el)} comes from clientList`).toBe(true);
-    }
-  });
+  // JIDOKA-TASKS B4: the layout gives the sidebar boardCounts(...), not clientList: tasks-screens.test.ts checks it.
 
   it("RF1: the sidebar's week bars stay global: app/layout.tsx calls no filterBars", () => {
     expect(callsOf(parse("app/layout.tsx"), "filterBars")).toHaveLength(0);

@@ -18,6 +18,8 @@ export function toLocale(value: string | undefined | null): Locale | null {
 }
 
 export type Vars = Record<string, string | number>;
+// A translator as the components take it (getI18n's or useI18n's `t`).
+export type T = (key: string, vars?: Vars) => string;
 
 // t("overview.kpi.autoIntake", { n: 3 }): the text at that key, with {n} replaced.
 export function translator(dict: Dict) {
