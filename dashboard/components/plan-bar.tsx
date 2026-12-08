@@ -2,7 +2,7 @@
 // The "Planejar" bar of the Work orders list: paste a link (resolvePlanLink says what it is and which account it
 // suggests), pick model and effort, the client (an account, with its week usage) and, when that account has more than
 // one, the repo; Planejar creates the work order and opens its page. Below md the controls are stacked, and the
-// page's "Planejar" button shows them.
+// page's "Planejar" button shows them. `canEdit` false (a visitor who may not write): the bar is disabled and says why.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useEffectEvent, useRef, useState, useTransition } from "react";
@@ -25,12 +25,14 @@ export function PlanBar({
   efforts,
   initialUrl = "",
   initialAccount = null,
+  canEdit,
   className,
 }: {
   accounts: PlanAccount[];
   efforts: readonly string[];
   initialUrl?: string;
   initialAccount?: string | null;
+  canEdit: boolean;
   className?: string;
 }) {
   const { t, fmt } = useI18n();
@@ -78,10 +80,10 @@ export function PlanBar({
   // A link from the Notificações page (?plan=) is read once, as if pasted.
   const resolveInitial = useEffectEvent(() => resolve(initialUrl));
   useEffect(() => {
-    if (!initialUrl) return;
+    if (!initialUrl || !canEdit) return;
     const id = setTimeout(() => void resolveInitial(), 0);
     return () => clearTimeout(id);
-  }, [initialUrl]);
+  }, [initialUrl, canEdit]);
 
   const change = (value: string) => {
     setUrl(value);
@@ -116,6 +118,7 @@ export function PlanBar({
         ? t("planLink.issue", { ticket: link.ticket, title: link.title })
         : link.title;
   const week = (a: PlanAccount) => (a.week === null ? "–" : fmt.percent(a.week / 100));
+  const locked = canEdit ? undefined : t("planLink.error.forbidden");
 
   return (
     <div className={cn("flex-col gap-3", className)}>
@@ -129,6 +132,8 @@ export function PlanBar({
           type="url"
           value={url}
           onChange={(e) => change(e.target.value)}
+          readOnly={!canEdit}
+          title={locked}
           placeholder={t("planLink.placeholder")}
           aria-label={t("planLink.placeholder")}
           autoComplete="off"
@@ -137,7 +142,7 @@ export function PlanBar({
         />
         <div className="flex min-w-0 flex-wrap items-center gap-1.5 md:shrink-0 md:flex-nowrap">
           <div className="flex h-[30px] items-center rounded-md bg-muted">
-            <Select items={MODELS.map((m) => ({ value: m, label: t(`planLink.models.${m}`) }))} value={model} onValueChange={(v) => setModel(String(v))}>
+            <Select items={MODELS.map((m) => ({ value: m, label: t(`planLink.models.${m}`) }))} value={model} onValueChange={(v) => setModel(String(v))} disabled={!canEdit}>
               <SelectTrigger aria-label={t("planLink.model")} className={cn(PILL, "pr-0 font-medium [&>svg]:hidden")}>
                 <SelectValue />
               </SelectTrigger>
@@ -149,7 +154,7 @@ export function PlanBar({
                 ))}
               </SelectContent>
             </Select>
-            <Select items={efforts.map((e) => ({ value: e, label: t(`planLink.efforts.${e}`) }))} value={effort} onValueChange={(v) => setEffort(String(v))}>
+            <Select items={efforts.map((e) => ({ value: e, label: t(`planLink.efforts.${e}`) }))} value={effort} onValueChange={(v) => setEffort(String(v))} disabled={!canEdit}>
               <SelectTrigger aria-label={t("planLink.effort")} className={cn(PILL, "pl-1.5 text-xs text-muted-foreground")}>
                 <SelectValue />
               </SelectTrigger>
@@ -162,7 +167,7 @@ export function PlanBar({
               </SelectContent>
             </Select>
           </div>
-          <Select items={accounts.map((a) => ({ value: a.name, label: a.name }))} value={account} onValueChange={(v) => pick(String(v))}>
+          <Select items={accounts.map((a) => ({ value: a.name, label: a.name }))} value={account} onValueChange={(v) => pick(String(v))} disabled={!canEdit}>
             <SelectTrigger aria-label={t("planLink.client")} className={cn(PILL, "border font-mono", elsewhere ? "border-foreground" : "border-transparent")}>
               <SelectValue />
             </SelectTrigger>
@@ -182,7 +187,7 @@ export function PlanBar({
             </SelectContent>
           </Select>
           {chosen && chosen.repos.length > 1 && (
-            <Select items={chosen.repos.map((r) => ({ value: r, label: base(r) }))} value={repo} onValueChange={(v) => setRepo(String(v))}>
+            <Select items={chosen.repos.map((r) => ({ value: r, label: base(r) }))} value={repo} onValueChange={(v) => setRepo(String(v))} disabled={!canEdit}>
               <SelectTrigger aria-label={t("planLink.repo")} className={cn(PILL, "font-mono")}>
                 <SelectValue />
               </SelectTrigger>
@@ -196,12 +201,13 @@ export function PlanBar({
             </Select>
           )}
         </div>
-        <Button onClick={submit} disabled={!link || !account || !repo || pending} className="h-10 rounded-md px-3.5 text-sm md:h-8">
+        <Button onClick={submit} disabled={!canEdit || !link || !account || !repo || pending} title={locked} className="h-10 rounded-md px-3.5 text-sm md:h-8">
           {pending ? t("planLink.planning") : t("planLink.submit")}
         </Button>
       </div>
-      {(resolving || error || link || (chosen && !chosen.repos.length)) && (
+      {(locked || resolving || error || link || (chosen && !chosen.repos.length)) && (
         <div className="flex flex-col gap-0.5 text-[13px] leading-[18px]">
+          {locked && <p className="text-muted-foreground">{locked}</p>}
           {resolving && <p className="text-muted-foreground">{t("planLink.resolving")}</p>}
           {what && <p className="wrap-anywhere text-neutral-700">{what}</p>}
           {elsewhere && (

@@ -10,3 +10,6 @@ export function canSend(headers: Headers | Record<string, string>, env: { owner?
   if ([...h.keys()].some((k) => k.startsWith("tailscale-"))) return false;
   return LOCAL.test(h.get("host") ?? "");
 }
+
+// Whether the screen offers a write control. The same answer as canSend: the server still refuses on its own.
+export const mayWrite = (headers: Headers | Record<string, string>): boolean => canSend(headers);

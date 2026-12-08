@@ -2,7 +2,8 @@
 // The client parts of the chats: the composer (its text and quotes live in CitationProvider, so the work order page's
 // two composers, the side panel's and the phone's, are one), the citation of goal.md / plan.md, the scroll to the last
 // message and the "New chat" form. Desktop (md+): selecting text in `article[data-doc]` opens a popover near it. Phone: the selection becomes
-// the composer's quote chip by itself, replacing the previous one that was not sent.
+// the composer's quote chip by itself, replacing the previous one that was not sent. `canEdit` false (a visitor who may
+// not write): the composer is read only, the popover shows the excerpt and the "only the owner" line, Novo chat is disabled.
 import { MessageCirclePlusIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
@@ -22,8 +23,10 @@ import { cn } from "@/lib/utils";
 export const call = <R,>(p: () => Promise<R>): Promise<R | { error: "network" }> => p().catch(() => ({ error: "network" as const }));
 
 // `chat`: the chat the composer sends to, and how its agent is called ("Planner"); null when the work order has none.
+// `canEdit`: whether this visitor may send (lib/auth mayWrite).
 type Citation = {
   chat: { id: string; agent: string } | null;
+  canEdit: boolean;
   quotes: Quote[];
   setQuotes: (f: (q: Quote[]) => Quote[]) => void;
   auto: Quote | null; // the phone's quote of the current selection
@@ -34,21 +37,22 @@ type Citation = {
 const Ctx = createContext<Citation | null>(null);
 const useCitation = () => useContext(Ctx)!;
 
-export function CitationProvider({ chat, children }: { chat: Citation["chat"]; children: React.ReactNode }) {
+export function CitationProvider({ chat, canEdit, children }: { chat: Citation["chat"]; canEdit: boolean; children: React.ReactNode }) {
   const [quotes, setQuotes] = useState<Quote[]>([]);
   const [auto, setAuto] = useState<Quote | null>(null);
   const [text, setText] = useState("");
-  return <Ctx.Provider value={{ chat, quotes, setQuotes, auto, setAuto, text, setText }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ chat, canEdit, quotes, setQuotes, auto, setAuto, text, setText }}>{children}</Ctx.Provider>;
 }
 
 // Enter sends, Shift+Enter breaks the line. Each lib error has its line; the composer is disabled while it sends.
 export function Composer({ className }: { className?: string }) {
   const { t } = useI18n();
   const router = useRouter();
-  const { chat, quotes, setQuotes, auto, setAuto, text, setText } = useCitation();
+  const { chat, canEdit, quotes, setQuotes, auto, setAuto, text, setText } = useCitation();
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   if (!chat) return null;
+  const locked = canEdit ? undefined : t("chats.error.forbidden");
   const all = auto ? addQuote(quotes, auto) : quotes;
   const chips = [
     ...quotes.map((q, i) => ({ q, remove: () => setQuotes((l) => removeQuote(l, i)) })),
@@ -56,7 +60,7 @@ export function Composer({ className }: { className?: string }) {
   ];
 
   const send = () => {
-    if (pending || (!text.trim() && !all.length)) return;
+    if (!canEdit || pending || (!text.trim() && !all.length)) return;
     start(async () => {
       const r = await call(() => sendChatMessage({ id: chat.id, text, quotes: all }));
       if ("error" in r) return setError(r.error);
@@ -90,15 +94,17 @@ export function Composer({ className }: { className?: string }) {
             }
           }}
           disabled={pending}
+          readOnly={!canEdit}
+          title={locked}
           rows={1}
           aria-label={t("chats.composer.label", { agent: chat.agent })}
-          placeholder={t("chats.composer.placeholder", { agent: chat.agent })}
+          placeholder={locked ?? t("chats.composer.placeholder", { agent: chat.agent })}
           className="field-sizing-content max-h-40 min-h-6 min-w-0 flex-1 basis-40 resize-none bg-transparent text-base leading-6 outline-none placeholder:text-[#A1A1A1] disabled:opacity-60 md:basis-full md:text-sm md:leading-5"
         />
         <span className="hidden min-w-0 flex-1 truncate text-xs leading-4 text-muted-foreground md:block">
           {all.length ? t(all.length === 1 ? "chats.composer.quotes.one" : "chats.composer.quotes.other", { n: all.length }) : t("chats.composer.hint")}
         </span>
-        <Button type="submit" disabled={pending} className="h-[34px] shrink-0 rounded-full px-3.5 md:h-[30px] md:rounded-sm md:px-3 md:text-[13px]">
+        <Button type="submit" disabled={pending || !canEdit} title={locked} className="h-[34px] shrink-0 rounded-full px-3.5 md:h-[30px] md:rounded-sm md:px-3 md:text-[13px]">
           {t(pending ? "chats.composer.sending" : "chats.composer.send")}
         </Button>
       </div>
@@ -133,7 +139,7 @@ const HIGHLIGHT = "citation";
 export function CitationLayer({ sections }: { sections: { slug: string; title: string }[] }) {
   const { t } = useI18n();
   const router = useRouter();
-  const { chat, setQuotes, setAuto, setText } = useCitation();
+  const { chat, canEdit, setQuotes, setAuto, setText } = useCitation();
   const [open, setOpen] = useState<{ quote: Quote; range: Range } | null>(null);
   const [reply, setReply] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -173,7 +179,7 @@ export function CitationLayer({ sections }: { sections: { slug: string; title: s
       clearTimeout(timer);
       timer = setTimeout(() => {
         const hit = readSelection(sections);
-        if (hit) setAuto(hit.quote);
+        if (hit && canEdit) setAuto(hit.quote);
       }, 300);
     };
     const onDown = (e: MouseEvent) => {
@@ -204,7 +210,7 @@ export function CitationLayer({ sections }: { sections: { slug: string; title: s
       document.removeEventListener("mousedown", onDown);
       document.removeEventListener("keydown", onKey);
     };
-  }, [sections, close, setAuto]);
+  }, [sections, close, setAuto, canEdit]);
 
   // Below the selection when it fits, else above it, else below; never past the window's sides. The selection keeps
   // its color while the popover's input has the focus.
@@ -238,7 +244,7 @@ export function CitationLayer({ sections }: { sections: { slug: string; title: s
   };
   const send = () => {
     const text = reply.trim();
-    if (!chat || !text || pending) return;
+    if (!chat || !canEdit || !text || pending) return;
     start(async () => {
       const r = await call(() => sendChatMessage({ id: chat.id, text, quotes: [open.quote] }));
       if ("error" in r) return setError(r.error);
@@ -266,7 +272,9 @@ export function CitationLayer({ sections }: { sections: { slug: string; title: s
       className="fixed z-30 flex w-[400px] max-w-[calc(100vw-16px)] flex-col gap-2.5 rounded-xl border bg-background px-3.5 pt-3.5 pb-3 shadow-[0_10px_30px_#00000024]"
     >
       <p className="line-clamp-3 border-l-2 border-[#A1A1A1] pl-2.5 text-[13px] leading-[18px] text-muted-foreground">{preview(open.quote)}</p>
-      {chat ? (
+      {!canEdit ? (
+        <p className="text-sm leading-5 text-muted-foreground">{t("chats.error.forbidden")}</p>
+      ) : chat ? (
         <form
           className="flex items-center gap-2.5"
           onSubmit={(e) => {
@@ -335,7 +343,7 @@ const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 const DEFAULT = "default";
 
 // "Novo chat": account, a repo of that account, title and first message; model and effort optional. Opens the chat.
-export function NewChat({ accounts, repos }: { accounts: string[]; repos: { repo: string; account: string | null }[] }) {
+export function NewChat({ accounts, repos, canEdit }: { accounts: string[]; repos: { repo: string; account: string | null }[]; canEdit: boolean }) {
   const { t } = useI18n();
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -380,7 +388,12 @@ export function NewChat({ accounts, repos }: { accounts: string[]; repos: { repo
 
   return (
     <Sheet open={open} onOpenChange={setOpen}>
-      <SheetTrigger render={<Button className="h-[34px] rounded-full px-3.5 md:rounded-sm" />}>{t("chats.new.button")}</SheetTrigger>
+      <SheetTrigger
+        disabled={!canEdit}
+        render={<Button title={canEdit ? undefined : t("chats.error.forbidden")} className="h-[34px] rounded-full px-3.5 md:rounded-sm" />}
+      >
+        {t("chats.new.button")}
+      </SheetTrigger>
       <SheetContent className="w-full gap-0 overflow-y-auto data-[side=right]:w-full sm:data-[side=right]:max-w-md">
         <SheetHeader className="p-5 pb-2">
           <SheetTitle>{t("chats.new.title")}</SheetTitle>

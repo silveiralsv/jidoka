@@ -14,7 +14,7 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { spaceName, tabName, terminalName } from "../lib/herdr";
+import { spaceName, tabName } from "../lib/herdr";
 import { setRunner } from "../lib/sources/herdr";
 import { NOW, type Run } from "./helpers";
 
@@ -962,7 +962,10 @@ describe("openChat", () => {
     expect(labels.role).toBe("chat");
     expect(labels.client).toBe("claude-acme");
     expect(labels.ticket).toMatch(/^chat-[0-9a-z]+$/);
-    expect(value("--name")).toBe(terminalName("chat", labels.ticket));
+    // FINAL-FIX: the terminal name is the ticket itself (`chat-<base36>`), not terminalName("chat", ticket) = chat-chat-….
+    expect(value("--name")).toBe(labels.ticket);
+    expect(value("--name")).not.toMatch(/^chat-chat-/);
+    expect(value("--name")).toMatch(/^[a-z0-9_-]{1,32}$/);
     expect(value("--cwd")).toBe(CWD_ALFA);
     expect(argv).toContain(`CLAUDE_CONFIG_DIR=${HOME_ACME}`);
     expect(argv.at(-1)).toBe("Read the retry queue and tell me what breaks.");

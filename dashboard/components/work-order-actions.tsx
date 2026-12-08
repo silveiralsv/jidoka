@@ -1,7 +1,8 @@
 "use client";
 // The work order page's actions: approve the plan or ask for changes, stop it in its veto window, pause and resume a
 // parent, and the "Precisa de você" block's answers. Each button calls its server action (app/actions.ts), is disabled
-// while it sends, shows the lib error in its own words and refreshes the page after a success.
+// while it sends, shows the lib error in its own words and refreshes the page after a success. `canEdit` false (a
+// visitor who may not write): every control is disabled with the "only the owner" line as its title, fields read only.
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { answerAskAction, approvePlanAction, pauseParentAction, requestChangesAction, resumeParentAction, stopPlanAction } from "@/app/actions";
@@ -43,8 +44,9 @@ function Note({ error, sent, agent = "Planner" }: { error: string | null; sent?:
 
 // "Aprovar e executar" and "Pedir mudanças" (a text field, sent as `CHANGES: <text>`). `phone`: one full-width row
 // under the composer; else the header's buttons.
-export function PlanButtons({ id, phone = false }: { id: string; phone?: boolean }) {
+export function PlanButtons({ id, phone = false, canEdit }: { id: string; phone?: boolean; canEdit: boolean }) {
   const { t } = useI18n();
+  const locked = canEdit ? undefined : t("workOrders.actions.error.forbidden");
   const approve = useSend();
   const changes = useSend();
   const [open, setOpen] = useState(false);
@@ -57,7 +59,8 @@ export function PlanButtons({ id, phone = false }: { id: string; phone?: boolean
       <div className="flex gap-2">
         <Button
           variant="outline"
-          disabled={pending}
+          disabled={pending || !canEdit}
+          title={locked}
           aria-expanded={open}
           onClick={() => setOpen((o) => !o)}
           className={cn(phone ? "h-11 min-w-0 flex-1 rounded-lg px-2 text-[15px]" : "h-[34px] rounded-md px-3.5")}
@@ -66,7 +69,8 @@ export function PlanButtons({ id, phone = false }: { id: string; phone?: boolean
         </Button>
         <Button
           variant={phone ? "outline" : "default"}
-          disabled={pending}
+          disabled={pending || !canEdit}
+          title={locked}
           onClick={() => approve.run(() => approvePlanAction({ id }))}
           className={cn(phone ? "h-11 min-w-0 flex-1 rounded-lg px-2 text-[15px]" : "h-[34px] rounded-md px-3.5")}
         >
@@ -112,7 +116,7 @@ export function PlanButtons({ id, phone = false }: { id: string; phone?: boolean
 }
 
 // "Roda sozinho em 8 min · Parar": the veto window of an auto plan. `label`: the line before the button.
-export function VetoLine({ id, label }: { id: string; label: string }) {
+export function VetoLine({ id, label, canEdit }: { id: string; label: string; canEdit: boolean }) {
   const { t } = useI18n();
   const stop = useSend();
   return (
@@ -122,7 +126,8 @@ export function VetoLine({ id, label }: { id: string; label: string }) {
         {label} ·
         <button
           type="button"
-          disabled={stop.pending}
+          disabled={stop.pending || !canEdit}
+          title={canEdit ? undefined : t("workOrders.actions.error.forbidden")}
           onClick={() => stop.run(() => stopPlanAction({ id }).then((r) => ("error" in r && r.error === "not_waiting" ? { error: "veto_closed" } : r)))}
           className="font-medium text-foreground underline underline-offset-2 hover:text-destructive disabled:opacity-60"
         >
@@ -135,14 +140,15 @@ export function VetoLine({ id, label }: { id: string; label: string }) {
 }
 
 // "Pausar" (a parent ready or running) or "Retomar" (a paused parent).
-export function ParentButton({ id, paused }: { id: string; paused: boolean }) {
+export function ParentButton({ id, paused, canEdit }: { id: string; paused: boolean; canEdit: boolean }) {
   const { t } = useI18n();
   const s = useSend();
   return (
     <div className="flex flex-col gap-1 md:items-end">
       <Button
         variant="outline"
-        disabled={s.pending}
+        disabled={s.pending || !canEdit}
+        title={canEdit ? undefined : t("workOrders.actions.error.forbidden")}
         onClick={() => s.run(() => (paused ? resumeParentAction({ id }) : pauseParentAction({ id })))}
         className="h-[34px] w-fit rounded-md px-3.5"
       >
@@ -167,12 +173,13 @@ function AskText({ text }: { text: string }) {
   );
 }
 
-function AskItem({ id, ask, agent, onStale }: { id: string; ask: OpenAsk; agent: string; onStale: () => void }) {
+function AskItem({ id, ask, agent, onStale, canEdit }: { id: string; ask: OpenAsk; agent: string; onStale: () => void; canEdit: boolean }) {
   const { t } = useI18n();
+  const locked = canEdit ? undefined : t("workOrders.actions.error.forbidden");
   const s = useSend();
   const [text, setText] = useState("");
   const send = () => {
-    if (s.pending) return;
+    if (s.pending || !canEdit) return;
     s.run(
       () =>
         answerAskAction({ id, ask: ask.id, text }).then((r) => {
@@ -220,18 +227,20 @@ function AskItem({ id, ask, agent, onStale }: { id: string; ask: OpenAsk; agent:
             }
           }}
           disabled={s.pending}
+          readOnly={!canEdit}
+          title={locked}
           rows={1}
           aria-label={t("workOrders.asks.label", { id: ask.id })}
-          placeholder={t("workOrders.asks.placeholder", { agent })}
+          placeholder={locked ?? t("workOrders.asks.placeholder", { agent })}
           className="field-sizing-content max-h-40 min-h-10 w-full resize-none rounded-lg border bg-background px-3 py-2 text-base leading-6 outline-none placeholder:text-[#A1A1A1] focus-visible:border-foreground disabled:opacity-60 md:text-sm md:leading-5"
         />
         <div className="flex flex-wrap items-center justify-end gap-2">
           {ask.recommendation && (
-            <Button type="button" variant="ghost" disabled={s.pending} onClick={() => setText(ask.recommendation!)} className="mr-auto -ml-2 h-8 rounded-md px-2 text-[13px]">
+            <Button type="button" variant="ghost" disabled={s.pending || !canEdit} title={locked} onClick={() => setText(ask.recommendation!)} className="mr-auto -ml-2 h-8 rounded-md px-2 text-[13px]">
               {t("workOrders.asks.accept")}
             </Button>
           )}
-          <Button type="submit" disabled={s.pending} className="h-8 rounded-md px-3">
+          <Button type="submit" disabled={s.pending || !canEdit} title={locked} className="h-8 rounded-md px-3">
             {s.pending ? t("workOrders.actions.sending") : t("workOrders.actions.send")}
           </Button>
         </div>
@@ -243,7 +252,7 @@ function AskItem({ id, ask, agent, onStale }: { id: string; ask: OpenAsk; agent:
 
 // "Precisa de você": the open asks of the work order. It stays on the page after its last ask is answered elsewhere,
 // so the "already answered" line can be read.
-export function AsksBlock({ id, asks, agent }: { id: string; asks: OpenAsk[]; agent: string }) {
+export function AsksBlock({ id, asks, agent, canEdit }: { id: string; asks: OpenAsk[]; agent: string; canEdit: boolean }) {
   const { t } = useI18n();
   const [stale, setStale] = useState(false);
   if (!asks.length && !stale) return null;
@@ -260,7 +269,7 @@ export function AsksBlock({ id, asks, agent }: { id: string; asks: OpenAsk[]; ag
       )}
       <ul className="flex flex-col">
         {asks.map((a) => (
-          <AskItem key={a.id} id={id} ask={a} agent={agent} onStale={() => setStale(true)} />
+          <AskItem key={a.id} id={id} ask={a} agent={agent} onStale={() => setStale(true)} canEdit={canEdit} />
         ))}
       </ul>
     </section>

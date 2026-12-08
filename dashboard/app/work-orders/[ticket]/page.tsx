@@ -5,6 +5,7 @@
 // do (approve the plan, stop its veto window, pause or resume a parent) and the open asks ("Precisa de você"). On the
 // phone the approve button sits under the composer.
 import { PauseIcon } from "lucide-react";
+import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CitationLayer, CitationProvider, Composer } from "@/components/chat-client";
@@ -12,6 +13,7 @@ import { agentOf, ChatThread } from "@/components/chat-thread";
 import { MarkdownDoc } from "@/components/markdown-doc";
 import { AsksBlock, ParentButton, PlanButtons, VetoLine } from "@/components/work-order-actions";
 import { StatusPill, WorkOrderRow, workOrderHref } from "@/components/work-order-row";
+import { mayWrite } from "@/lib/auth";
 import { accountBars, chatsOfWorkOrder } from "@/lib/chat-view";
 import { getChat, listChats } from "@/lib/chats";
 import { getI18n } from "@/lib/i18n/server";
@@ -37,8 +39,9 @@ export default async function WorkOrderPage({ params, searchParams }: { params: 
   } catch {
     notFound();
   }
-  const [{ t, fmt }, d, all, limits] = await Promise.all([getI18n(), getWorkOrder(id), listChats(), readLimits()]);
+  const [{ t, fmt }, d, all, limits, h] = await Promise.all([getI18n(), getWorkOrder(id), listChats(), readLimits(), headers()]);
   if (!d) notFound();
+  const owner = mayWrite(Object.fromEntries(h));
   const w = d.workOrder;
   const project = w.kind === "project";
   const tab = readTab(query.get("tab"), { project, hasPlan: !!d.plan, hasGoal: !!d.goal });
@@ -86,7 +89,7 @@ export default async function WorkOrderPage({ params, searchParams }: { params: 
     open && <ChatThread chat={open.chat} messages={open.messages} bar={bar} t={t} fmt={fmt} panel={panel} head={switcher} />;
 
   return (
-    <CitationProvider key={open?.chat.id ?? "none"} chat={open ? { id: open.chat.id, agent: agentOf(open.chat, t) } : null}>
+    <CitationProvider key={open?.chat.id ?? "none"} chat={open ? { id: open.chat.id, agent: agentOf(open.chat, t) } : null} canEdit={owner}>
       <div className="flex w-full min-w-0 items-start">
         <div className="flex w-full max-w-[692px] min-w-0 flex-1 flex-col gap-5">
           <div className="flex flex-col gap-2 md:gap-3.5">
@@ -139,15 +142,15 @@ export default async function WorkOrderPage({ params, searchParams }: { params: 
                 <div className="flex flex-wrap items-start gap-2 md:ml-auto">
                   {d.approvable && (
                     <div className="hidden md:block">
-                      <PlanButtons id={w.id} />
+                      <PlanButtons id={w.id} canEdit={owner} />
                     </div>
                   )}
-                  {(d.pausable || d.paused) && <ParentButton id={w.id} paused={d.paused} />}
+                  {(d.pausable || d.paused) && <ParentButton id={w.id} paused={d.paused} canEdit={owner} />}
                 </div>
               )}
             </div>
-            {veto && <VetoLine id={w.id} label={veto} />}
-            <AsksBlock id={w.id} asks={d.asks} agent={t(`chats.role.${askRole(d.rawStatus)}`)} />
+            {veto && <VetoLine id={w.id} label={veto} canEdit={owner} />}
+            <AsksBlock id={w.id} asks={d.asks} agent={t(`chats.role.${askRole(d.rawStatus)}`)} canEdit={owner} />
             <nav className="mt-2 flex items-end gap-[18px] overflow-x-auto border-b md:mt-0 md:gap-[22px]">
               <Link href={tabHref("goal")} prefetch={false} className={cn(tabClass(tab === "goal"), "font-mono text-[13px]")}>
                 goal.md
@@ -199,7 +202,7 @@ export default async function WorkOrderPage({ params, searchParams }: { params: 
               {docTab && open && <Composer />}
               {d.approvable && (
                 <div className="md:hidden">
-                  <PlanButtons id={w.id} phone />
+                  <PlanButtons id={w.id} phone canEdit={owner} />
                 </div>
               )}
             </div>

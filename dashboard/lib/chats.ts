@@ -5,7 +5,7 @@ import { cache } from "react";
 import { knownRepos, listAccounts, type Account } from "./accounts";
 import { canSend } from "./auth";
 import { normRepo } from "./client-settings";
-import { closeTab, listSpaces, openSession, openSpace, spaceName, tabName, terminalName } from "./herdr";
+import { closeTab, listSpaces, openSession, openSpace, spaceName, tabName } from "./herdr";
 import { sessionEnvFrom } from "./secrets";
 import { hc, isLocal, runCommand } from "./sources/herdr";
 import { readStates, type State } from "./sources/states";
@@ -258,7 +258,7 @@ export async function openChat(input: {
     const { address } = await openSession({
       space,
       tab: tabName(null, title),
-      name: terminalName("chat", ticket),
+      name: ticket, // already `chat-<base36>`: terminalName would double the prefix
       cwd: repo,
       role: "chat",
       ticket,

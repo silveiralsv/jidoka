@@ -1,6 +1,6 @@
 // A new work order and its Planner: the dashboard's "Planejar" and the scheduler's auto intake. planWorkOrder refuses
 // first (nothing written, no Herdr call), then writes `<workflows>/<ticket>/state.md` (status planning), opens the
-// space `<client> · <ticket> <title>` in the repo, records it in .runner/spaces.json, starts the Planner in the space's
+// space `<client> · <ticket> <title>` (a project: `<client> · <title>`, shape parent) in the repo, records it in .runner/spaces.json, starts the Planner in the space's
 // `plano` tab on the account, and closes the placeholder tab. A failed space or session marks the state `failed`.
 import { existsSync } from "node:fs";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
@@ -34,6 +34,7 @@ export type IntakeInput = {
   title: string;
   url: string | null;
   type?: string; // feature (default) | bug
+  kind?: "issue" | "project" | "other"; // default issue; a project is a parent, any other value an issue
   account: string;
   repo: string;
   request: string;
@@ -98,7 +99,7 @@ ticket: ${i.ticket}
 title: "${i.title}"
 url: ${i.url ?? "none"}
 kind: work_order
-shape: single
+shape: ${i.kind === "project" ? "parent" : "single"}
 parent: none
 depends_on: none
 score: none
@@ -159,7 +160,7 @@ export async function planWorkOrder(input: IntakeInput, deps: IntakeDeps = intak
 
   try {
     // (b) the space, recorded before the session opens, so the scheduler's Leads find it.
-    const opened = await deps.openSpace({ name: spaceName(input.account, `${ticket} ${input.title}`), folder: repo });
+    const opened = await deps.openSpace({ name: spaceName(input.account, input.kind === "project" ? input.title : `${ticket} ${input.title}`), folder: repo });
     await writeSpaces(deps.workflows, { ...(await readSpaces(deps.workflows)), [ticket]: opened.space });
     // (c) the Planner, in the space's `plano` tab, on the chosen account.
     const { address } = await deps.openSession({
@@ -211,6 +212,7 @@ export async function planFromLink(
       ticket: link.ticket,
       title: link.title,
       url: link.url,
+      kind: link.kind,
       account: input.account,
       repo: input.repo,
       request: `${link.title} ${link.url}`,

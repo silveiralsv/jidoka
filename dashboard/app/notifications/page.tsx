@@ -1,8 +1,10 @@
 // Notificações: each account's Linear notifications, through its own token (AC24), unread ones marked. An issue with no
 // work order can be planned (the link fills the Planejar bar of Work orders, on that account); one with a work order
-// opens it. An account without a usable token, or that Linear refuses or does not answer, says so.
+// opens it (Planejar only for a visitor who may write). An account without a usable token, or that Linear refuses or does not answer, says so.
+import { headers } from "next/headers";
 import Link from "next/link";
 import { workOrderHref } from "@/components/work-order-row";
+import { mayWrite } from "@/lib/auth";
 import { getI18n } from "@/lib/i18n/server";
 import { getNotifications, unreadCount, type NotificationGroup, type NotificationItem } from "@/lib/notifications";
 import { cn } from "@/lib/utils";
@@ -18,7 +20,8 @@ const labelOf = (n: NotificationItem, t: T) => {
 const ACTION = "flex h-[30px] items-center rounded-md border px-3 text-[13px] leading-4 font-medium whitespace-nowrap hover:bg-muted";
 
 export default async function NotificationsPage() {
-  const [{ t, fmt }, groups] = await Promise.all([getI18n(), getNotifications()]);
+  const [{ t, fmt }, groups, h] = await Promise.all([getI18n(), getNotifications(), headers()]);
+  const owner = mayWrite(Object.fromEntries(h));
   const unread = unreadCount(groups);
   const now = new Date();
   const summary = t(`notifications.summary.${unread === 0 ? "none" : unread === 1 ? "one" : "other"}`, { n: unread });
@@ -78,7 +81,7 @@ export default async function NotificationsPage() {
             <Link href={workOrderHref(n.workOrder)} prefetch={false} className={cn(ACTION, "border-border")}>
               {t("notifications.open")}
             </Link>
-          ) : issue && n.url ? (
+          ) : owner && issue && n.url ? (
             <Link
               href={`/work-orders?plan=${encodeURIComponent(n.url)}&account=${encodeURIComponent(g.account)}`}
               prefetch={false}

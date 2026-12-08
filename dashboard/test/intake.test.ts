@@ -549,3 +549,108 @@ describe("planFromLink: the Planejar action's logic", () => {
     expect(SAFE.test("ACM-512")).toBe(true);
   });
 });
+
+// ---------- FINAL-FIX: a project link is a parent, and its space is named after its title ----------
+// planWorkOrder input gains `kind?: "issue" | "project" | "other"` (default "issue"). For "project": the first state
+// file has `shape: parent` and `worktree: none` (the Planner doc: a request that is the project itself is a parent),
+// and the space subject is the title alone. For the others: `shape: single` and `<ticket> <title>`, as before.
+// planFromLink passes the kind resolveLink returned.
+
+describe("FINAL-FIX: planWorkOrder with a kind", () => {
+  const P = "P-ONBOARDING-IN-3-STEPS";
+  const PTITLE = "Onboarding in 3 steps";
+  const PURL = "https://linear.app/acme/project/onboarding-in-3-steps-0a1b2c3d4e5f";
+  const project = (o: Record<string, unknown> = {}) => input({ ticket: P, title: PTITLE, url: PURL, request: `${PTITLE} ${PURL}`, kind: "project", ...o });
+
+  it("AC5 RF3: kind project writes shape: parent and worktree: none in the first state file", async () => {
+    expect(await plan(project(), deps())).toEqual({ ok: true, id: P, address: "t42" });
+    expect(fm(P)).toMatchObject({ shape: "parent", worktree: "none", status: "planning", kind: "work_order" });
+    expect(stateText(P)).toMatch(/^shape: parent$/m);
+    expect(stateText(P)).not.toMatch(/^shape: single$/m);
+    expect((await readStates()).find((x) => x.folder === P)).toMatchObject({ shape: "parent", status: "planning" });
+  });
+
+  it("AC5 RF3: listWorkOrders gives that work order kind project before it has children", async () => {
+    await plan(project(), deps());
+    const w = (await (await import("../lib/work-orders")).listWorkOrders()).find((x) => x.id === P);
+    expect(w).toMatchObject({ kind: "project", children: [], progress: { done: 0, total: 0 } });
+  });
+
+  it("RF3: kind issue, kind other and no kind write shape: single", async () => {
+    for (const [ticket, kind] of [
+      ["ACM-7140", "issue"],
+      ["ACM-7141", "other"],
+      ["ACM-7142", undefined],
+    ] as const) {
+      expect(await plan(input({ ticket, kind }), deps()), String(kind)).toMatchObject({ ok: true });
+      expect(fm(ticket), String(kind)).toMatchObject({ shape: "single", worktree: "none" });
+    }
+  });
+
+  it("AC26: a project's space subject is its title alone: no ticket in the name, no word lost", async () => {
+    const d = deps();
+    await plan(project(), d);
+    const name = calls(d.openSpace)[0][0].name as string;
+    expect(calls(d.openSpace)).toEqual([[{ name: spaceName("claude-acme", PTITLE), folder: ALFA }]]);
+    expect(name).toBe("acme · Onboarding in 3 steps");
+    expect(name).not.toContain(P);
+  });
+
+  it("AC26: an issue and another link keep the subject `<ticket> <title>`", async () => {
+    for (const [ticket, kind] of [
+      ["ACM-7150", "issue"],
+      ["ACM-7151", "other"],
+    ] as const) {
+      const d = deps();
+      await plan(input({ ticket, kind }), d);
+      expect(calls(d.openSpace)[0][0].name, kind).toBe(spaceName("claude-acme", `${ticket} ${TITLE}`));
+    }
+  });
+
+  it("the project's Planner still opens in the `plano` tab with its usual name", async () => {
+    const d = deps();
+    await plan(project(), d);
+    expect(session(d)).toMatchObject({ tab: PLAN_TAB, name: terminalName("planner", P), role: "planner", ticket: P });
+  });
+});
+
+describe("FINAL-FIX: planFromLink passes the kind of the link", () => {
+  const WS: Record<string, { name: string; urlKey: string }> = { "claude-acme": { name: "Acme", urlKey: "acme" } };
+  const PURL = "https://linear.app/acme/project/onboarding-in-3-steps-0a1b2c3d4e5f";
+  const children = (n: number) => Array.from({ length: n }, (_, i) => ({ identifier: `ACM-${7300 + i}`, title: `Child ${i}`, stateType: "unstarted" }));
+  function linkDeps(resolved: unknown) {
+    const resolveUrl = vi.fn(async () => resolved);
+    return {
+      ...deps(),
+      linearWorkspace: vi.fn(async (a: string) => WS[a] ?? null),
+      linearToken: vi.fn(async (a: string) => (a === "claude-acme" ? TOKEN : null)),
+      createLinear: vi.fn(() => ({ resolveUrl, viewer: vi.fn(), notifications: vi.fn(), myTodo: vi.fn() })),
+    };
+  }
+  const fromLink = async (i: Record<string, unknown>, d: unknown) => (await intake()).planFromLink(i as never, d as never);
+
+  it("AC5 RF3 AC26: a Linear project link: shape parent, kind project in the list, the space named after the title", async () => {
+    const d = linkDeps({ kind: "project", id: "p1", name: "Onboarding in 3 steps", url: PURL, issues: children(3) });
+    const out = await fromLink({ url: `${PURL}/overview`, account: "claude-acme", repo: ALFA, headers: LOCAL }, d);
+
+    expect(out).toEqual({ ok: true, id: "P-ONBOARDING-IN-3-STEPS", address: "t42" });
+    expect(fm("P-ONBOARDING-IN-3-STEPS")).toMatchObject({ shape: "parent", worktree: "none", title: "Onboarding in 3 steps", url: PURL });
+    expect(calls(d.openSpace)[0][0].name).toBe("acme · Onboarding in 3 steps");
+    const w = (await (await import("../lib/work-orders")).listWorkOrders()).find((x) => x.id === "P-ONBOARDING-IN-3-STEPS");
+    expect(w?.kind).toBe("project");
+  });
+
+  it("RF3: a Linear issue link stays a single ticket named `<ticket> <title>`", async () => {
+    const d = linkDeps({ kind: "issue", identifier: T, title: TITLE, url: URL_, team: "ACM", project: null, parent: null });
+    await fromLink({ url: URL_, account: "claude-acme", repo: ALFA, headers: LOCAL }, d);
+    expect(fm()).toMatchObject({ shape: "single" });
+    expect(calls(d.openSpace)[0][0].name).toBe(spaceName("claude-acme", `${T} ${TITLE}`));
+  });
+
+  it("RF3: a link of another tracker stays a single ticket", async () => {
+    const d = linkDeps(null);
+    await fromLink({ url: "https://tracker.example.com/acme/tickets/ACM-512/fix-login-redirect", account: "claude-acme", repo: ALFA, headers: LOCAL }, d);
+    expect(fm("ACM-512")).toMatchObject({ shape: "single" });
+    expect(calls(d.openSpace)[0][0].name).toBe(spaceName("claude-acme", "ACM-512 fix login redirect"));
+  });
+});

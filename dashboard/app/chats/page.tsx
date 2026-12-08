@@ -1,5 +1,6 @@
 // The Chats page: for each account its 5h window and its week, then the live chats grouped by account. Every row opens
 // its chat; "Novo chat" opens one.
+import { headers } from "next/headers";
 import Link from "next/link";
 import { NewChat } from "@/components/chat-client";
 import { agentOf, chatHref } from "@/components/chat-thread";
@@ -7,6 +8,7 @@ import { RowLink } from "@/components/row-link";
 import { Bar, pct } from "@/components/usage-bars";
 import type { T } from "@/components/work-order-row";
 import { chatRepos } from "@/lib/accounts";
+import { mayWrite } from "@/lib/auth";
 import { accountBars, contextLevel, groupChats, usageLevel, type AccountBar } from "@/lib/chat-view";
 import { listChats, type Chat } from "@/lib/chats";
 import type { Fmt } from "@/lib/i18n";
@@ -64,7 +66,8 @@ const fiveHourText = (b: AccountBar, fmt: Fmt, now: Date) =>
   b.fiveHour === null ? "—" : b.fiveHourResetsAt ? `${pct(b.fiveHour)} · ${fmt.until(b.fiveHourResetsAt, now)}` : pct(b.fiveHour);
 
 export default async function ChatsPage() {
-  const [{ t, fmt }, chats, limits, repos] = await Promise.all([getI18n(), listChats(), readLimits(), chatRepos()]);
+  const [{ t, fmt }, chats, limits, repos, h] = await Promise.all([getI18n(), listChats(), readLimits(), chatRepos(), headers()]);
+  const owner = mayWrite(Object.fromEntries(h));
   const now = new Date();
   const bars = accountBars(limits);
   const groups = groupChats(chats, bars.map((b) => b.account));
@@ -74,7 +77,7 @@ export default async function ChatsPage() {
     <>
       <div className="flex items-center justify-between gap-3">
         <h1 className="text-[28px] leading-[34px] font-semibold tracking-[-0.02em] md:text-[30px] md:leading-9">{t("nav.chats")}</h1>
-        <NewChat accounts={bars.map((b) => b.account)} repos={repos} />
+        <NewChat accounts={bars.map((b) => b.account)} repos={repos} canEdit={owner} />
       </div>
 
       {/* From lg: a column per account (artboard 3); below: a row per account (artboard 7). */}

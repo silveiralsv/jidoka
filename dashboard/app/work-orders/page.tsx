@@ -2,11 +2,13 @@
 // statuses as tabs (?status), the clients as filters (?client, in the sidebar; below md a select), and the top-level
 // work orders grouped by client. Every row opens its work order. Below md the week limit of each account sits under
 // the title (the sidebar shows it from md).
+import { headers } from "next/headers";
 import Link from "next/link";
 import { PlanBar } from "@/components/plan-bar";
 import { QuerySelect } from "@/components/query-controls";
 import { WeekBars } from "@/components/usage-bars";
 import { WorkOrderRow } from "@/components/work-order-row";
+import { mayWrite } from "@/lib/auth";
 import { accountBars } from "@/lib/chat-view";
 import { getClientSettings } from "@/lib/client-settings";
 import { getI18n } from "@/lib/i18n/server";
@@ -25,7 +27,8 @@ const reposOf = (rows: WorkOrder[]): string => {
 
 export default async function WorkOrdersPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const query = readQuery(await searchParams);
-  const [{ t }, list, settings, limits] = await Promise.all([getI18n(), listWorkOrders(), getClientSettings(), readLimits()]);
+  const [{ t }, list, settings, limits, h] = await Promise.all([getI18n(), listWorkOrders(), getClientSettings(), readLimits(), headers()]);
+  const owner = mayWrite(Object.fromEntries(h));
   const week = new Map(limits.map((l) => [l.account, l.week?.used ?? null]));
   const planAccounts = settings.accounts.map((a) => ({ name: a.name, repos: a.repos.map((r) => r.path), week: week.get(a.name) ?? null, workspace: a.linear.workspace }));
   const plan = query.get("plan");
@@ -78,6 +81,7 @@ export default async function WorkOrdersPage({ searchParams }: { searchParams: P
           efforts={EFFORTS}
           initialUrl={plan}
           initialAccount={query.get("account") || null}
+          canEdit={owner}
           className="hidden peer-checked:flex md:flex"
         />
         <nav className="flex flex-wrap gap-1.5 md:flex-nowrap md:gap-5 md:border-b">

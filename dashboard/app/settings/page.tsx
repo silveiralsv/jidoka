@@ -6,7 +6,7 @@ import { headers } from "next/headers";
 import Link from "next/link";
 import { ClientSettingsForm } from "@/components/client-settings-form";
 import { LanguageSelect } from "@/components/sidebar";
-import { canSend } from "@/lib/auth";
+import { mayWrite } from "@/lib/auth";
 import { getClientSettings } from "@/lib/client-settings";
 import { getI18n } from "@/lib/i18n/server";
 import { href, readQuery, type SearchParams } from "@/lib/query";
@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const [{ t }, s, h, sp] = await Promise.all([getI18n(), getClientSettings(), headers(), searchParams]);
-  const owner = canSend(Object.fromEntries(h));
+  const owner = mayWrite(Object.fromEntries(h));
   const query = readQuery(sp);
   const want = query.get("account");
   const current = s.accounts.find((a) => a.name === want) ?? s.accounts[0];
