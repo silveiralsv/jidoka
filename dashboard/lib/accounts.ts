@@ -1,8 +1,9 @@
 // The accounts of this machine, one per Claude home, and the account (client) of a repository. Reads only.
-import { basename } from "node:path";
+import { basename, join } from "node:path";
 import { normRepo, readClientSettings } from "./client-settings";
 import { claudeHomes } from "./paths";
-import { readUsage } from "./sources/usage";
+import { projectSlug } from "./sources/transcript";
+import { subdirs } from "./sources/usage";
 
 export type Account = { name: string; configDir: string };
 
@@ -15,32 +16,37 @@ export async function listAccounts(): Promise<Account[]> {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-// The account of each repo, as a function: every repo of one call shares one read of settings.json and the
-// transcripts. An explicit entry wins; else the account with the most sessions (not lines) whose cwd is the repo, a
-// folder inside it or a sibling worktree `<repo>-<something>`; else null.
+// The account of each repo, as a function: every repo of one call shares one read of settings.json and of the folder
+// names. An explicit entry wins; else the account with the most sessions in the repo, a folder inside it or a sibling
+// worktree `<repo>-<something>`; a tie goes to the first account by name; else null. A session is a top-level *.jsonl
+// file of <home>/projects/<slug>/, the slug of its launch cwd: counted by name, no transcript is opened.
 // ponytail: `<repo>-` also matches another repo named like `app-beta-api`; read the worktree list if that bites.
 export async function repoAccounts(): Promise<(repo: string | null) => string | null> {
-  const [{ repoClient: explicit }, rows] = await Promise.all([readClientSettings(), readUsage()]);
-  const sessions = new Map<string, { account: string; cwd: string; session: string }>();
-  for (const r of rows) {
-    if (!r.cwd || !r.sessionId) continue;
-    const key = `${r.home}\n${r.sessionId}\n${r.cwd}`;
-    if (!sessions.has(key)) sessions.set(key, { account: nameOf(r.home), cwd: r.cwd, session: r.sessionId });
-  }
+  const [{ repoClient: explicit }, folders] = await Promise.all([
+    readClientSettings(),
+    // [account, project folder name, its sessions]
+    Promise.all(
+      claudeHomes().map(async (home) => {
+        const projects = join(home, "projects");
+        return Promise.all(
+          (await subdirs(projects))
+            .filter((d) => d.isDirectory())
+            .map(async (d) => [nameOf(home), d.name, (await subdirs(join(projects, d.name))).filter((f) => f.isFile() && f.name.endsWith(".jsonl")).length] as const),
+        );
+      }),
+    ).then((l) => l.flat()),
+  ]);
   return (repo) => {
     if (!repo) return null;
     const root = normRepo(repo);
     const hit = explicit.get(root);
     if (hit) return hit;
-    const counts = new Map<string, Set<string>>();
-    for (const { account, cwd, session } of sessions.values()) {
-      if (cwd !== root && !cwd.startsWith(`${root}/`) && !cwd.startsWith(`${root}-`)) continue;
-      counts.set(account, (counts.get(account) ?? new Set()).add(session));
-    }
-    // A tie goes to the first account by name.
+    const slug = projectSlug(root);
+    const counts = new Map<string, number>();
+    for (const [account, folder, sessions] of folders)
+      if (sessions && (folder === slug || folder.startsWith(`${slug}-`))) counts.set(account, (counts.get(account) ?? 0) + sessions);
     let best: string | null = null;
-    for (const [account, s] of [...counts].sort(([a], [b]) => a.localeCompare(b)))
-      if (!best || s.size > counts.get(best)!.size) best = account;
+    for (const [account, n] of [...counts].sort(([a], [b]) => a.localeCompare(b))) if (!best || n > counts.get(best)!) best = account;
     return best;
   };
 }

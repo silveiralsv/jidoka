@@ -1,6 +1,7 @@
 import { InfoIcon } from "lucide-react";
 import { DonutChart, type Series } from "@/components/charts";
 import { KpiCard } from "@/components/kpi-card";
+import { QuerySegments } from "@/components/query-controls";
 import { TicketLink } from "@/components/ticket-link";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -10,7 +11,7 @@ import { getI18n } from "@/lib/i18n/server";
 import { REST_COLOR, SERIES_COLORS, agentLabel, ctoLabel } from "@/lib/labels";
 import { claudeHomes } from "@/lib/paths";
 import { modelName } from "@/lib/pricing";
-import { readQuery, type SearchParams } from "@/lib/query";
+import { PERIODS, readQuery, type SearchParams } from "@/lib/query";
 
 const ROLES = new Set(["lead", "cto", "other"]);
 
@@ -55,6 +56,9 @@ export default async function CostsPage({ searchParams }: { searchParams: Promis
 
   return (
     <>
+      <div className="flex">
+        <QuerySegments param="days" value={String(query.days)} fallback="14" options={PERIODS.map((d) => ({ value: String(d), label: t("common.days", { n: d }) }))} />
+      </div>
       <Alert className="px-4 py-3 md:px-6 md:py-4">
         <InfoIcon />
         <AlertTitle>{t("costs.alert.title")}</AlertTitle>

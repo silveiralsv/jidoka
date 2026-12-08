@@ -13,6 +13,7 @@ export const SWEEP_SCRIPT = fileURLToPath(new URL("../../skills/jidoka/worktree-
 export function wo(ticket: string, o: Partial<State> = {}): State {
   return {
     ticket,
+    folder: ticket, // review round: the folder name under the workflows root, the ticket's by default
     type: "feature",
     kind: "work_order",
     shape: "single",

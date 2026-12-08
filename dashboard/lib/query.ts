@@ -1,4 +1,7 @@
-// The query every page shares: ?cto=<name>|all&days=14|30|90.
+// The query every page shares: ?cto=<name>|all&days=14|30|90, and the Work orders filter ?status=<status>&client=<name>
+// (?client=none: the work orders without a client).
+import { STATUSES, type Status } from "./status";
+
 export const PERIODS = [14, 30, 90] as const;
 
 export type SearchParams = Record<string, string | string[] | undefined>;
@@ -7,9 +10,13 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) 
 
 export function readQuery(sp: SearchParams) {
   const days = Number(one(sp.days));
+  const status = one(sp.status);
+  const client = one(sp.client);
   return {
     cto: one(sp.cto) || "all",
     days: (PERIODS as readonly number[]).includes(days) ? days : 14,
+    status: (STATUSES as readonly string[]).includes(status) ? (status as Status) : ("all" as const),
+    client: client === "none" ? null : client || "all", // "all", null (none) or an account
     q: one(sp.q),
     get: (key: string) => one(sp[key]),
   };

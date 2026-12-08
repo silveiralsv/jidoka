@@ -1,0 +1,153 @@
+"use client";
+// The app shell: from md a left sidebar (logo, nav, the clients as filters of the Work orders list, the accounts and
+// the language); below md a tab bar fixed at the bottom.
+import { GlobeIcon } from "lucide-react";
+import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useTransition } from "react";
+import { setLanguage } from "@/app/actions";
+import { useI18n } from "@/components/i18n-provider";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { LOCALES } from "@/lib/i18n";
+import { href, readQuery } from "@/lib/query";
+import { cn } from "@/lib/utils";
+
+const NAV = [
+  ["/work-orders", "nav.workOrders", "nav.workOrders"],
+  ["/costs", "nav.costs", "nav.costs"],
+  ["/settings", "nav.settings", "nav.settingsShort"],
+] as const;
+
+const useActive = () => {
+  const pathname = usePathname();
+  return (path: string) => pathname === path || pathname.startsWith(`${path}/`);
+};
+
+export function Sidebar({ total, clients, accounts }: { total: number; clients: { name: string | null; count: number }[]; accounts: { name: string }[] }) {
+  const { t } = useI18n();
+  const active = useActive();
+  const onList = usePathname() === "/work-orders";
+  const query = readQuery(Object.fromEntries(useSearchParams()));
+  const status = query.status === "all" ? null : query.status;
+  const filters = [
+    { key: "all", label: t("nav.allClients"), count: total, client: null, on: query.client === "all" },
+    ...clients.map((c) => ({ key: c.name ?? "none", label: c.name ?? t("nav.noClient"), count: c.count, client: c.name ?? "none", on: query.client === c.name })),
+  ];
+
+  return (
+    <aside className="sticky top-0 hidden h-svh w-[248px] shrink-0 flex-col justify-between overflow-y-auto border-r bg-primary-foreground px-3 pt-5 pb-4 md:flex">
+      <div className="flex flex-col gap-6">
+        <Link href="/work-orders" prefetch={false} className="flex items-center gap-2 px-2">
+          <span className="size-[18px] shrink-0 rounded-[5px] bg-primary" />
+          <span className="text-base leading-5 font-semibold tracking-[-0.02em]">jidoka</span>
+        </Link>
+        <nav className="flex flex-col gap-0.5">
+          {NAV.map(([path, key]) => (
+            <Link
+              key={path}
+              href={path}
+              prefetch={false}
+              className={cn(
+                "flex h-8 shrink-0 items-center justify-between rounded-sm px-2 text-sm leading-5 text-neutral-700 hover:bg-muted",
+                active(path) && "bg-[#EDEDED] font-medium text-foreground hover:bg-[#EDEDED]",
+              )}
+            >
+              {t(key)}
+              {path === "/work-orders" && <span className="font-mono text-xs leading-4 font-normal text-muted-foreground">{total}</span>}
+            </Link>
+          ))}
+        </nav>
+        <div className="flex flex-col gap-0.5">
+          <span className="px-2 pb-1.5 text-xs leading-4 font-medium text-muted-foreground">{t("nav.clients")}</span>
+          {filters.map((f) => (
+            <Link
+              key={f.key}
+              href={href("/work-orders", query, { status, client: f.client })}
+              prefetch={false}
+              className={cn(
+                "flex h-[30px] shrink-0 items-center justify-between gap-2 rounded-sm px-2 text-sm leading-5 text-neutral-700 hover:bg-muted",
+                onList && f.on && "font-medium text-foreground",
+              )}
+            >
+              <span className="truncate">{f.label}</span>
+              <span className="font-mono text-xs leading-4 font-normal text-muted-foreground">{f.count}</span>
+            </Link>
+          ))}
+        </div>
+      </div>
+      <div className="flex flex-col gap-3.5 px-2 pt-6">
+        <AccountList accounts={accounts} />
+        <div className="border-t pt-3">
+          <LanguageSelect />
+        </div>
+      </div>
+    </aside>
+  );
+}
+
+// The accounts of this machine, by name.
+export function AccountList({ accounts }: { accounts: { name: string }[] }) {
+  const { t } = useI18n();
+  if (!accounts.length) return null;
+  return (
+    <div className="flex flex-col gap-2.5">
+      <span className="text-xs leading-4 font-medium text-muted-foreground">{t("nav.accounts")}</span>
+      {accounts.map((a) => (
+        <span key={a.name} className="truncate font-mono text-xs leading-4 text-foreground">
+          {a.name}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+export function TabBar() {
+  const { t } = useI18n();
+  const active = useActive();
+  return (
+    <nav className="fixed inset-x-0 bottom-0 z-10 flex h-16 items-center gap-2 border-t bg-background px-5 pb-2.5 md:hidden">
+      {NAV.map(([path, , key]) => (
+        <Link
+          key={path}
+          href={path}
+          prefetch={false}
+          className={cn("flex h-full flex-1 items-center justify-center text-center text-[13px] leading-4 text-muted-foreground", active(path) && "font-semibold text-foreground")}
+        >
+          {t(key)}
+        </Link>
+      ))}
+      <LanguageSelect short />
+    </nav>
+  );
+}
+
+// `short`: the trigger shows the language code ("PT", "EN") instead of the item label.
+function LanguageSelect({ short = false }: { short?: boolean }) {
+  const { t, locale } = useI18n();
+  const router = useRouter();
+  const [, startTransition] = useTransition();
+  return (
+    <Select
+      items={LOCALES.map((l) => ({ value: l, label: t(`nav.lang.${l}`) }))}
+      value={locale}
+      onValueChange={(v) =>
+        startTransition(async () => {
+          await setLanguage(String(v));
+          router.refresh();
+        })
+      }
+    >
+      <SelectTrigger aria-label={t("nav.language")} className={cn("h-8 rounded-md bg-background px-2.5 text-[13px] font-medium shadow-xs", short ? "shrink-0" : "w-full")}>
+        <GlobeIcon className="size-4 text-muted-foreground" />
+        {short ? <SelectValue>{(v: string) => v.split("-")[0].toUpperCase()}</SelectValue> : <SelectValue />}
+      </SelectTrigger>
+      <SelectContent>
+        {LOCALES.map((l) => (
+          <SelectItem key={l} value={l}>
+            {t(`nav.lang.${l}`)}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}

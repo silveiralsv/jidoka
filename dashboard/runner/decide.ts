@@ -1,7 +1,7 @@
 // The scheduler's decision, a pure function: the state files, the live sessions, the PR states and the limits in; the
 // actions to run and the reasons a ready work order waits out. No I/O and no clock, so a restart decides the same.
 import type { Role } from "../lib/herdr";
-import type { State } from "../lib/sources/states";
+import { stateByTicket, type State } from "../lib/sources/states";
 
 export type Action =
   | { type: "start_lead"; ticket: string }
@@ -30,8 +30,11 @@ const byAge = (a: State, b: State) =>
   a.ticket.localeCompare(b.ticket, "en", { numeric: true });
 
 export function decide(input: Input): { actions: Action[]; waiting: Waiting[] } {
-  const { states, sessions, prs, clientOf } = input;
-  const byTicket = new Map(states.map((s) => [s.ticket, s]));
+  const { sessions, prs, clientOf } = input;
+  // One state per ticket: when two folders hold one ticket (a v1 folder next to the v2 one), the folder named like the
+  // ticket, else the first folder by name (stateByTicket). The actions name tickets; apply finds the folder the same way.
+  const byTicket = stateByTicket(input.states);
+  const states = input.states.filter((s) => byTicket.get(s.ticket) === s);
   const actions: Action[] = [];
   const waiting: Waiting[] = [];
 
