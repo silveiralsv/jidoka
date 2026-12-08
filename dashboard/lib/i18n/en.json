@@ -308,7 +308,7 @@
     },
     "repos": {
       "label": "Repositories",
-      "hint": "Where this account's work orders run. Auto intake uses the first one.",
+      "hint": "Where this account's work orders run. Auto intake and Plan use the first saved one, or the only one.",
       "placeholder": "~/www/app or /a/path",
       "add": "Add",
       "remove": "Remove",

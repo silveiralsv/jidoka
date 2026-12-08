@@ -14,7 +14,7 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { listAccounts, repoAccounts } from "../lib/accounts";
-import { readClientSettings } from "../lib/client-settings";
+import { intakeRepo, readClientSettings } from "../lib/client-settings";
 import { closeTab, findSession, listSpaces, openSession, openSpace, type Role } from "../lib/herdr";
 import { intakeDeps, joinParent, planWorkOrder } from "../lib/intake";
 import { createLinear } from "../lib/linear";
@@ -180,6 +180,7 @@ async function main(args: string[]) {
         workflows: root,
         listAccounts,
         readClientSettings,
+        intakeRepo,
         linearToken,
         createLinear,
         shortcutToken,

@@ -308,7 +308,7 @@
     },
     "repos": {
       "label": "Repositórios",
-      "hint": "Onde os work orders desta conta rodam. O auto intake usa o primeiro.",
+      "hint": "Onde os work orders desta conta rodam. O auto intake e o Planejar usam o primeiro salvo, ou o único.",
       "placeholder": "~/www/app ou /caminho",
       "add": "Adicionar",
       "remove": "Remover",

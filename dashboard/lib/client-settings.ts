@@ -328,7 +328,8 @@ export type AccountSettings = {
   maxParallel: number;
   autoIntake: boolean;
   repos: { path: string; name: string }[];
-  saved: string[]; // the repos of its settings entry: the ones a save can remove; the first gets the auto intake
+  saved: string[]; // the repos of its settings entry: the ones a save can remove
+  intakeRepo: string | null; // where auto intake and Planejar plan: the first saved repo, else the only repo (intakeRepo)
   // The saved skill (kept even when it is not installed any more); `legacy`: the repos still on an older per-repo value,
   // only while nothing is saved for the account.
   onPrOpen: { skill: string | null; legacy: { repo: string; skill: string }[] };
@@ -354,6 +355,7 @@ export async function getClientSettings(): Promise<{ accounts: AccountSettings[]
           autoIntake: c.autoIntake,
           repos: paths.map((path) => ({ path, name: basename(path) })),
           saved,
+          intakeRepo: saved[0] ?? (paths.length === 1 ? paths[0] : null),
           onPrOpen: {
             skill: c.onPrOpen,
             // With no skill saved, postPrSkill is the repo's older value only when the account has no `onPrOpen` key.

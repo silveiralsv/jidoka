@@ -246,8 +246,9 @@ function AutoIntake({ a, canEdit }: { a: AccountSettings; canEdit: boolean }) {
   const { t } = useI18n();
   const { pending, result, run } = useSave();
   const [on, setOn] = useOptimistic(a.autoIntake);
-  // The watch needs a Linear or Shortcut token and a repo of the account's own settings; turning it off is always allowed.
-  const blocked = !on && !canAutoIntake(a);
+  // The watch needs a Linear or Shortcut token and a repo to plan in (the first saved one, else the only one); turning
+  // it off is always allowed.
+  const blocked = !on && !canAutoIntake({ ...a, saved: a.intakeRepo ? [a.intakeRepo] : [] });
   return (
     <Row label={t("settings.autoIntake.label")} hint={t("settings.autoIntake.hint")} className="md:min-h-16">
       <Switch

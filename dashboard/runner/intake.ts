@@ -18,6 +18,7 @@ export type WatchDeps = {
   workflows: string;
   listAccounts: () => Promise<Account[]>;
   readClientSettings: () => Promise<ClientSettings>;
+  intakeRepo?: (account: string) => Promise<string | null>; // default: the account's first saved repo
   linearToken: (account: string) => Promise<string | null>;
   createLinear: typeof createLinear;
   shortcutToken: (account: string) => Promise<string | null>;
@@ -41,7 +42,7 @@ export async function watchIntake(d: WatchDeps): Promise<{ planned: string[]; jo
   const taken = new Set(states.flatMap((s) => [s.ticket, s.folder]));
 
   for (const { name } of accounts) {
-    const repo = settings.client(name).repos[0];
+    const repo = d.intakeRepo ? await d.intakeRepo(name) : settings.client(name).repos[0];
     if (!repo) {
       errors.push(`${name}: auto intake is on, but the account has no repo`);
       continue;
