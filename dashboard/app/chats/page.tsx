@@ -1,6 +1,7 @@
 // The Chats page: for each account its 5h window and its week, then the live chats grouped by account, both for the
 // client filter (?client). Every row opens its chat; "Novo chat" opens one, on the filtered account first.
 import { headers } from "next/headers";
+import { ChevronRightIcon } from "lucide-react";
 import Link from "next/link";
 import { NewChat } from "@/components/chat-client";
 import { agentOf, chatHref } from "@/components/chat-thread";
@@ -164,14 +165,17 @@ export default async function ChatsPage({ searchParams }: { searchParams: Promis
           {groups
             .filter((g) => g.chats.length)
             .map((g) => (
-              <section key={g.account ?? "none"} className="flex min-w-0 flex-col [&>*:last-child]:border-b">
-                <h2 className="pb-2.5 text-[13px] leading-4 font-semibold md:pt-4 md:pb-2 md:text-sm md:leading-5">
-                  {g.account ?? t("chats.noAccount")} <span className="font-normal text-muted-foreground">· {g.chats.length}</span>
-                </h2>
+              <details key={g.account ?? "none"} open className="group flex min-w-0 flex-col [&>*:last-child]:border-b">
+                <summary className="flex cursor-pointer list-none items-center gap-2 pb-2.5 md:pt-4 md:pb-2 [&::-webkit-details-marker]:hidden">
+                  <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground transition-transform group-open:rotate-90" />
+                  <h2 className="text-[13px] leading-4 font-semibold md:text-sm md:leading-5">
+                    {g.account ?? t("chats.noAccount")} <span className="font-normal text-muted-foreground">· {g.chats.length}</span>
+                  </h2>
+                </summary>
                 {g.chats.map((c) => (
                   <ChatRow key={c.id} c={c} to={href(chatHref(c.id), query)} t={t} fmt={fmt} now={now} />
                 ))}
-              </section>
+              </details>
             ))}
         </div>
       ) : (

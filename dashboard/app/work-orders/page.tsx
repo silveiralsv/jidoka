@@ -3,6 +3,7 @@
 // a row of pills), and the top-level work orders grouped by client, the ones that need the user first. Every row opens
 // its work order. Below md the week limit of each account sits under the title (the sidebar shows it from md).
 import { headers } from "next/headers";
+import { ChevronRightIcon } from "lucide-react";
 import Link from "next/link";
 import { ClientChip, ClientPills } from "@/components/client-filter";
 import { PlanBar } from "@/components/plan-bar";
@@ -124,19 +125,21 @@ export default async function WorkOrdersPage({ searchParams }: { searchParams: P
       {b.groups.length ? (
         <div className="flex flex-col gap-[18px] md:gap-[26px]">
           {b.groups.map((g) => (
-            <section key={g.client ?? "none"} className="flex min-w-0 flex-col">
-              <div className="flex min-w-0 items-center pb-2.5 md:pr-2 md:pb-2 md:pl-3">
+            <details key={g.client ?? "none"} open className="group flex min-w-0 flex-col">
+              <summary className="flex min-w-0 items-center gap-2 pb-2.5 md:pr-2 md:pb-2 md:pl-3 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+                <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground transition-transform group-open:rotate-90" />
                 <h2 className="flex min-w-0 flex-1 items-center gap-2.5">
                   <span className="shrink-0 text-[13px] leading-4 font-semibold md:text-sm md:leading-5">{g.client ?? t("nav.noClient")}</span>
+                  <span className="font-mono text-xs leading-4 font-normal text-muted-foreground">{g.rows.length}</span>
                   <span className="hidden truncate font-mono text-xs leading-4 text-muted-foreground md:inline">{reposOf(g.rows)}</span>
                 </h2>
                 <span className="hidden w-[280px] shrink-0 text-xs leading-4 text-muted-foreground md:inline">{t("workOrders.columns.needsYou")}</span>
                 <span className="hidden w-20 shrink-0 text-right text-xs leading-4 text-muted-foreground md:inline">{t("workOrders.columns.updated")}</span>
-              </div>
+              </summary>
               {g.rows.map((w) => (
                 <WorkOrderRow key={w.id} w={w} t={t} fmt={fmt} query={query} />
               ))}
-            </section>
+            </details>
           ))}
         </div>
       ) : (
