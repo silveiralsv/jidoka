@@ -1,5 +1,5 @@
 // The Settings tab: per repository, the skill a Lead runs when it opens a pull request (default: its pr-watch loop).
-// Only the owner saves; a save tells that repo's live CTO.
+// Only the owner saves; a save tells that repo's live CTO. Below md it also links to Costs.
 import { homedir } from "node:os";
 import { headers } from "next/headers";
 import Link from "next/link";
@@ -32,9 +32,15 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   return (
     <>
       <div className="-mx-4 -mt-4 flex flex-col gap-1.5 border-b px-4 pt-4 pb-4 md:hidden">
-        <Link href={href("/", readQuery(sp))} prefetch={false} className="w-fit text-sm leading-[18px] text-auto">
-          ‹ jidoka
-        </Link>
+        <div className="flex items-center justify-between gap-3">
+          <Link href={href("/", readQuery(sp))} prefetch={false} className="w-fit text-sm leading-[18px] text-auto">
+            ‹ jidoka
+          </Link>
+          {/* The phone's tab bar has no Costs: it is reached from here. */}
+          <Link href={href("/costs", readQuery(sp))} prefetch={false} className="w-fit text-sm leading-[18px] text-auto">
+            {t("settings.costs")} ›
+          </Link>
+        </div>
         <h1 className={title}>{t("settings.title")}</h1>
         <p className="text-[13px] leading-[19px] text-neutral-600">{t("settings.introPhone")}</p>
       </div>

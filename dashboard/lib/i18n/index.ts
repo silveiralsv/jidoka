@@ -65,6 +65,13 @@ export function formatters(locale: Locale) {
     time: (d: Date) => time.format(d),
     // "16:06" today, "Nov 25 16:06" before.
     when: (d: Date, now = new Date()) => (sameDay(d, now) ? time.format(d) : `${date(d)} ${time.format(d)}`),
+    // The time left until `d`: "48 min", "3h12", "2d 4h"; "0 min" when it is past.
+    until: (d: Date, now = new Date()) => {
+      const min = Math.max(0, Math.round((d.getTime() - now.getTime()) / 60000));
+      if (min < 60) return `${min} min`;
+      if (min < 1440) return `${Math.floor(min / 60)}h${String(min % 60).padStart(2, "0")}`;
+      return `${Math.floor(min / 1440)}d ${Math.floor((min % 1440) / 60)}h`;
+    },
     ago: (d: Date, now = new Date()) => {
       const min = Math.round((d.getTime() - now.getTime()) / 60000);
       if (Math.abs(min) < 60) return relative.format(min, "minute");

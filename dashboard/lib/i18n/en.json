@@ -9,13 +9,14 @@
   },
   "nav": {
     "workOrders": "Work orders",
+    "chats": "Chats",
     "costs": "Costs",
     "settings": "Settings",
     "settingsShort": "Settings",
     "clients": "Clients",
     "allClients": "All",
     "noClient": "No client",
-    "accounts": "Accounts",
+    "accountsWeek": "Accounts · weekly limit",
     "language": "Language",
     "lang": {
       "en": "EN",
@@ -58,8 +59,95 @@
       "tickets": "Tickets",
       "noDoc": "This work order has no {file}.",
       "noTickets": "This project has no tickets yet.",
-      "notFound": "This work order is not in the workflows folder."
+      "notFound": "This work order is not in the workflows folder.",
+      "chat": "Chat",
+      "chats": "Chats",
+      "noChat": "No session is open for this work order."
     }
+  },
+  "chats": {
+    "empty": "No open chats.",
+    "notFound": "This chat is not open in Herdr.",
+    "noAccount": "No account",
+    "noWorkOrder": "No work order",
+    "herdrTab": "Herdr tab",
+    "context": "Context",
+    "fiveHour": "Account 5h",
+    "week": "Week",
+    "fiveHourOf": "of the 5h window",
+    "resetsIn": "resets in {left}",
+    "contextOf": "context {pct}",
+    "starting": "Starting. No messages yet.",
+    "count": {
+      "one": "{n} chat",
+      "other": "{n} chats"
+    },
+    "columns": {
+      "chat": "Chat",
+      "context": "Context",
+      "tokens": "Tokens today"
+    },
+    "status": {
+      "waiting": "waiting for your answer",
+      "working": "working",
+      "idle": "idle"
+    },
+    "role": {
+      "planner": "Planner",
+      "lead": "Lead",
+      "chat": "Chat",
+      "cto": "CTO",
+      "none": "Claude"
+    },
+    "composer": {
+      "label": "Message to {agent}",
+      "placeholder": "Reply to {agent}",
+      "hint": "Enter sends · Shift+Enter breaks the line",
+      "send": "Send",
+      "sending": "Sending…",
+      "quotes": {
+        "one": "1 quote",
+        "other": "{n} quotes"
+      }
+    },
+    "new": {
+      "button": "New chat",
+      "title": "New chat",
+      "description": "Opens a Herdr tab on the account, in the repository, with the first message.",
+      "account": "Account",
+      "repo": "Repository",
+      "noRepos": "No known repository for this account.",
+      "chatTitle": "Title",
+      "message": "First message",
+      "model": "Model",
+      "effort": "Effort",
+      "default": "Default",
+      "open": "Open chat",
+      "opening": "Opening…"
+    },
+    "error": {
+      "forbidden": "Only the owner can send from here.",
+      "empty": "Write a message.",
+      "too_long": "Message too long: 8000 characters at most, quotes included.",
+      "bad_quote": "Invalid quote: only goal.md or plan.md.",
+      "not_found": "This chat is not open anymore.",
+      "hc_failed": "Herdr did not answer. Try again.",
+      "network": "Could not reach the dashboard. Try again.",
+      "bad_title": "Title empty or too long: 80 characters at most.",
+      "unknown_account": "Unknown account.",
+      "unknown_repo": "Unknown repository on this machine."
+    }
+  },
+  "citation": {
+    "label": "Quote excerpt",
+    "reply": "Reply to {agent}",
+    "add": "Add to the chat box",
+    "remove": "Remove quote",
+    "noSession": "No open session to answer."
+  },
+  "usage": {
+    "noData": "no data",
+    "stale": "Not updated for over 5 min"
   },
   "agents": {
     "lead": "Lead",
@@ -392,6 +480,7 @@
       "not_found": "This repository is not in the list anymore. Reload the page.",
       "invalid_settings": "settings.json is not valid JSON. Fix the file, then save again.",
       "network": "Could not reach the dashboard. Try again."
-    }
+    },
+    "costs": "Costs"
   }
 }

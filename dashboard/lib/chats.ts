@@ -1,9 +1,10 @@
 // The chats: every live local Claude terminal of Herdr, its messages (from the transcript, never from the screen),
 // sending to one and opening a new one. The only module the chat pages call: nobody else runs `hc` for a chat.
 // sendToChat and openChat check the identity and every input before any command; the rest only reads.
-import { listAccounts, type Account } from "./accounts";
+import { cache } from "react";
+import { knownRepos, listAccounts, type Account } from "./accounts";
 import { canSend } from "./auth";
-import { normRepo, readClientSettings } from "./client-settings";
+import { normRepo } from "./client-settings";
 import { closeTab, listSpaces, openSession, openSpace, spaceName, tabName, terminalName } from "./herdr";
 import { sessionEnvFrom } from "./secrets";
 import { hc, isLocal, runCommand } from "./sources/herdr";
@@ -121,13 +122,14 @@ async function build(t: Listed, ctx: Ctx): Promise<{ chat: Chat; got: Got | null
 }
 
 // Waiting first, then working, then idle; inside each, the newest lastAt first and no lastAt last. [] when hc fails.
-export async function listChats(): Promise<Chat[]> {
+// One read per server request: the layout (the sidebar's count) and the page share it.
+export const listChats = cache(async (): Promise<Chat[]> => {
   const [terminals, ctx] = await Promise.all([liveClaudes().catch(() => null), readCtx()]);
   if (!terminals) return [];
   const list = await Promise.all(terminals.map(async (t) => (await build(t, ctx)).chat));
   const rank = (c: Chat) => STATUS_ORDER.indexOf(c.status);
   return list.sort((a, b) => rank(a) - rank(b) || (b.lastAt?.getTime() ?? 0) - (a.lastAt?.getTime() ?? 0));
-}
+});
 
 // One chat and its last `limit` text messages, from the session file's transcript, else the one Claude Code started
 // for the terminal (account, cwd, creation time). Null when the id is not a live local Claude terminal or hc fails.
@@ -192,12 +194,6 @@ export async function sendToChat(input: { id: string; text: string; quotes?: Quo
   } catch {
     return { error: "hc_failed" };
   }
-}
-
-// The repos a chat may open in: the repo of a state file, or of any client in settings.json, exact after normRepo.
-async function knownRepos(): Promise<Set<string>> {
-  const [states, settings] = await Promise.all([readStates(), readClientSettings()]);
-  return new Set([...states.flatMap((s) => (s.repo ? [normRepo(s.repo)] : [])), ...settings.repoClient.keys()]);
 }
 
 // Unique within the process even in one millisecond: the time is 8 base36 digits until the year 5188.

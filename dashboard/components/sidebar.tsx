@@ -1,21 +1,29 @@
 "use client";
-// The app shell: from md a left sidebar (logo, nav, the clients as filters of the Work orders list, the accounts and
-// the language); below md a tab bar fixed at the bottom.
+// The app shell: from md a left sidebar (logo, nav, the clients as filters of the Work orders list, the week limit of
+// each account and the language); below md a tab bar fixed at the bottom (Costs is reached from Settings there).
 import { GlobeIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTransition } from "react";
 import { setLanguage } from "@/app/actions";
 import { useI18n } from "@/components/i18n-provider";
+import { WeekBars } from "@/components/usage-bars";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import type { AccountBar } from "@/lib/chat-view";
 import { LOCALES } from "@/lib/i18n";
 import { href, readQuery } from "@/lib/query";
 import { cn } from "@/lib/utils";
 
 const NAV = [
-  ["/work-orders", "nav.workOrders", "nav.workOrders"],
-  ["/costs", "nav.costs", "nav.costs"],
-  ["/settings", "nav.settings", "nav.settingsShort"],
+  ["/work-orders", "nav.workOrders"],
+  ["/chats", "nav.chats"],
+  ["/costs", "nav.costs"],
+  ["/settings", "nav.settings"],
+] as const;
+const TABS = [
+  ["/work-orders", "nav.workOrders"],
+  ["/chats", "nav.chats"],
+  ["/settings", "nav.settingsShort"],
 ] as const;
 
 const useActive = () => {
@@ -23,7 +31,7 @@ const useActive = () => {
   return (path: string) => pathname === path || pathname.startsWith(`${path}/`);
 };
 
-export function Sidebar({ total, clients, accounts }: { total: number; clients: { name: string | null; count: number }[]; accounts: { name: string }[] }) {
+export function Sidebar({ total, chats, clients, bars }: { total: number; chats: number; clients: { name: string | null; count: number }[]; bars: AccountBar[] }) {
   const { t } = useI18n();
   const active = useActive();
   const onList = usePathname() === "/work-orders";
@@ -54,6 +62,7 @@ export function Sidebar({ total, clients, accounts }: { total: number; clients: 
             >
               {t(key)}
               {path === "/work-orders" && <span className="font-mono text-xs leading-4 font-normal text-muted-foreground">{total}</span>}
+              {path === "/chats" && <span className="font-mono text-xs leading-4 font-normal text-muted-foreground">{chats}</span>}
             </Link>
           ))}
         </nav>
@@ -76,7 +85,7 @@ export function Sidebar({ total, clients, accounts }: { total: number; clients: 
         </div>
       </div>
       <div className="flex flex-col gap-3.5 px-2 pt-6">
-        <AccountList accounts={accounts} />
+        <WeekBars bars={bars} t={t} />
         <div className="border-t pt-3">
           <LanguageSelect />
         </div>
@@ -85,28 +94,12 @@ export function Sidebar({ total, clients, accounts }: { total: number; clients: 
   );
 }
 
-// The accounts of this machine, by name.
-export function AccountList({ accounts }: { accounts: { name: string }[] }) {
-  const { t } = useI18n();
-  if (!accounts.length) return null;
-  return (
-    <div className="flex flex-col gap-2.5">
-      <span className="text-xs leading-4 font-medium text-muted-foreground">{t("nav.accounts")}</span>
-      {accounts.map((a) => (
-        <span key={a.name} className="truncate font-mono text-xs leading-4 text-foreground">
-          {a.name}
-        </span>
-      ))}
-    </div>
-  );
-}
-
-export function TabBar() {
+export function TabBar({ chats }: { chats: number }) {
   const { t } = useI18n();
   const active = useActive();
   return (
     <nav className="fixed inset-x-0 bottom-0 z-10 flex h-16 items-center gap-2 border-t bg-background px-5 pb-2.5 md:hidden">
-      {NAV.map(([path, , key]) => (
+      {TABS.map(([path, key]) => (
         <Link
           key={path}
           href={path}
@@ -114,6 +107,7 @@ export function TabBar() {
           className={cn("flex h-full flex-1 items-center justify-center text-center text-[13px] leading-4 text-muted-foreground", active(path) && "font-semibold text-foreground")}
         >
           {t(key)}
+          {path === "/chats" && ` · ${chats}`}
         </Link>
       ))}
       <LanguageSelect short />

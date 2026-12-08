@@ -89,3 +89,7 @@
     @apply font-sans;
   }
 }
+/* The selection a citation popover quotes keeps its color while the popover's input has the focus. */
+::highlight(citation) {
+  background-color: #dce8ff;
+}

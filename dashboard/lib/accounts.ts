@@ -1,7 +1,9 @@
-// The accounts of this machine, one per Claude home, and the account (client) of a repository. Reads only.
+// The accounts of this machine, one per Claude home, the account (client) of a repository, and the repos a chat may
+// open in. Reads only.
 import { basename, join } from "node:path";
 import { normRepo, readClientSettings } from "./client-settings";
 import { claudeHomes } from "./paths";
+import { readStates } from "./sources/states";
 import { projectSlug } from "./sources/transcript";
 import { subdirs } from "./sources/usage";
 
@@ -53,4 +55,16 @@ export async function repoAccounts(): Promise<(repo: string | null) => string | 
 
 export async function accountOfRepo(repo: string): Promise<string | null> {
   return (await repoAccounts())(repo);
+}
+
+// The repos a chat may open in: the repo of a state file, or of any client in settings.json, exact after normRepo.
+export async function knownRepos(): Promise<Set<string>> {
+  const [states, settings] = await Promise.all([readStates(), readClientSettings()]);
+  return new Set([...states.flatMap((s) => (s.repo ? [normRepo(s.repo)] : [])), ...settings.repoClient.keys()]);
+}
+
+// Each repo a chat may open in, with its account (null when none), by path.
+export async function chatRepos(): Promise<{ repo: string; account: string | null }[]> {
+  const [repos, accountOf] = await Promise.all([knownRepos(), repoAccounts()]);
+  return [...repos].sort().map((repo) => ({ repo, account: accountOf(repo) }));
 }

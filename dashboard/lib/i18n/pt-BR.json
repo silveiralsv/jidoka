@@ -9,13 +9,14 @@
   },
   "nav": {
     "workOrders": "Work orders",
+    "chats": "Chats",
     "costs": "Custos",
     "settings": "Configurações",
     "settingsShort": "Config",
     "clients": "Clients",
     "allClients": "Todos",
     "noClient": "Sem client",
-    "accounts": "Contas",
+    "accountsWeek": "Contas · limite da semana",
     "language": "Idioma",
     "lang": {
       "en": "EN",
@@ -58,8 +59,95 @@
       "tickets": "Tickets",
       "noDoc": "Este work order não tem {file}.",
       "noTickets": "Este projeto ainda não tem tickets.",
-      "notFound": "Este work order não está na pasta de workflows."
+      "notFound": "Este work order não está na pasta de workflows.",
+      "chat": "Chat",
+      "chats": "Chats",
+      "noChat": "Nenhuma sessão aberta para este work order."
     }
+  },
+  "chats": {
+    "empty": "Nenhum chat aberto.",
+    "notFound": "Este chat não está aberto no Herdr.",
+    "noAccount": "Sem conta",
+    "noWorkOrder": "Sem work order",
+    "herdrTab": "aba no Herdr",
+    "context": "Contexto",
+    "fiveHour": "Conta 5h",
+    "week": "Semana",
+    "fiveHourOf": "da janela de 5h",
+    "resetsIn": "zera em {left}",
+    "contextOf": "contexto {pct}",
+    "starting": "Iniciando. Nenhuma mensagem ainda.",
+    "count": {
+      "one": "{n} chat",
+      "other": "{n} chats"
+    },
+    "columns": {
+      "chat": "Chat",
+      "context": "Contexto",
+      "tokens": "Tokens hoje"
+    },
+    "status": {
+      "waiting": "espera a sua resposta",
+      "working": "trabalhando",
+      "idle": "parado"
+    },
+    "role": {
+      "planner": "Planner",
+      "lead": "Lead",
+      "chat": "Chat",
+      "cto": "CTO",
+      "none": "Claude"
+    },
+    "composer": {
+      "label": "Mensagem para {agent}",
+      "placeholder": "Responder ao {agent}",
+      "hint": "Enter envia · Shift+Enter quebra a linha",
+      "send": "Enviar",
+      "sending": "Enviando…",
+      "quotes": {
+        "one": "1 citação",
+        "other": "{n} citações"
+      }
+    },
+    "new": {
+      "button": "Novo chat",
+      "title": "Novo chat",
+      "description": "Abre uma aba do Herdr na conta, no repositório, com a primeira mensagem.",
+      "account": "Conta",
+      "repo": "Repositório",
+      "noRepos": "Nenhum repositório conhecido para esta conta.",
+      "chatTitle": "Título",
+      "message": "Primeira mensagem",
+      "model": "Modelo",
+      "effort": "Esforço",
+      "default": "Padrão",
+      "open": "Abrir chat",
+      "opening": "Abrindo…"
+    },
+    "error": {
+      "forbidden": "Só o dono pode enviar daqui.",
+      "empty": "Escreva uma mensagem.",
+      "too_long": "Mensagem longa demais: no máximo 8000 caracteres, com as citações.",
+      "bad_quote": "Citação inválida: só de goal.md ou plan.md.",
+      "not_found": "Este chat não está mais aberto.",
+      "hc_failed": "O Herdr não respondeu. Tente de novo.",
+      "network": "Sem conexão com o dashboard. Tente de novo.",
+      "bad_title": "Título vazio ou longo demais: no máximo 80 caracteres.",
+      "unknown_account": "Conta desconhecida.",
+      "unknown_repo": "Repositório desconhecido nesta máquina."
+    }
+  },
+  "citation": {
+    "label": "Citar trecho",
+    "reply": "Responder ao {agent}",
+    "add": "Levar para a caixa do chat",
+    "remove": "Tirar citação",
+    "noSession": "Nenhuma sessão aberta para responder."
+  },
+  "usage": {
+    "noData": "sem dados",
+    "stale": "Sem atualização há mais de 5 min"
   },
   "agents": {
     "lead": "Lead",
@@ -392,6 +480,7 @@
       "not_found": "Este repositório não está mais na lista. Recarregue a página.",
       "invalid_settings": "O settings.json não é um JSON válido. Corrija o arquivo e salve de novo.",
       "network": "Não foi possível falar com o dashboard. Tente de novo."
-    }
+    },
+    "costs": "Custos"
   }
 }
