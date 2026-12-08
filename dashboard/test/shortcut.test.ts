@@ -196,8 +196,9 @@ describe("myTodo", () => {
       const out = await (await client(fakeFetch({ body: MEMBER }, { status, body: [a, b] }))).myTodo();
 
       expect(out).toEqual([
-        { identifier: "sc-101", title: "Fix the login", url: a.app_url, updatedAt: new Date("2026-12-07T12:00:00Z") },
-        { identifier: "sc-102", title: "Export contracts as PDF", url: b.app_url, updatedAt: new Date("2026-12-06T09:30:00Z") },
+        // F2 (JIDOKA-FLUXO): each item also has epic and parent, null here
+        { identifier: "sc-101", title: "Fix the login", url: a.app_url, updatedAt: new Date("2026-12-07T12:00:00Z"), epic: null, parent: null },
+        { identifier: "sc-102", title: "Export contracts as PDF", url: b.app_url, updatedAt: new Date("2026-12-06T09:30:00Z"), epic: null, parent: null },
       ]);
     });
 
@@ -271,7 +272,8 @@ describe("resolveUrl", () => {
     const f = fakeFetch({ body: s });
     const out = await (await client(f)).resolveUrl("https://app.shortcut.com/acme/story/101");
 
-    expect(out).toEqual({ kind: "issue", identifier: "sc-101", title: "Fix the login", url: s.app_url });
+    // F2 (JIDOKA-FLUXO): the resolved issue also has parent and epic, null here
+    expect(out).toEqual({ kind: "issue", identifier: "sc-101", title: "Fix the login", url: s.app_url, parent: null, epic: null });
     expect(f).toHaveBeenCalledTimes(1);
     expect(req(f).url.href).toBe(`${BASE}/stories/101`);
     expect(req(f).method).toBe("GET");
@@ -324,5 +326,39 @@ describe("resolveUrl", () => {
   it("a network error throws network", async () => {
     const { err } = await rejection((await client(fakeFetch(new Error("fetch failed")))).resolveUrl("https://app.shortcut.com/acme/epic/7"));
     expect(err.kind).toBe("network");
+  });
+});
+
+// ---------- JIDOKA-FLUXO F2: the parent and the epic of a story ----------
+// myTodo() items and the issue resolveUrl() gives gain `epic: "sc-epic-<epic_id>" | null` and
+// `parent: "sc-<parent_story_id>" | null`, so lib/parent-match.ts can find the work order a story joins.
+
+describe("F2: a story's epic and parent", () => {
+  it("AC1: myTodo gives epic sc-epic-<epic_id> and parent sc-<parent_story_id>, null when the story has none", async () => {
+    const a = story(101, "Fix the login", { epic_id: 7, parent_story_id: 55 });
+    const b = story(102, "Export contracts as PDF", { epic_id: 7 });
+    const c = story(103, "Show the retry count", { parent_story_id: 55 });
+    const d = story(104, "Loose story");
+    const out = await (await client(fakeFetch({ body: MEMBER }, { status: 201, body: [a, b, c, d] }))).myTodo();
+
+    expect(out.map((x) => [x.identifier, (x as { epic?: unknown }).epic, (x as { parent?: unknown }).parent])).toEqual([
+      ["sc-101", "sc-epic-7", "sc-55"],
+      ["sc-102", "sc-epic-7", null],
+      ["sc-103", null, "sc-55"],
+      ["sc-104", null, null],
+    ]);
+  });
+
+  it("AC1: a story without the parent_story_id field (Sub-task feature off) has parent null", async () => {
+    const { parent_story_id, ...bare } = story(101, "Fix the login", { epic_id: 7 });
+    void parent_story_id;
+    const out = await (await client(fakeFetch({ body: MEMBER }, { status: 201, body: [bare] }))).myTodo();
+    expect(out[0]).toMatchObject({ identifier: "sc-101", epic: "sc-epic-7", parent: null });
+  });
+
+  it("AC1: resolveUrl of a story gives its parent and epic", async () => {
+    const s = story(101, "Fix the login", { epic_id: 7, parent_story_id: 55 });
+    const out = await (await client(fakeFetch({ body: s }))).resolveUrl("https://app.shortcut.com/acme/story/101");
+    expect(out).toEqual({ kind: "issue", identifier: "sc-101", title: "Fix the login", url: s.app_url, parent: "sc-55", epic: "sc-epic-7" });
   });
 });

@@ -8,7 +8,7 @@
 // write nothing and take no lock. Otherwise: a pass at start, every 60 s (a merged PR or a dead session changes no
 // file), and ~2 s after a change to a `<ticket>/state.md` or the root's `settings.json`, the only files that change a
 // decision. A pass that is not a dry run also runs the auto-intake watch (runner/intake.ts), at most once every 15
-// minutes: one log line per planned ticket and per error.
+// minutes: one log line per planned or joined ticket and per error.
 import { realpathSync, watch } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 import { listAccounts, repoAccounts } from "../lib/accounts";
 import { readClientSettings } from "../lib/client-settings";
 import { closeTab, findSession, listSpaces, openSession, openSpace, type Role } from "../lib/herdr";
-import { intakeDeps, planWorkOrder } from "../lib/intake";
+import { intakeDeps, joinParent, planWorkOrder } from "../lib/intake";
 import { createLinear } from "../lib/linear";
 import { workflowsRoot } from "../lib/paths";
 import { linearToken, sessionEnvFrom, shortcutToken } from "../lib/secrets";
@@ -186,8 +186,10 @@ async function main(args: string[]) {
         createShortcut,
         readStates,
         planWorkOrder: (input) => planWorkOrder(input, intakeDeps()),
-      }).catch((e) => ({ planned: [], errors: [firstLine(e)] }));
+        joinParent: (input, parent) => joinParent(input, parent, intakeDeps()),
+      }).catch((e) => ({ planned: [], joined: [], errors: [firstLine(e)] }));
       for (const t of intake.planned) log(`intake planned ${t}`);
+      for (const t of intake.joined) log(`intake joined ${t}`);
       for (const e of intake.errors) log(`error intake ${e}`);
     }
     return out;

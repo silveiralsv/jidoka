@@ -110,5 +110,8 @@ The user still approves the pull request. Never merge.
 The jidoka scheduler runs the watch, for each client whose `autoIntake`
 setting is on. Every 15 minutes it lists the TODO tickets assigned to the
 user. For each one that has no state file yet, it opens a Planner with
-`Auto-intake: on` in the brief. There are no `/auto-intake --watch`
+`Auto-intake: on` in the brief. A ticket whose parent ticket, project, or
+epic already has a parent work order (not done or cancelled) gets no
+Planner: it joins that parent as a `ready` child, and the scheduler starts
+it once the parent is approved. There are no `/auto-intake --watch`
 commands in a session.

@@ -9,7 +9,7 @@ export type Action =
   | { type: "close_session"; ticket: string; role: "planner" | "lead"; address: string; reason: "plan finished" | "done" | "cancelled" }
   | { type: "sweep_worktrees"; repo: string };
 
-export type Reason = "dependency" | "limit" | "account_limit" | "parent_on_hold" | "no_account" | "pr_closed";
+export type Reason = "dependency" | "limit" | "account_limit" | "parent_on_hold" | "parent_not_approved" | "no_account" | "pr_closed";
 export type Waiting = { ticket: string; reason: Reason; ids?: string[] };
 
 export type Input = {
@@ -85,6 +85,11 @@ export function decide(input: Input): { actions: Action[]; waiting: Waiting[] } 
     }
     if (parent?.status === "on_hold") {
       hold("parent_on_hold");
+      continue;
+    }
+    // A child joined after its parent's plan is written ready at once: it waits for the parent's approval.
+    if (parent && PLANNING.has(parent.status)) {
+      hold("parent_not_approved");
       continue;
     }
     const client = clientOf(s.repo);

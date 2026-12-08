@@ -96,7 +96,7 @@ describe("watchIntake with a Shortcut-only account", () => {
     const d = deps({ shortcutTokens: { "claude-acme": SC_ACME }, shortcut: { [SC_ACME]: [story(101, "Fix the login")] } });
     const out = await watch(d);
 
-    expect(out).toEqual({ planned: ["sc-101"], errors: [] });
+    expect(out).toEqual({ planned: ["sc-101"], joined: [], errors: [] });
     const p = planned(d)[0];
     expect(p).toMatchObject({ ticket: "sc-101", title: "Fix the login", url: "https://app.shortcut.com/acme/story/101/story-101", account: "claude-acme", autoIntake: true });
     expect(normRepo(String(p.repo))).toBe("/Users/dev/www/app-alfa");
@@ -108,7 +108,7 @@ describe("watchIntake with a Shortcut-only account", () => {
 
   it("no 'no usable token' line for an account that has a Shortcut token", async () => {
     const d = deps({ shortcutTokens: { "claude-acme": SC_ACME }, shortcut: { [SC_ACME]: [] } });
-    expect(await watch(d)).toEqual({ planned: [], errors: [] });
+    expect(await watch(d)).toEqual({ planned: [], joined: [], errors: [] });
   });
 
   it("at most 3 new plans per call; the rest wait; never twice; a story with a state folder is skipped", async () => {

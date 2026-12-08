@@ -4,6 +4,7 @@
 // other http(s) URL becomes a loose work order named from its path (a Shortcut one keeps its sc-<id> ticket). Reads only.
 import type { Account } from "./accounts";
 import { LinearError, parseLinearUrl, type createLinear } from "./linear";
+import type { ParentRef } from "./parent-match";
 import type { Workspace } from "./secrets";
 import { parseShortcutUrl, ShortcutError, type createShortcut } from "./shortcut";
 
@@ -14,7 +15,7 @@ export type PlanLink = {
   kind: "issue" | "project" | "other";
   suggestedAccount: string | null;
   children: number | null; // a project's issues
-};
+} & ParentRef; // an issue's parent issue or story, Linear project and Shortcut epic, when it has them
 export type PlanLinkError = "bad_url" | "not_found" | "linear_auth" | "linear_unavailable" | "shortcut_auth" | "shortcut_unavailable";
 
 export type LinkDeps = {
@@ -31,7 +32,7 @@ const MAX_URL = 2000;
 const ID = /^[A-Za-z]+-\d+$/;
 
 // A project's ticket: P-<NAME>, uppercase, accents dropped, every other run of characters one dash, at most 40 after P-.
-function projectTicket(name: string) {
+export function projectTicket(name: string) {
   const slug = name
     .normalize("NFD")
     .replace(/\p{M}/gu, "")
@@ -91,7 +92,21 @@ export async function resolveLink(url: string, deps: LinkDeps): Promise<PlanLink
   try {
     const r = sc ? await deps.createShortcut({ token }).resolveUrl(url) : await deps.createLinear({ token }).resolveUrl(url);
     if (!r) return { error: "not_found" };
-    if (r.kind === "issue") return { ticket: r.identifier, title: r.title, url: r.url, kind: "issue", suggestedAccount: suggested, children: null };
+    if (r.kind === "issue") {
+      const up: ParentRef = r; // a null or empty one is left undefined
+
+      return {
+        ticket: r.identifier,
+        title: r.title,
+        url: r.url,
+        kind: "issue",
+        suggestedAccount: suggested,
+        children: null,
+        parent: up.parent || undefined,
+        project: up.project || undefined,
+        epic: up.epic || undefined,
+      };
+    }
     // A Shortcut epic has its own id (sc-epic-<id>); a Linear project is named from its title.
     const ticket = "identifier" in r ? r.identifier : projectTicket(r.name);
     return { ticket, title: r.name, url: r.url, kind: "project", suggestedAccount: suggested, children: r.issues.length };

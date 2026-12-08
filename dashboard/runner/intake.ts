@@ -2,12 +2,15 @@
 // it has a token for (Linear issues assigned to the token's user, Shortcut stories the token's member owns; unstarted)
 // that have no work order yet get a Planner, on the account's first repo. At most 3 new plans per account per call,
 // for both trackers together: Linear's first, then Shortcut's, each in its tracker's order; the rest wait for the next
-// call. Errors are lines that name the account and the tracker or the ticket, never a token.
+// call. A ticket whose parent already has a plan (lib/parent-match.ts) joins it instead (joinParent): a join opens no
+// Planner, so it does not count toward the cap and is never left for the next call. Errors are lines that name the
+// account and the tracker or the ticket, never a token.
 import type { Account } from "../lib/accounts";
 import type { ClientSettings } from "../lib/client-settings";
 import { reasonOf } from "../lib/herdr";
-import type { IntakeInput, IntakeResult } from "../lib/intake";
+import type { IntakeInput, IntakeResult, JoinResult } from "../lib/intake";
 import { LinearError, type createLinear } from "../lib/linear";
+import { findParent } from "../lib/parent-match";
 import { ShortcutError, type createShortcut } from "../lib/shortcut";
 import type { State } from "../lib/sources/states";
 
@@ -21,18 +24,21 @@ export type WatchDeps = {
   createShortcut: typeof createShortcut;
   readStates: () => Promise<State[]>;
   planWorkOrder: (input: IntakeInput) => Promise<IntakeResult>;
+  joinParent: (input: IntakeInput, parent: State) => Promise<JoinResult>;
 };
 
 const PER_ACCOUNT = 3;
 
-export async function watchIntake(d: WatchDeps): Promise<{ planned: string[]; errors: string[] }> {
+export async function watchIntake(d: WatchDeps): Promise<{ planned: string[]; joined: string[]; errors: string[] }> {
   const planned: string[] = [];
+  const joined: string[] = [];
   const errors: string[] = [];
   const settings = await d.readClientSettings();
   const accounts = (await d.listAccounts()).filter((a) => settings.client(a.name).autoIntake);
-  if (!accounts.length) return { planned, errors };
+  if (!accounts.length) return { planned, joined, errors };
   // A ticket with a state folder, or a state in any folder, already has its work order.
-  const taken = new Set((await d.readStates()).flatMap((s) => [s.ticket, s.folder]));
+  const states = await d.readStates();
+  const taken = new Set(states.flatMap((s) => [s.ticket, s.folder]));
 
   for (const { name } of accounts) {
     const repo = settings.client(name).repos[0];
@@ -52,7 +58,6 @@ export async function watchIntake(d: WatchDeps): Promise<{ planned: string[]; er
     }
     let started = 0;
     for (const tracker of trackers) {
-      if (started >= PER_ACCOUNT) break;
       let todo;
       try {
         todo = await tracker.todo();
@@ -61,11 +66,11 @@ export async function watchIntake(d: WatchDeps): Promise<{ planned: string[]; er
         continue;
       }
       for (const issue of todo) {
-        if (started >= PER_ACCOUNT) break;
         if (taken.has(issue.identifier)) continue;
-        started++;
+        const parent = findParent(issue, states);
+        if (!parent && started >= PER_ACCOUNT) continue;
         taken.add(issue.identifier);
-        const r = await d.planWorkOrder({
+        const input = {
           ticket: issue.identifier,
           title: issue.title,
           url: issue.url,
@@ -73,11 +78,13 @@ export async function watchIntake(d: WatchDeps): Promise<{ planned: string[]; er
           repo,
           request: `${issue.title} ${issue.url}`,
           autoIntake: true,
-        });
-        if ("ok" in r) planned.push(issue.identifier);
+        };
+        if (!parent) started++;
+        const r = parent ? await d.joinParent(input, parent) : await d.planWorkOrder(input);
+        if ("ok" in r) (parent ? joined : planned).push(issue.identifier);
         else errors.push(`${name} ${issue.identifier}: ${r.error}`);
       }
     }
   }
-  return { planned, errors };
+  return { planned, joined, errors };
 }

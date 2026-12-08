@@ -11,8 +11,10 @@ never write code or tests, and you never open pull requests.
 
 ## Inputs
 
-The jidoka scheduler or the dashboard's Plan button opens this tab. The
-first message is the brief:
+The jidoka scheduler or the dashboard's Plan button opens this tab. Neither
+opens it for a ticket whose parent ticket, project, or epic already has a
+parent work order (not done or cancelled): that ticket joins the parent as
+a `ready` child, with no plan of its own. The first message is the brief:
 
 - `Work order: <TICKET>`, `State file`;
 - `Title`, `URL`, `Type` (`feature` or `bug`), `Repo`, `Worktree` (a path, or

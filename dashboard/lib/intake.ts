@@ -2,6 +2,8 @@
 // first (nothing written, no Herdr call), then writes `<workflows>/<ticket>/state.md` (status planning), opens the
 // space `<client> · <ticket> <title>` (a project: `<client> · <title>`, shape parent) in the repo, records it in .runner/spaces.json, starts the Planner in the space's
 // `plano` tab on the account, and closes the placeholder tab. A failed space or session marks the state `failed`.
+// joinParent: a ticket whose parent already has a plan (lib/parent-match.ts) becomes a `ready` child of that parent, with
+// no Planner, space or session (RF3); the scheduler holds it until the parent is approved (runner/decide.ts).
 import { existsSync } from "node:fs";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -23,6 +25,7 @@ import {
   writeSpaces,
 } from "./herdr";
 import { createLinear } from "./linear";
+import { findParent } from "./parent-match";
 import { workflowsRoot } from "./paths";
 import { resolveLink, type LinkDeps, type PlanLinkError } from "./plan-link";
 import { linearToken, linearWorkspace, sessionEnvFrom, shortcutToken, shortcutWorkspace } from "./secrets";
@@ -57,6 +60,7 @@ export type IntakeDeps = {
 };
 export type IntakeError = "bad_input" | "unknown_account" | "unknown_repo" | "exists" | "hc_failed";
 export type IntakeResult = { ok: true; id: string; address: string } | { error: IntakeError };
+export type JoinResult = { ok: true; id: string; joined: string } | { error: IntakeError };
 
 export const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
 const TICKET = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
@@ -95,27 +99,28 @@ const badInput = (i: IntakeInput) =>
   (i.effort != null && !(EFFORTS as readonly unknown[]).includes(i.effort)) ||
   typeof i.request !== "string";
 
-// The state file as the Planner and the parser read it. The title is double-quoted: the parser strips one pair.
-const stateText = (i: IntakeInput, repo: string, now: Date) => {
+// The state file as the Planner and the parser read it. The title is double-quoted: the parser strips one pair. With
+// `parent`, a child joined after that parent's plan: ready at once, no Planner.
+const stateText = (i: IntakeInput, repo: string, now: Date, parent?: string) => {
   const t = stamp(now);
   return `---
 ticket: ${i.ticket}
 title: "${i.title}"
 url: ${i.url ?? "none"}
 kind: work_order
-shape: ${i.kind === "project" ? "parent" : "single"}
-parent: none
+shape: ${parent ? "child" : i.kind === "project" ? "parent" : "single"}
+parent: ${parent ?? "none"}
 depends_on: none
 score: none
 type: ${i.type ?? "feature"}
 repo: ${repo}
 worktree: none
-planner: ${terminalName("planner", i.ticket)}
+planner: ${parent ? "none" : terminalName("planner", i.ticket)}
 lead: none
 client: ${i.account}
 auto: ${i.autoIntake === true}
 pr: none
-status: planning
+status: ${parent ? "ready" : "planning"}
 updated: ${t}
 ---
 
@@ -133,9 +138,30 @@ updated: ${t}
 
 ## Log
 
-- ${t} planning: plan requested (${i.autoIntake === true ? "auto intake" : "dashboard"})
+- ${t} ${parent ? `ready: child of ${parent} (joined after the plan)` : `planning: plan requested (${i.autoIntake === true ? "auto intake" : "dashboard"})`}
 `;
 };
+
+// The state file of a new work order, atomically: a reader never sees half of it. Null (`exists`) when the ticket has
+// a folder or a state in any folder, or a folder made meanwhile.
+async function writeNew(deps: IntakeDeps, ticket: string, text: string): Promise<string | null> {
+  const dir = join(deps.workflows, ticket);
+  if (existsSync(dir) || (await deps.readStates()).some((s) => s.ticket === ticket)) return null;
+  const file = join(dir, "state.md");
+  try {
+    await mkdir(deps.workflows, { recursive: true });
+    await mkdir(dir);
+  } catch {
+    return null;
+  }
+  const tmp = join(dir, `.state.md.${process.pid}.tmp`);
+  await writeFile(tmp, text, { flag: "wx" });
+  await rename(tmp, file).catch(async (e) => {
+    await rm(tmp, { force: true });
+    throw e;
+  });
+  return file;
+}
 
 export async function planWorkOrder(input: IntakeInput, deps: IntakeDeps = intakeDeps()): Promise<IntakeResult> {
   if (badInput(input)) return { error: "bad_input" };
@@ -144,23 +170,9 @@ export async function planWorkOrder(input: IntakeInput, deps: IntakeDeps = intak
   const repo = typeof input.repo === "string" ? normRepo(input.repo) : "";
   if (!repo.startsWith("/") || repo === normRepo(homedir()) || !(await deps.knownRepos()).some((r) => normRepo(r) === repo)) return { error: "unknown_repo" };
   const { ticket } = input;
-  const dir = join(deps.workflows, ticket);
-  if (existsSync(dir) || (await deps.readStates()).some((s) => s.ticket === ticket)) return { error: "exists" };
-
-  // (a) the state file, atomically: a reader never sees half of it; a folder made meanwhile is `exists`.
-  const file = join(dir, "state.md");
-  try {
-    await mkdir(deps.workflows, { recursive: true });
-    await mkdir(dir);
-  } catch {
-    return { error: "exists" };
-  }
-  const tmp = join(dir, `.state.md.${process.pid}.tmp`);
-  await writeFile(tmp, stateText(input, repo, deps.now), { flag: "wx" });
-  await rename(tmp, file).catch(async (e) => {
-    await rm(tmp, { force: true });
-    throw e;
-  });
+  // (a) the state file.
+  const file = await writeNew(deps, ticket, stateText(input, repo, deps.now));
+  if (!file) return { error: "exists" };
 
   try {
     // (b) the space, recorded before the session opens, so the scheduler's Leads find it.
@@ -203,28 +215,37 @@ export async function planWorkOrder(input: IntakeInput, deps: IntakeDeps = intak
   }
 }
 
+// A ready child of `parent` on the parent's repo: the same refusals as planWorkOrder (but the repo), then the state file
+// only. `client` is the input's account, `auto` as given.
+export async function joinParent(input: IntakeInput, parent: State, deps: IntakeDeps = intakeDeps()): Promise<JoinResult> {
+  if (badInput(input)) return { error: "bad_input" };
+  if (!(await deps.listAccounts()).some((a) => a.name === input.account)) return { error: "unknown_account" };
+  const file = await writeNew(deps, input.ticket, stateText(input, parent.repo ?? "none", deps.now, parent.ticket));
+  return file ? { ok: true, id: input.ticket, joined: parent.ticket } : { error: "exists" };
+}
+
 // The Planejar action: the owner check, then the link, then a plan on the account the USER chose (AC6). A plan the
-// user asked for always waits for approval (AC20): autoIntake false, whatever the input says.
+// user asked for always waits for approval (AC20): autoIntake false, whatever the input says. An issue or story whose
+// parent already has a plan joins it instead (joinParent).
 export async function planFromLink(
   input: { url: string; account: string; repo: string; model?: string; effort?: string; headers: Headers | Record<string, string> },
   deps: IntakeDeps & LinkDeps = intakeDeps(),
-): Promise<IntakeResult | { error: "forbidden" | PlanLinkError }> {
+): Promise<IntakeResult | JoinResult | { error: "forbidden" | PlanLinkError }> {
   if (!canSend(input.headers)) return { error: "forbidden" };
   const link = await resolveLink(input.url, deps);
   if ("error" in link) return link;
-  return planWorkOrder(
-    {
-      ticket: link.ticket,
-      title: link.title,
-      url: link.url,
-      kind: link.kind,
-      account: input.account,
-      repo: input.repo,
-      request: `${link.title} ${link.url}`,
-      autoIntake: false,
-      model: input.model,
-      effort: input.effort,
-    },
-    deps,
-  );
+  const plan: IntakeInput = {
+    ticket: link.ticket,
+    title: link.title,
+    url: link.url,
+    kind: link.kind,
+    account: input.account,
+    repo: input.repo,
+    request: `${link.title} ${link.url}`,
+    autoIntake: false,
+    model: input.model,
+    effort: input.effort,
+  };
+  const parent = findParent(link, await deps.readStates());
+  return parent ? joinParent(plan, parent, deps) : planWorkOrder(plan, deps);
 }

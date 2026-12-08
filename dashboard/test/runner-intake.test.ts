@@ -106,7 +106,7 @@ describe("watchIntake", () => {
 
     const out = await watch(d);
 
-    expect(out).toEqual({ planned: ["ACM-7120"], errors: [] });
+    expect(out).toEqual({ planned: ["ACM-7120"], joined: [], errors: [] });
     expect(planned(d).map((p) => p.account)).toEqual(["claude-acme"]);
     expect(tokensUsed(d)).toEqual([TOKEN_ACME]); // zero Linear requests for claude-beta (and claude)
     expect(tokensUsed(d)).not.toContain(TOKEN_BETA);
@@ -129,7 +129,7 @@ describe("watchIntake", () => {
     state("ACM-7122-v1", "ACM-7122");
     const d = deps({ [TOKEN_ACME]: [issue("ACM-7121"), issue("ACM-7122"), issue("ACM-7123")] });
 
-    expect(await watch(d)).toEqual({ planned: ["ACM-7123"], errors: [] });
+    expect(await watch(d)).toEqual({ planned: ["ACM-7123"], joined: [], errors: [] });
     expect(planned(d).map((p) => p.ticket)).toEqual(["ACM-7123"]);
   });
 
@@ -211,7 +211,7 @@ describe("watchIntake", () => {
   it("no account with auto intake: no Linear request at all", async () => {
     settings({ "claude-acme": { autoIntake: false, repos: ["/Users/dev/www/app-alfa"] } });
     const d = deps({ [TOKEN_ACME]: [issue("ACM-7120")] });
-    expect(await watch(d)).toEqual({ planned: [], errors: [] });
+    expect(await watch(d)).toEqual({ planned: [], joined: [], errors: [] });
     expect(d.createLinear).not.toHaveBeenCalled();
     expect(d.linearToken).not.toHaveBeenCalled();
     expect(d.shortcutToken).not.toHaveBeenCalled();
@@ -241,7 +241,7 @@ describe("watchIntake", () => {
 
   it("SHORTCUT safety net: a Linear-only account never makes a Shortcut client, and keeps the cap of 3", async () => {
     const d = deps({ [TOKEN_ACME]: ["ACM-1", "ACM-2", "ACM-3", "ACM-4"].map((t) => issue(t)) });
-    expect(await watch(d)).toEqual({ planned: ["ACM-1", "ACM-2", "ACM-3"], errors: [] });
+    expect(await watch(d)).toEqual({ planned: ["ACM-1", "ACM-2", "ACM-3"], joined: [], errors: [] });
     expect(d.createShortcut).not.toHaveBeenCalled();
   });
 });
