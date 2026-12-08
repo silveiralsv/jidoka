@@ -1,7 +1,8 @@
 // JIDOKA-ENXUTO P1 · lib/accounts.ts: the accounts of this machine and the account of a repository.
-// - `listAccounts(): Promise<Account[]>`, `Account = { name: string; configDir: string }`: one per Claude home of
-//   paths.claudeHomes(), named after its dir without the leading dot (~/.claude is `claude`, ~/.claude-acme is
-//   `claude-acme`), sorted by name. No configuration.
+// - `listAccounts(): Promise<Account[]>`, `Account = { name: string; configDir: string; default: boolean }`: one per
+//   Claude home of paths.claudeHomes(), named after its dir without the leading dot (~/.claude is `claude`,
+//   ~/.claude-acme is `claude-acme`), sorted by name. No configuration. `default` is true only for the home that is
+//   exactly `<os.homedir()>/.claude`: Claude Code runs it without CLAUDE_CONFIG_DIR (its config is ~/.claude.json).
 // - `accountOfRepo(repo: string): Promise<string | null>`: an explicit entry in settings.json
 //   (`clients.<account>.repos[]`; `~/...` and the absolute path are the same repo), else the account whose transcripts
 //   have the most sessions with a cwd inside the repo or inside a sibling worktree `<repo>-<something>`, else null.
@@ -49,9 +50,9 @@ describe("AC15: the accounts come from the machine", () => {
     vi.stubEnv("JIDOKA_WORKFLOWS", join(tmp, "no-workflows-yet")); // no settings.json, no folder
 
     expect(await (await accounts()).listAccounts()).toEqual([
-      { name: "claude", configDir: join(home, ".claude") },
-      { name: "claude-acme", configDir: join(home, ".claude-acme") },
-      { name: "claude-beta", configDir: join(home, ".claude-beta") },
+      { name: "claude", configDir: join(home, ".claude"), default: true },
+      { name: "claude-acme", configDir: join(home, ".claude-acme"), default: false },
+      { name: "claude-beta", configDir: join(home, ".claude-beta"), default: false },
     ]);
   });
 
@@ -62,15 +63,35 @@ describe("AC15: the accounts come from the machine", () => {
     vi.stubEnv("HOME", home);
     vi.stubEnv("JIDOKA_CLAUDE_HOMES", "");
 
-    expect(await (await accounts()).listAccounts()).toEqual([{ name: "claude", configDir: join(home, ".claude") }]);
+    expect(await (await accounts()).listAccounts()).toEqual([{ name: "claude", configDir: join(home, ".claude"), default: true }]);
   });
 
-  it("AC15: the homes of JIDOKA_CLAUDE_HOMES, sorted by name", async () => {
+  it("AC15: the homes of JIDOKA_CLAUDE_HOMES, sorted by name; none is <home>/.claude, so none is the default, `claude` included", async () => {
     vi.stubEnv("JIDOKA_CLAUDE_HOMES", `${HOMES}/claude-beta,${HOMES}/claude,${HOMES}/claude-acme`);
     expect(await (await accounts()).listAccounts()).toEqual([
-      { name: "claude", configDir: `${HOMES}/claude` },
-      { name: "claude-acme", configDir: `${HOMES}/claude-acme` },
-      { name: "claude-beta", configDir: `${HOMES}/claude-beta` },
+      { name: "claude", configDir: `${HOMES}/claude`, default: false },
+      { name: "claude-acme", configDir: `${HOMES}/claude-acme`, default: false },
+      { name: "claude-beta", configDir: `${HOMES}/claude-beta`, default: false },
+    ]);
+  });
+
+  it("AC5: a JIDOKA_CLAUDE_HOMES entry that is <home>/.claude (as `~/.claude` or absolute) is the default; the others are not", async () => {
+    for (const own of ["~/.claude", "/Users/dev/.claude"]) {
+      vi.stubEnv("JIDOKA_CLAUDE_HOMES", `/Users/dev/.claude-acme,${own},${HOMES}/claude-beta`);
+      expect(await (await accounts()).listAccounts(), own).toEqual([
+        { name: "claude", configDir: "/Users/dev/.claude", default: true },
+        { name: "claude-acme", configDir: "/Users/dev/.claude-acme", default: false },
+        { name: "claude-beta", configDir: `${HOMES}/claude-beta`, default: false },
+      ]);
+    }
+  });
+
+  it("AC5: a home is the default only under the current os.homedir(): another HOME makes the same dir an ordinary account", async () => {
+    vi.stubEnv("JIDOKA_CLAUDE_HOMES", "/Users/dev/.claude,/Users/dev/.claude-acme");
+    vi.stubEnv("HOME", "/Users/other");
+    expect((await (await accounts()).listAccounts()).map((a) => [a.name, a.default])).toEqual([
+      ["claude", false],
+      ["claude-acme", false],
     ]);
   });
 });

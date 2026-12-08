@@ -208,16 +208,45 @@ describe("openSession", () => {
     prompt: "/orchestrated-development ACM-398",
   };
 
-  // hc run -> t901; `hc get t901` gives the herdr.tab label from the `tabFrom`-th get on (0 = never); renames answer ok.
+  const SP_OTHER = "sp00000000000000000000000000000002";
+  // `herdr-app ls` as the app prints it. The session's space SP has its `plano` tab and, once `newTab` is set, the
+  // session's new tab TB_NEW, still named "1" (the app's default), holding t901. `stale` adds t901 to a tab of another
+  // space, listed first. A terminal started with `hc run --label herdr.space=<id>` gets no herdr.tab label: only this
+  // list says which tab it is in.
+  const appLs = (newTab: boolean, stale = false) =>
+    JSON.stringify({
+      spaces: [
+        {
+          id: SP_OTHER,
+          name: "beta · Mail-service queue",
+          folder: "/Users/dev/www/app-beta",
+          active: false,
+          tabs: [{ id: "tb0099", name: "1", terminals: [{ terminal: "t148", pane: "p9" }, ...(stale ? [{ terminal: "t901", pane: "p8" }] : [])] }],
+        },
+        {
+          id: SP,
+          name: "acme · Billing retry flow",
+          folder: "/Users/dev/www/app-alfa",
+          active: true,
+          tabs: [
+            { id: TB_PLAN, name: "plano", terminals: [{ terminal: "t900", pane: "p1", status: "idle" }] },
+            ...(newTab ? [{ id: TB_NEW, name: "1", terminals: [{ terminal: "t901", pane: "p2", status: "working" }] }] : []),
+          ],
+        },
+      ],
+      recent: [],
+    });
+  const lists = (calls: { cmd: string; args: string[] }[]) => calls.filter((c) => c.cmd === "herdr-app" && c.args[0] === "ls");
+
+  // hc run -> t901; `herdr-app ls` shows t901 in the new tab TB_NEW of SP from the `tabFrom`-th ls on (0 = never);
+  // renames answer ok. `hc get` is not a step of opening a session: it fails here.
   function session(tabFrom: number) {
-    let gets = 0;
+    let n = 0;
     return fake((cmd, args) => {
       if (cmd === "hc" && args[0] === "run") return JSON.stringify({ address: "t901", name: base.name });
-      if (cmd === "hc" && args[0] === "get") {
-        gets++;
-        const labels: Record<string, string> = { "herdr.space": SP, role: "lead", ticket: "ACM-398", client: "claude-acme" };
-        if (tabFrom > 0 && gets >= tabFrom) labels["herdr.tab"] = TB_NEW;
-        return getJson("t901", labels);
+      if (cmd === "herdr-app" && args[0] === "ls") {
+        n++;
+        return appLs(tabFrom > 0 && n >= tabFrom);
       }
       if (cmd === "herdr-app" && args[0] === "do" && args[1] === "tab.rename") return JSON.stringify({ ok: true });
       throw new Error(`unexpected command: ${cmd} ${args.join(" ")}`);
@@ -281,55 +310,212 @@ describe("openSession", () => {
     for (const c of calls) expect(c.args).not.toContain("--force");
   });
 
-  it("AC5 base: renames the session's tab (from its herdr.tab label) to the display name", async () => {
+  it("AC26: finds the new tab by the terminal's address in `herdr-app ls` and renames it to the display name, without `hc get`", async () => {
     const calls = session(1);
 
     const r = await openSession(base);
 
     expect(r).toEqual({ address: "t901", tab: TB_NEW });
-    const get = calls.find((c) => c.cmd === "hc" && c.args[0] === "get")!;
-    expect(get.args).toEqual(["get", "t901", "--json"]);
+    const ls = lists(calls);
+    expect(ls).toHaveLength(1);
+    expect(ls[0].args).toEqual(["ls"]);
+    expect(calls.indexOf(ls[0])).toBeGreaterThan(calls.findIndex((c) => c.cmd === "hc" && c.args[0] === "run"));
+    expect(calls.filter((c) => c.cmd === "hc" && c.args[0] === "get")).toHaveLength(0);
     const rename = calls.filter((c) => c.cmd === "herdr-app" && c.args[1] === "tab.rename");
     expect(rename).toHaveLength(1);
     expect(flags(rename[0].args)).toEqual({ "--id": TB_NEW, "--name": "ACM-398 send invoice emails through" });
+    expect(calls.indexOf(rename[0])).toBeGreaterThan(calls.indexOf(ls[0]));
   });
 
-  it("AC5 base: reads the herdr.tab label again until it appears", async () => {
-    const calls = session(2);
+  it("AC26: lists the spaces again until the terminal shows up in a tab, then renames that tab once", async () => {
+    const calls = session(3);
 
     const r = await openSession(base);
 
     expect(r).toEqual({ address: "t901", tab: TB_NEW });
-    expect(calls.filter((c) => c.cmd === "hc" && c.args[0] === "get").length).toBeGreaterThanOrEqual(2);
-    expect(calls.filter((c) => c.args[1] === "tab.rename")).toHaveLength(1);
+    expect(lists(calls)).toHaveLength(3);
+    const rename = calls.filter((c) => c.args[1] === "tab.rename");
+    expect(rename).toHaveLength(1);
+    expect(flags(rename[0].args)["--id"]).toBe(TB_NEW);
   });
 
-  it("AC5 base: when the herdr.tab label never appears, returns tab null, renames nothing and does not fail", async () => {
+  it("AC26: when the terminal never shows up: 10 `herdr-app ls` tries JIDOKA_HERDR_WAIT_MS apart, tab null, no rename, no failure", async () => {
+    vi.stubEnv("JIDOKA_HERDR_WAIT_MS", "20");
     const calls = session(0);
 
+    const started = Date.now();
     const r = await openSession(base);
 
     expect(r).toEqual({ address: "t901", tab: null });
-    expect(calls.filter((c) => c.cmd === "hc" && c.args[0] === "get").length).toBeGreaterThanOrEqual(2);
+    expect(lists(calls)).toHaveLength(10);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(9 * 20 - 5); // 9 waits between 10 tries (timer slack)
     expect(calls.filter((c) => c.args[1] === "tab.rename")).toHaveLength(0);
     expect(calls.filter((c) => c.cmd === "hc" && c.args[0] === "run")).toHaveLength(1);
+    expect(calls.filter((c) => c.cmd === "hc" && c.args[0] === "get")).toHaveLength(0);
   });
 
-  it("AC5 base: JIDOKA_HC names the hc binary", async () => {
+  it("AC26: a failing `herdr-app ls` counts as `not there yet`: the next try finds the tab", async () => {
+    let n = 0;
+    const calls = fake((cmd, args) => {
+      if (cmd === "hc" && args[0] === "run") return JSON.stringify({ address: "t901" });
+      if (cmd === "herdr-app" && args[0] === "ls") {
+        n++;
+        if (n === 1) throw Object.assign(new Error("herdr-app: the app is not running"), { code: 1 });
+        if (n === 2) return "not json";
+        return appLs(true);
+      }
+      if (cmd === "herdr-app" && args[1] === "tab.rename") return JSON.stringify({ ok: true });
+      throw new Error(`unexpected command: ${cmd} ${args.join(" ")}`);
+    });
+
+    await expect(openSession(base)).resolves.toEqual({ address: "t901", tab: TB_NEW });
+    expect(lists(calls)).toHaveLength(3);
+    expect(calls.filter((c) => c.args[1] === "tab.rename").map((c) => flags(c.args)["--id"])).toEqual([TB_NEW]);
+  });
+
+  it("AC26: only a tab of the session's own space counts: the same address in another space's tab is never renamed", async () => {
+    // Both: the other space is listed first, the session's space has the new tab.
+    let calls = fake((cmd, args) => {
+      if (cmd === "hc" && args[0] === "run") return JSON.stringify({ address: "t901" });
+      if (cmd === "herdr-app" && args[0] === "ls") return appLs(true, true);
+      if (cmd === "herdr-app" && args[1] === "tab.rename") return JSON.stringify({ ok: true });
+      throw new Error(`unexpected command: ${cmd} ${args.join(" ")}`);
+    });
+    await expect(openSession(base)).resolves.toEqual({ address: "t901", tab: TB_NEW });
+    expect(calls.filter((c) => c.args[1] === "tab.rename").map((c) => flags(c.args)["--id"])).toEqual([TB_NEW]);
+
+    // Only the other space lists it: not the session's tab, so nothing is renamed.
+    calls = fake((cmd, args) => {
+      if (cmd === "hc" && args[0] === "run") return JSON.stringify({ address: "t901" });
+      if (cmd === "herdr-app" && args[0] === "ls") return appLs(false, true);
+      if (cmd === "herdr-app" && args[1] === "tab.rename") return JSON.stringify({ ok: true });
+      throw new Error(`unexpected command: ${cmd} ${args.join(" ")}`);
+    });
+    await expect(openSession(base)).resolves.toEqual({ address: "t901", tab: null });
+    expect(calls.filter((c) => c.args[1] === "tab.rename")).toHaveLength(0);
+  });
+
+  it("AC26: a failed rename does not fail the call: the session's tab is still returned", async () => {
+    for (const fail of ["error", "throw"] as const) {
+      const calls = fake((cmd, args) => {
+        if (cmd === "hc" && args[0] === "run") return JSON.stringify({ address: "t901" });
+        if (cmd === "herdr-app" && args[0] === "ls") return appLs(true);
+        if (cmd === "herdr-app" && args[1] === "tab.rename") {
+          if (fail === "error") return JSON.stringify({ error: `no tab with id ${TB_NEW}` });
+          throw Object.assign(new Error("herdr-app: the app is not running"), { code: 1 });
+        }
+        throw new Error(`unexpected command: ${cmd} ${args.join(" ")}`);
+      });
+
+      await expect(openSession(base)).resolves.toEqual({ address: "t901", tab: TB_NEW });
+      expect(calls.filter((c) => c.args[1] === "tab.rename")).toHaveLength(1);
+    }
+  });
+
+  it("AC5 base: JIDOKA_HC names the hc binary of `hc run`, the only hc call of openSession", async () => {
     vi.stubEnv("JIDOKA_HC", "/Users/dev/bin/fake-hc");
     const calls = fake((cmd, args) => {
       if (args[0] === "run") return JSON.stringify({ address: "t901" });
-      if (args[0] === "get") return getJson("t901", { "herdr.tab": TB_NEW });
+      if (args[0] === "ls") return appLs(true);
       return JSON.stringify({ ok: true });
     });
 
     await openSession(base);
 
-    expect(calls.filter((c) => c.args[0] === "run" || c.args[0] === "get").map((c) => c.cmd)).toEqual([
-      "/Users/dev/bin/fake-hc",
-      "/Users/dev/bin/fake-hc",
+    const hcCalls = calls.filter((c) => c.cmd !== "herdr-app");
+    expect(hcCalls.map((c) => c.cmd)).toEqual(["/Users/dev/bin/fake-hc"]);
+    expect(hcCalls[0].args[0]).toBe("run");
+  });
+
+  it("AC5: the default account's session (defaultAccount true) has no CLAUDE_CONFIG_DIR= entry; -u CLAUDE_CONFIG_DIR stays", async () => {
+    const calls = session(1);
+
+    await openSession({ ...base, client: "claude", configDir: "/Users/dev/.claude", defaultAccount: true });
+
+    const run = calls.find((c) => c.cmd === "hc" && c.args[0] === "run")!;
+    const { argv } = hcRun(run.args);
+    expect(argv.some((a) => a.startsWith("CLAUDE_CONFIG_DIR="))).toBe(false);
+    expect(argv).toEqual([
+      "env",
+      "-u",
+      "CLAUDE_CONFIG_DIR",
+      "-u",
+      "CLAUDE_EFFORT",
+      "-u",
+      "JIDOKA_WORKFLOWS",
+      "CLAUDE_CODE_FORCE_SESSION_PERSISTENCE=1",
+      "claude",
+      "--dangerously-skip-permissions",
+      "--effort",
+      "high",
+      "/orchestrated-development ACM-398",
     ]);
   });
+
+  it("AC5: the default account with JIDOKA_WORKFLOWS, env and envFrom: still no CLAUDE_CONFIG_DIR= anywhere", async () => {
+    vi.stubEnv("JIDOKA_WORKFLOWS", "/Users/dev/claude-workflows");
+    const calls = session(1);
+
+    await openSession({
+      ...base,
+      client: "claude",
+      configDir: "/Users/dev/.claude",
+      defaultAccount: true,
+      env: { MAIL_VENDOR: "SendHub" },
+      envFrom: { LINEAR_API_KEY: ["/usr/local/bin/node", "/Users/dev/www/jidoka/bin/jidoka-secret.mjs", "linear", "claude"] },
+    });
+
+    const { argv } = hcRun(calls.find((c) => c.cmd === "hc" && c.args[0] === "run")!.args);
+    expect(argv.some((a) => a.includes("CLAUDE_CONFIG_DIR="))).toBe(false);
+    expect(argv.slice(0, 11)).toEqual([
+      "env",
+      "-u",
+      "CLAUDE_CONFIG_DIR",
+      "-u",
+      "CLAUDE_EFFORT",
+      "-u",
+      "JIDOKA_WORKFLOWS",
+      "JIDOKA_WORKFLOWS=/Users/dev/claude-workflows",
+      "CLAUDE_CODE_FORCE_SESSION_PERSISTENCE=1",
+      "MAIL_VENDOR=SendHub",
+      "/bin/sh",
+    ]);
+  });
+
+  it("AC5 base: defaultAccount false keeps CLAUDE_CONFIG_DIR=<configDir> right after the -u options, as without it", async () => {
+    for (const defaultAccount of [false, undefined]) {
+      const calls = session(1);
+
+      await openSession({ ...base, defaultAccount });
+
+      const { argv } = hcRun(calls.find((c) => c.cmd === "hc" && c.args[0] === "run")!.args);
+      expect(argv.slice(7, 9)).toEqual(["CLAUDE_CONFIG_DIR=/Users/dev/.claude-acme", "CLAUDE_CODE_FORCE_SESSION_PERSISTENCE=1"]);
+    }
+  });
+
+  it("AC5: a real shell runs the default account's argv: claude gets no CLAUDE_CONFIG_DIR, not even the server's own", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "enxuto-default-account-"));
+    try {
+      mkdirSync(join(dir, "bin"));
+      const fakeClaude = join(dir, "bin", "claude");
+      writeFileSync(fakeClaude, `#!${process.execPath}\nprocess.stdout.write(JSON.stringify({ configDir: process.env.CLAUDE_CONFIG_DIR ?? null }));\n`);
+      chmodSync(fakeClaude, 0o755);
+      const run = async (o: Partial<Parameters<typeof openSession>[0]>) => {
+        const calls = session(1);
+        await openSession({ ...base, ...o });
+        const { argv } = hcRun(calls.find((c) => c.cmd === "hc" && c.args[0] === "run")!.args);
+        // The server's own CLAUDE_CONFIG_DIR is in the environment the session inherits.
+        const env = { PATH: `${join(dir, "bin")}:${process.env.PATH ?? ""}`, HOME: dir, CLAUDE_CONFIG_DIR: "/Users/dev/.claude-acme" };
+        const { stdout } = await execFileP(argv[0], argv.slice(1), { cwd: dir, env: env as unknown as NodeJS.ProcessEnv });
+        return JSON.parse(stdout).configDir as string | null;
+      };
+
+      expect(await run({ client: "claude", configDir: "/Users/dev/.claude", defaultAccount: true })).toBeNull();
+      expect(await run({ client: "claude-beta", configDir: "/Users/dev/.claude-beta" })).toBe("/Users/dev/.claude-beta");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 20_000);
 
   it("AC5 base: rejects when `hc run` fails, and renames nothing", async () => {
     const calls = fake((cmd) => {

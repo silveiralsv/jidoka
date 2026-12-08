@@ -344,6 +344,7 @@ function fake(
   } = {},
 ) {
   const calls: Call[] = [];
+  let ranIn: string | null = null; // the herdr.space label of the last `hc run`: its tab TB_CHAT holds t901 from then on
   const run: Run = async (cmd, args) => {
     calls.push({ cmd, args });
     if (cmd === "hc") {
@@ -363,11 +364,18 @@ function fake(
       }
       if (args[0] === "run") {
         if (o.run) throw Object.assign(new Error("hc: name is taken"), { code: 1 });
+        ranIn = args.find((a) => a.startsWith("herdr.space="))?.slice("herdr.space=".length) ?? null;
         return JSON.stringify({ address: "t901" });
       }
     }
     if (cmd === "herdr-app") {
-      if (args[0] === "ls") return JSON.stringify({ spaces: (o.spaces ?? []).map((s) => ({ ...s, tabs: [] })) });
+      if (args[0] === "ls") {
+        // As the app lists them: the new chat's tab (still named "1") in the space it was started in.
+        const tab = { id: TB_CHAT, name: "1", terminals: [{ terminal: "t901" }] };
+        const spaces = (o.spaces ?? []).map((s) => ({ ...s, tabs: s.id === ranIn ? [tab] : [] }));
+        if (ranIn && !spaces.some((s) => s.id === ranIn)) spaces.push({ id: ranIn, name: "new", tabs: [tab] });
+        return JSON.stringify({ spaces });
+      }
       if (args[0] === "do" && args[1] === "space.new") {
         if (o.spaceNew) return JSON.stringify({ error: "folder does not exist" });
         return JSON.stringify({ space: SP_NEW, tab: TB_PLACEHOLDER, terminal: "t900" });
@@ -1005,6 +1013,24 @@ describe("openChat", () => {
     await (await chats()).openChat(input({ account: "claude" }));
     expect(flag(doCalls(calls, "space.new")[0], "--name")).toBe(spaceName("claude", "chats"));
     expect(hcRun(hcRuns(calls)[0].args).argv).toContain(`CLAUDE_CONFIG_DIR=${HOME_DEFAULT}`);
+  });
+
+  it("AC5: a chat of the default account (<home>/.claude) has no CLAUDE_CONFIG_DIR= in the `hc run` argv; one of claude-acme has its dir", async () => {
+    files();
+    vi.stubEnv("HOME", join(R, "Users/dev")); // HOME_DEFAULT is now <home>/.claude: the default account
+    const m = await chats();
+    let calls = fake(terminals(), { spaces: [{ id: SP_CHATS, name: spaceName("claude", "chats") }] });
+    expect(await m.openChat(input({ account: "claude" }))).toEqual({ ok: true, id: "t901" });
+    let { labels, argv } = hcRun(hcRuns(calls)[0].args);
+    expect(labels.client).toBe("claude");
+    expect(argv.some((a) => a.startsWith("CLAUDE_CONFIG_DIR="))).toBe(false);
+    expect(argv.slice(0, 3)).toEqual(["env", "-u", "CLAUDE_CONFIG_DIR"]);
+
+    calls = fake(terminals(), { spaces: [{ id: SP_CHATS, name: "acme · chats" }] });
+    expect(await m.openChat(input())).toEqual({ ok: true, id: "t901" });
+    ({ labels, argv } = hcRun(hcRuns(calls)[0].args));
+    expect(labels.client).toBe("claude-acme");
+    expect(argv).toContain(`CLAUDE_CONFIG_DIR=${HOME_ACME}`);
   });
 
   it("RF7: model and effort pass through when given; without them the session runs with --effort high", async () => {

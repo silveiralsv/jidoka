@@ -264,6 +264,7 @@ export async function openChat(input: {
       ticket,
       client: account.name,
       configDir: account.configDir,
+      defaultAccount: account.default,
       prompt: text,
       model: input.model || undefined,
       effort: input.effort || undefined,

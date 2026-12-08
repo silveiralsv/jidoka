@@ -1,5 +1,6 @@
 // The accounts of this machine, one per Claude home, the account (client) of a repository, and the repos a chat may
 // open in. Reads only.
+import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { normRepo, readClientSettings } from "./client-settings";
 import { claudeHomes } from "./paths";
@@ -7,14 +8,15 @@ import { readStates } from "./sources/states";
 import { projectSlug } from "./sources/transcript";
 import { subdirs } from "./sources/usage";
 
-export type Account = { name: string; configDir: string };
+// default: the account is <home>/.claude, which Claude Code runs without CLAUDE_CONFIG_DIR (its config is ~/.claude.json).
+export type Account = { name: string; configDir: string; default: boolean };
 
 // ~/.claude is `claude`, ~/.claude-acme is `claude-acme`.
 const nameOf = (home: string) => basename(home).replace(/^\./, "");
 
 export async function listAccounts(): Promise<Account[]> {
   return claudeHomes()
-    .map((configDir) => ({ name: nameOf(configDir), configDir }))
+    .map((configDir) => ({ name: nameOf(configDir), configDir, default: configDir === join(homedir(), ".claude") }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 

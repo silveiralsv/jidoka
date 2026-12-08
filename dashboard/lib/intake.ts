@@ -172,6 +172,7 @@ export async function planWorkOrder(input: IntakeInput, deps: IntakeDeps = intak
       ticket,
       client: input.account,
       configDir: account.configDir,
+      defaultAccount: account.default,
       agent: "opus-high-planner",
       model: input.model ?? undefined,
       effort: input.effort ?? undefined,

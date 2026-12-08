@@ -125,7 +125,15 @@ order's space:
   `<TICKET> <short title>`, the terminal `plan-<ticket>` or `lead-<ticket>`;
 - environment: `CLAUDE_CONFIG_DIR` of the client's account,
   `JIDOKA_WORKFLOWS`, `CLAUDE_CODE_FORCE_SESSION_PERSISTENCE=1` (the
-  transcript stays), and `LINEAR_API_KEY` when the client has a token.
+  transcript stays), and `LINEAR_API_KEY` when the client has a token. The
+  default account (`~/.claude`) gets no `CLAUDE_CONFIG_DIR`: with the
+  variable set, Claude Code looks for its config in that folder and starts
+  as a fresh install.
+
+`openSession` starts the session with `hc run`. The app gives that terminal
+no `herdr.tab` label, so `openSession` then finds the new tab in
+`herdr-app ls` (the tab of the session's space that holds the terminal) and
+renames it.
 
 `hc ls` also lists the terminals of other machines, as
 `<machine>/<address>`. jidoka drops them before it reads anything: it never

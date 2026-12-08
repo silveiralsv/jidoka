@@ -12,7 +12,9 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseState } from "../lib/state-parse";
-import { PLAN_TAB, spaceName, terminalName } from "../lib/herdr";
+import { PLAN_TAB, openSession, spaceName, terminalName } from "../lib/herdr";
+import { setRunner } from "../lib/sources/herdr";
+import { execRun } from "../lib/sources/run";
 import { LinearError } from "../lib/linear";
 import { readStates } from "../lib/sources/states";
 import { stamp } from "../lib/state-write";
@@ -32,9 +34,9 @@ const URL_ = `https://linear.app/acme/issue/${T}/export-contracts-as-pdf`;
 const TOKEN = "test-token-aaaaaaaaWXYZ";
 const LOCAL = { host: "127.0.0.1:4400" };
 const ACCOUNTS = [
-  { name: "claude", configDir: "/Users/dev/.claude" },
-  { name: "claude-acme", configDir: "/Users/dev/.claude-acme" },
-  { name: "claude-beta", configDir: "/Users/dev/.claude-beta" },
+  { name: "claude", configDir: "/Users/dev/.claude", default: true },
+  { name: "claude-acme", configDir: "/Users/dev/.claude-acme", default: false },
+  { name: "claude-beta", configDir: "/Users/dev/.claude-beta", default: false },
 ];
 const ENV_FROM = { LINEAR_API_KEY: ["/usr/local/bin/node", "/Users/dev/www/jidoka/bin/jidoka-secret.mjs", "linear", "claude-acme"] };
 const SAFE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
@@ -383,6 +385,35 @@ describe("planWorkOrder (c): the Planner session", () => {
     expect(d.sessionEnvFrom).toHaveBeenCalledWith("claude-beta");
     expect(fm()).toMatchObject({ client: "claude-beta" });
     expect(calls(d.openSpace)[0][0].name).toMatch(/^beta · /);
+  });
+
+  it("AC5: through the real openSession, a Planner of the default account has no CLAUDE_CONFIG_DIR= in the `hc run` argv; one of claude-acme has its dir", async () => {
+    vi.stubEnv("JIDOKA_HERDR_WAIT_MS", "0");
+    vi.stubEnv("JIDOKA_HERDR_APP", "");
+    const runs: string[][] = [];
+    setRunner(async (cmd, args) => {
+      if (cmd === "hc" && args[0] === "run") {
+        runs.push(args);
+        return JSON.stringify({ address: "t42" });
+      }
+      if (cmd === "herdr-app" && args[0] === "ls") return JSON.stringify({ spaces: [{ id: SP_NEW, name: "acme · x", tabs: [{ id: "tb0002", name: "1", terminals: [{ terminal: "t42" }] }] }] });
+      if (cmd === "herdr-app" && args[0] === "do") return JSON.stringify({ ok: true });
+      throw new Error(`unexpected command: ${cmd} ${args.join(" ")}`);
+    });
+    const envOf = (args: string[]) => args.slice(args.indexOf("env"), args.indexOf("claude"));
+    try {
+      expect(await plan(input({ account: "claude" }), deps({ openSession: vi.fn(openSession) }))).toMatchObject({ ok: true });
+      expect(await plan(input({ ticket: "ACM-7121", account: "claude-acme" }), deps({ openSession: vi.fn(openSession) }))).toMatchObject({ ok: true });
+    } finally {
+      setRunner(execRun);
+    }
+
+    expect(runs).toHaveLength(2);
+    expect(runs[0]).toContain("client=claude");
+    expect(envOf(runs[0]).some((a) => a.startsWith("CLAUDE_CONFIG_DIR="))).toBe(false);
+    expect(envOf(runs[0]).slice(0, 3)).toEqual(["env", "-u", "CLAUDE_CONFIG_DIR"]);
+    expect(runs[1]).toContain("client=claude-acme");
+    expect(envOf(runs[1])).toContain("CLAUDE_CONFIG_DIR=/Users/dev/.claude-acme");
   });
 
   it("passes model and effort through", async () => {

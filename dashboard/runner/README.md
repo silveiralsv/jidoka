@@ -15,6 +15,10 @@ request of each finished Lead (`gh pr view`). Then it:
   Todo tickets assigned to its Linear token's user that have no work order yet, on the client's first repo
   (`runner/intake.ts`).
 
+A Lead starts with `hc run` in a new tab of its space, on its client's account (`CLAUDE_CONFIG_DIR`, except for the
+default account `~/.claude`, which runs without it). Then the scheduler finds that tab in `herdr-app ls` and renames it
+`<TICKET> <short title>`.
+
 It fails closed: when `hc ls` or the `hc get` of any live local terminal fails, the pass does nothing. Terminals of
 other machines (`<machine>/<address>` in `hc ls`) are never read, counted or closed.
 

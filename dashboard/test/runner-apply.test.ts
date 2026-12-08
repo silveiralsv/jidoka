@@ -5,7 +5,8 @@ import type { ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { spaceName, tabName } from "../lib/herdr";
+import { openSession, spaceName, tabName } from "../lib/herdr";
+import { setRunner } from "../lib/sources/herdr";
 import { execRun } from "../lib/sources/run";
 import { readStates } from "../lib/sources/states";
 import { apply } from "../runner/apply";
@@ -73,8 +74,8 @@ beforeEach(() => {
     // P12: the commands that give a client's session its variables (lib/secrets.ts sessionEnvFrom); none by default.
     sessionEnvFrom: vi.fn(async () => ({})),
     listAccounts: async () => [
-      { name: "claude", configDir: "/Users/dev/.claude" },
-      { name: "claude-acme", configDir: "/Users/dev/.claude-acme" },
+      { name: "claude", configDir: "/Users/dev/.claude", default: true },
+      { name: "claude-acme", configDir: "/Users/dev/.claude-acme", default: false },
     ],
     findSession: vi.fn(async () => {
       events.push("findSession");
@@ -269,6 +270,38 @@ describe("apply start_lead", () => {
     expect(writes[1][1].log).toMatch(/^lead failed to start: .*ENOENT/);
     expect(writes[1][1].log).not.toMatch(/[\r\n]/);
     expect(writes[1][2]).toBe(NOW);
+  });
+
+  it("AC5: through the real openSession, a Lead of the default account has no CLAUDE_CONFIG_DIR= in the `hc run` argv; a Lead of claude-acme has its dir", async () => {
+    vi.stubEnv("JIDOKA_HERDR_WAIT_MS", "0");
+    vi.stubEnv("JIDOKA_HERDR_APP", "");
+    const runs: string[][] = [];
+    setRunner(async (cmd, args) => {
+      if (cmd === "hc" && args[0] === "run") {
+        runs.push(args);
+        return JSON.stringify({ address: "t7" });
+      }
+      if (cmd === "herdr-app" && args[0] === "ls") return JSON.stringify({ spaces: [{ id: SP_NEW, name: "acme · Quotes", tabs: [{ id: "tb0002", name: "1", terminals: [{ terminal: "t7" }] }] }] });
+      if (cmd === "herdr-app" && args[0] === "do") return JSON.stringify({ ok: true });
+      throw new Error(`unexpected command: ${cmd} ${args.join(" ")}`);
+    });
+    ctx.openSession = openSession;
+    const envOf = (args: string[]) => args.slice(args.indexOf("env"), args.indexOf("claude"));
+    try {
+      ctx.clientOf = (repo: string | null) => (repo === R ? "claude" : null);
+      await apply({ type: "start_lead", ticket: CHILD }, ctx);
+      ctx.clientOf = (repo: string | null) => (repo === R ? "claude-acme" : null);
+      await apply({ type: "start_lead", ticket: SINGLE }, ctx);
+    } finally {
+      setRunner(execRun);
+    }
+
+    expect(runs).toHaveLength(2);
+    expect(runs[0]).toContain("client=claude");
+    expect(envOf(runs[0]).some((a) => a.startsWith("CLAUDE_CONFIG_DIR="))).toBe(false);
+    expect(envOf(runs[0]).slice(0, 3)).toEqual(["env", "-u", "CLAUDE_CONFIG_DIR"]);
+    expect(runs[1]).toContain("client=claude-acme");
+    expect(envOf(runs[1])).toContain("CLAUDE_CONFIG_DIR=/Users/dev/.claude-acme");
   });
 
   it("a work order whose repo has no client: rejects and starts nothing", async () => {

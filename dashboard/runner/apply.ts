@@ -57,8 +57,8 @@ async function startLead(ticket: string, ctx: ApplyCtx) {
   if (s.status !== "ready") return; // changed since the decision (cancelled, or started by hand)
   const client = ctx.clientOf(s.repo);
   if (!s.repo || !client) throw new Error("the repo has no client");
-  const configDir = (await ctx.listAccounts()).find((a) => a.name === client)?.configDir;
-  if (!configDir) throw new Error(`no account named ${client}`);
+  const account = (await ctx.listAccounts()).find((a) => a.name === client);
+  if (!account) throw new Error(`no account named ${client}`);
   const envFrom = await ctx.sessionEnvFrom(client);
 
   const repo = s.repo;
@@ -93,7 +93,8 @@ async function startLead(ticket: string, ctx: ApplyCtx) {
       role: "lead",
       ticket,
       client,
-      configDir,
+      configDir: account.configDir,
+      defaultAccount: account.default,
       envFrom,
       prompt: leadPrompt({
         ticket,

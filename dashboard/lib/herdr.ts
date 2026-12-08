@@ -100,6 +100,7 @@ export type Session = {
   ticket: string;
   client: string;
   configDir: string; // CLAUDE_CONFIG_DIR of the client's account
+  defaultAccount?: boolean; // the account is ~/.claude: the session runs without CLAUDE_CONFIG_DIR (see openSession)
   prompt: string;
   agent?: string;
   model?: string;
@@ -130,8 +131,10 @@ const ENV_FROM = [
   'exec "$@"',
 ].join("\n");
 
-// Starts claude in a new tab of the space, on the client's account, then renames the tab (the app adds its herdr.tab
-// label a moment later; tab null when it never comes). Rejects before running anything on a bad env key.
+// Starts claude in a new tab of the space, on the client's account, then renames the tab. The app gives a terminal
+// started with `hc run` no herdr.tab label, so the tab is found through the app's own list (`herdr-app ls`): the tab of
+// the session's space that holds its address, tried 10 times JIDOKA_HERDR_WAIT_MS apart; tab null when it never shows
+// up. Rejects before running anything on a bad env key.
 export async function openSession(o: Session): Promise<{ address: string; tab: string | null }> {
   const env = o.env ?? {};
   const from = Object.entries(o.envFrom ?? {});
@@ -144,7 +147,9 @@ export async function openSession(o: Session): Promise<{ address: string; tab: s
     ...Object.entries(labels).flatMap(([k, v]) => ["--label", `${k}=${v}`]),
     // The server's own variables are unset, so only these reach the session.
     "env", "-u", "CLAUDE_CONFIG_DIR", "-u", "CLAUDE_EFFORT", "-u", "JIDOKA_WORKFLOWS",
-    `CLAUDE_CONFIG_DIR=${o.configDir}`,
+    // With CLAUDE_CONFIG_DIR set, Claude Code looks for its config inside that folder, so the default account (~/.claude,
+    // whose config is ~/.claude.json) would start as a fresh install: its session runs without the variable.
+    ...(o.defaultAccount ? [] : [`CLAUDE_CONFIG_DIR=${o.configDir}`]),
     ...(workflows ? [`JIDOKA_WORKFLOWS=${expandHome(workflows)}`] : []),
     "CLAUDE_CODE_FORCE_SESSION_PERSISTENCE=1", // keeps the transcript, so the session can be resumed and measured
     ...Object.entries(env).map(([k, v]) => `${k}=${v}`),
@@ -171,7 +176,7 @@ export async function openSession(o: Session): Promise<{ address: string; tab: s
   let tab: string | null = null;
   for (let i = 0; i < 10 && !tab; i++) {
     if (i) await sleep(wait);
-    tab = await get(address).then((t) => t.labels?.["herdr.tab"] ?? null, () => null);
+    tab = (await listSpaces()).find((s) => s.id === o.space)?.tabs.find((t) => t.terminals.includes(address))?.id ?? null;
   }
   // The session is open either way: a failed rename only leaves the app's default tab name.
   if (tab) await act("tab.rename", { id: tab, name: o.tab }).catch(() => {});
