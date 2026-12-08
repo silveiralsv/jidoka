@@ -1,8 +1,8 @@
 // $JIDOKA_VAULT/<repo>/{Tickets,Projetos,Projects}/<folder>/plan.md, with the AC ids of the goal.md next to it.
 import { readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
-import { parseState as parseStateJs } from "../../../herdr/mods/cto-board/parse.js";
 import { vaultRoot } from "../paths";
+import { parseState } from "../state-parse";
 import { cached } from "./cached";
 
 export type PlanFile = {
@@ -16,9 +16,6 @@ export type PlanFile = {
   updatedAt: Date | null;
   acs: string[];
 };
-
-// The frontmatter reader of the CTO board's parser.
-const frontmatter = parseStateJs as unknown as (text: string, ticket: string) => Record<string, string | undefined> & { updatedAt: Date | null };
 
 const KINDS = ["Tickets", "Projetos", "Projects"];
 const dirs = async (dir: string) => {
@@ -48,7 +45,7 @@ export async function readPlans(): Promise<{ available: boolean; plans: PlanFile
           (await dirs(join(/*turbopackIgnore: true*/ vault, repo, kind))).map(async (folder) => {
             const path = join(vault, repo, kind, folder, "plan.md");
             const goalPath = join(vault, repo, kind, folder, "goal.md");
-            const fm = await cached(path, (text) => frontmatter(text, ""));
+            const fm = await cached(path, (text) => parseState(text, ""));
             if (!fm) return null;
             return {
               path,

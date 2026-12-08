@@ -11,7 +11,6 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { headers } from "next/headers";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setRunner as setGithubRunner } from "../lib/sources/github";
 import { setRunner as setHerdrRunner } from "../lib/sources/herdr";
 import { snapshot, type Run } from "./helpers";
 
@@ -53,8 +52,6 @@ const PLAN_QUOTE = { file: "plan.md", section: "T3 · Contracts", text: "SendHub
 const GOAL_QUOTE = { file: "goal.md", section: "01 Requirements", text: "RF6 Quote the plan.\nKeep the section." };
 // A valid input of each known action; an action added later gets {} (the check must come before any input check).
 const INPUTS: Record<string, unknown> = {
-  sendToCto: { ref: "ACM-399:a1", at: null, ask: "retry through SendHub or Herald first?", text: "SendHub" },
-  saveSetting: { repo: "/Users/dev/www/app-alfa", skill: null },
   sendChatMessage: { id: "t148", text: "Please confirm.", quotes: [PLAN_QUOTE] },
   startChat: { account: "claude-acme", repo: "/Users/dev/www/app-alfa", title: "Review the retry", text: "Review the mail-service retry" },
   approvePlanAction: { id: "ACM-399" },
@@ -108,7 +105,6 @@ beforeEach(() => {
   vi.stubEnv("JIDOKA_HERDR_APP", "");
   calls = [];
   setHerdrRunner(fake);
-  setGithubRunner(fake);
   vi.spyOn(console, "log").mockImplementation(() => {});
 });
 afterEach(() => {
@@ -123,6 +119,12 @@ describe("AC29: every write action of app/actions.ts checks the identity first",
     // The new writers are exported functions of the module (so the table below covers them).
     expect(EXPORTED).toEqual(expect.arrayContaining(NEW));
     expect(CHECKED).toEqual(EXPORTED.filter((k) => !ALLOW.includes(k)).sort());
+  });
+
+  // P13 (RF16): the two writers of the CTO pages are gone with them, not left unused.
+  it("AC27: app/actions.ts exports neither sendToCto nor saveSetting", () => {
+    expect(EXPORTED).not.toContain("sendToCto");
+    expect(EXPORTED).not.toContain("saveSetting");
   });
 
   for (const name of CHECKED) {

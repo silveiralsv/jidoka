@@ -1,5 +1,6 @@
-// Who may send to a CTO from the dashboard. The identity is the one `tailscale serve` puts in the request:
-// the owner's Tailscale-User-Login, or a local request (127.0.0.1 / localhost) with no Tailscale header at all.
+// Who may write from the dashboard (send to a chat, approve a plan, save a setting). The identity is the one
+// `tailscale serve` puts in the request: the owner's Tailscale-User-Login, or a local request (127.0.0.1 / localhost)
+// with no Tailscale header at all.
 const LOCAL = /^(127\.0\.0\.1|localhost)(:\d+)?$/;
 
 export function canSend(headers: Headers | Record<string, string>, env: { owner?: string } = {}): boolean {

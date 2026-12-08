@@ -1,11 +1,11 @@
 // lib/state-write.ts (JIDOKA-ENXUTO P6): the scheduler's only write to a state.md. Sets frontmatter fields, refreshes
 // `updated:`, appends one Log line, keeps every other byte, and writes through a temp file + rename. AC31: the board's
-// parser (herdr/mods/cto-board/parse.js) still reads the file. Works on copies in a temp folder only.
+// parser (lib/state-parse.ts, the board's parse.js before P13) still reads the file. Works on copies in a temp folder only.
 // vitest.config.ts fixes TZ at -03:00, so `now` 22:30Z is written 19:30:00-0300.
 import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { parseState as parseJs } from "../../herdr/mods/cto-board/parse.js";
+import { parseState as parseJs } from "../lib/state-parse";
 import { toState } from "../lib/sources/states";
 import { updateState } from "../lib/state-write";
 import { FIXTURES } from "./helpers";

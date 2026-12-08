@@ -1,10 +1,8 @@
-// ~/claude-workflows/<TICKET>/state.md, parsed by the CTO board's parser (imported, never copied).
+// ~/claude-workflows/<TICKET>/state.md, parsed by lib/state-parse.ts.
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
-import { parseState as parseStateJs, parseTime as parseTimeJs } from "../../../herdr/mods/cto-board/parse.js";
 import { expandHome, workflowsRoot } from "../paths";
-
-export type LogLine = { at: Date | null; text: string };
+import { parseState, parseTime, type LogLine } from "../state-parse";
 
 // `id`: "a3" when the item has one (the field after its time); `why`, `recommendation`, `after`: its sub-bullets;
 // `answer`: the "Resposta:" / "Answer:" sub-bullet of an answered item, "<time> · <text>".
@@ -21,7 +19,7 @@ export type Ask = {
 export type State = {
   ticket: string;
   folder: string; // the folder under the workflows root; two folders can hold one ticket (a v1 next to a v2)
-  type: string | null; // "cto" for a CTO asks file, which is not a ticket
+  type: string | null; // the frontmatter `type`; an old coordinator asks file has one and is not a ticket
   kind: string | null; // "work_order" for a jidoka v2 work order; null for a v1 state file
   shape: string | null; // a work order's single | parent | child
   dependsOn: string[]; // a child's `depends_on` tickets; [] for none
@@ -43,15 +41,11 @@ export type State = {
   gates: string[]; // "4" for "gate 4 said no"
   updatedAt: Date | null;
   log: LogLine[];
-  asks: Ask[]; // the open items of a CTO asks file or a work order; [] for a v1 ticket
+  asks: Ask[]; // the open items of a work order; [] for a v1 ticket
   answered: Ask[]; // their answered items (the last ones the file keeps); [] for a v1 ticket
 };
 
-type Raw = Record<string, string | undefined> & { pr: string | null; updatedAt: Date | null; log: LogLine[]; url: string | null; title: string | null };
-const parseState = parseStateJs as unknown as (text: string, ticket: string) => Raw;
-const parseTime = parseTimeJs as unknown as (s: string) => Date | null;
-
-// The items of a CTO asks file: the top-level bullets under "## Precisa de você" / "## Needs you" (open) and
+// The items of a work order's asks: the top-level bullets under "## Precisa de você" / "## Needs you" (open) and
 // "## Respondidos" / "## Answered" (answered). "<time> · a3 · deploy · approve ... · <link>" ->
 // { at: <time>, id: "a3", text: "deploy · approve ... · <link>" }; the id may be missing (older items). Its indented
 // sub-bullets "Por quê:" / "Why:", "Recomendação:" / "Recommendation:", "Depois da resposta:" / "After your answer:"
@@ -143,7 +137,7 @@ export function toState(text: string, folder: string): State {
     gates: [...new Set([...text.matchAll(GATE_NO)].map((m) => m[1]))],
     updatedAt: s.updatedAt,
     log: s.log,
-    ...(s.type === "cto" || s.kind === "work_order" ? asksOf(text) : { asks: [], answered: [] }),
+    ...(s.kind === "work_order" ? asksOf(text) : { asks: [], answered: [] }),
   };
 }
 

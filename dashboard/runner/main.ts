@@ -1,4 +1,4 @@
-// The scheduler: a model-free process that takes over the CTO's mechanical work (RNF2). A pass reads the state files,
+// The scheduler: a model-free process that does the mechanical work of the line (RNF2). A pass reads the state files,
 // the live sessions (`hc ls` + `hc get` labels) and the PR states (`gh pr view`), calls decide() and applies the actions
 // one by one. A process lock keeps one scheduler per workflows root; a restart re-reads everything (RNF3).
 //

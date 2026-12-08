@@ -15,7 +15,7 @@ import { sessionOfTerminal, sessionUsage, type TerminalSession } from "./usage-l
 
 export type { Message };
 
-const ROLES = ["planner", "lead", "chat", "cto"] as const;
+const ROLES = ["planner", "lead", "chat"] as const;
 
 export type Chat = {
   id: string; // the hc address

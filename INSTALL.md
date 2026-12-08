@@ -1,8 +1,8 @@
-# Installation prompt
+# Install
 
-Install this repository as the user's cross-platform Claude Code workflow.
-Complete the installation on Windows, macOS, or Linux without replacing
-unrelated Claude Code state.
+These are the steps to install jidoka on a Mac. Do them in order. You can also
+give this file to Claude Code: it follows the same steps and the rules in
+"Rules for an agent".
 
 Repository:
 
@@ -10,169 +10,232 @@ Repository:
 https://github.com/silveiralsv/jidoka.git
 ```
 
-## Safety requirements
+In the examples, the checkout is `/Users/dev/jidoka` and the accounts are
+`~/.claude` and `~/.claude-acme`.
 
-- Detect the operating system, shell, home directory, and `CLAUDE_CONFIG_DIR`
-  before changing anything. Use `~/.claude` only when `CLAUDE_CONFIG_DIR` is
-  unset.
-- Never link, replace, delete, or move the entire Claude Code home directory.
-- Do not modify authentication, history, logs, `settings.json`, memory, MCP
-  settings, or unrelated agents and skills.
-- Inspect every destination before creating a link.
-- Leave a destination unchanged when it already resolves to the correct source.
-- If a destination is a link into a `claude-dotfiles` checkout (the former
-  name of this workflow), replace it with the new link without a backup, and
-  report it as migrated.
-- If `<CLAUDE_HOME>/skills/cto` is a link into this checkout or a
-  `claude-dotfiles` checkout, remove it: that skill is now `jidoka`.
-- If a destination exists and is any other file, directory, or link, explain
-  the conflict and ask before moving it to a timestamped backup.
-- Never discard local repository changes. If an existing checkout is dirty,
-  use it without pulling and report that it was not updated.
-- Use non-destructive Git operations only. Update a clean existing checkout
-  with a fast-forward-only pull.
+## 1. Requirements
 
-The user invoked this prompt to install this workflow. Do not request
-confirmation for ordinary clone or link creation. Ask only when resolving an
-existing conflicting destination or when elevated permissions are required.
+Install what is missing. jidoka installs none of these.
 
-## Locate the checkout
+- macOS. The scheduler runs as a LaunchAgent.
+- Node.js 22 and pnpm.
+- herdr-core, the `hc` command. Each session runs in a Herdr terminal.
+- The Herdr app, with its `herdr-app` command on the `PATH`. jidoka opens and
+  closes spaces and tabs with it.
+- GitHub CLI (`gh`), logged in. The Leads open pull requests with it, and the
+  scheduler reads their state.
+- `git` and `lsof` (both come with macOS).
+- Claude Code, with one config folder per account: `~/.claude`, and one
+  `~/.claude-<name>` for each other account.
+- Optional: Tailscale, to use the dashboard from your phone.
+- Optional: the Paper MCP server, for the design step of front-end work.
+- Optional: an Obsidian vault for the goals and the plans.
 
-1. If the current working directory is this repository, use it.
-2. Otherwise, look in common user development locations for an existing
-   checkout whose `origin` identifies `silveiralsv/jidoka`, whether the remote
-   uses HTTPS or SSH. Do not scan the entire home directory.
-3. If none exists, clone it to `~/jidoka` on macOS/Linux or `$HOME\jidoka` on
-   Windows.
-4. Resolve and retain the checkout's absolute path for all link targets.
-
-## Create only these links
-
-Create parent directories when missing. Link individual files and skill
-directories so existing user content remains available.
-
-```text
-<CLAUDE_HOME>/skills/orchestrated-development
-  -> <checkout>/skills/orchestrated-development
-
-<CLAUDE_HOME>/skills/jidoka
-  -> <checkout>/skills/jidoka
-
-<CLAUDE_HOME>/skills/auto-intake
-  -> <checkout>/skills/auto-intake
-
-<CLAUDE_HOME>/skills/ste-explain
-  -> <checkout>/skills/ste-explain
-
-<CLAUDE_HOME>/agents/opus-medium-paper-designer.md
-  -> <checkout>/agents/opus-medium-paper-designer.md
-
-<CLAUDE_HOME>/agents/opus-xhigh-tdd-expert.md
-  -> <checkout>/agents/opus-xhigh-tdd-expert.md
-
-<CLAUDE_HOME>/agents/opus-xhigh-implementer.md
-  -> <checkout>/agents/opus-xhigh-implementer.md
-
-<CLAUDE_HOME>/agents/opus-xhigh-evidence-verifier.md
-  -> <checkout>/agents/opus-xhigh-evidence-verifier.md
-
-<CLAUDE_HOME>/agents/sonnet-pr-writer.md
-  -> <checkout>/agents/sonnet-pr-writer.md
-```
-
-`<CLAUDE_HOME>` is `CLAUDE_CONFIG_DIR` when set, otherwise `~/.claude`.
-
-Optional: the `cto-board` Herdr mod, a live board pane for `/jidoka`. Create
-this link only when `<HERDR_HOME>` exists. Apply the same conflict rules.
-
-```text
-<HERDR_HOME>/mods/cto-board
-  -> <checkout>/herdr/mods/cto-board
-```
-
-`<HERDR_HOME>` is `HERDR_APP_HOME` when set, otherwise `~/.config/herdr-app`.
-
-On macOS and Linux, use symbolic links.
-
-On Windows, use PowerShell symbolic links. If Windows refuses link creation,
-explain that Developer Mode or an elevated shell is required and request the
-smallest necessary action. Do not silently copy files as a fallback because
-copies would not stay synchronized with the repository.
-
-## Check requirements
-
-Do not install any of these. Report each one that is missing, with the
-smallest platform-appropriate installation step.
-
-- GitHub CLI (`gh`): pull requests, `pr-watch.sh`, and `worktree-sweep.sh`
-  need it.
-- The Paper MCP server: only the design step of front-end tickets needs it.
-  If it is missing, report that the Lead will skip the design step.
-- `JIDOKA_VAULT` (optional): the root of an Obsidian vault. When it is set,
-  Leads write `goal.md` and `plan.md` there. Report whether it is set and
-  whether the folder exists. `JIDOKA_LANGUAGE` (optional): `en` (default) or
-  `pt-BR`, the language of their headings. Set both in the shell profile
-  that the Leads' terminals load, for example `~/.zshenv`.
-- herdr-core (`hc`): only the `jidoka` skill needs it. If it is missing, report
-  that `/jidoka` will not work until herdr-core is installed.
-
-## Validate
-
-After installation:
-
-1. Verify every link exists and resolves to the intended checkout source.
-2. Parse all five subagent Markdown frontmatter blocks or otherwise confirm
-   they are readable and declare a model: `opus` for the paper designer, the
-   TDD expert, the implementer, and the verifier, `sonnet` for the
-   pull-request writer.
-3. Confirm the `orchestrated-development`, `jidoka`, `auto-intake`, and
-   `ste-explain` skills each contain a readable `SKILL.md`.
-4. When the `cto-board` link exists and `herdr-app` is on `PATH` or at
-   `~/.local/bin/herdr-app`, run `herdr-app check <HERDR_HOME>/mods/cto-board`
-   and confirm it passes.
-5. Report created links, migrated links, unchanged correct links, backups,
-   whether `gh` and `hc` are available, and blockers.
-6. Tell the user to start a new Claude Code session so skills and subagents
-   are reloaded.
-
-Do not create a commit, push, or pull request in this repository unless the
-user separately asks for publication.
-
-## Dashboard (optional)
-
-The dashboard in `dashboard/` is not linked into the Claude Code home. Run it
-from the checkout only when the user asks for it. It needs Node.js 20 or later
-and pnpm.
+## 2. Get the checkout
 
 ```sh
-cd <checkout>/dashboard
-pnpm install
-pnpm build
-pnpm start   # http://127.0.0.1:4400, loopback only
+git clone https://github.com/silveiralsv/jidoka.git ~/jidoka
 ```
 
-`pnpm dev` runs the same app in development mode. `pnpm test` runs its unit
-tests.
+With a checkout that you already have, update it with
+`git pull --ff-only`. Do not pull when it has local changes.
 
-Environment variables, all optional, read when a page loads:
+## 3. Link the skills and the agents
 
-- `JIDOKA_WORKFLOWS`: the folder of the state files (default
-  `~/claude-workflows`).
-- `JIDOKA_VAULT`: the Obsidian vault of goals and plans. Without it, the Plans
-  tab shows a notice.
-- `JIDOKA_CLAUDE_HOMES`: comma-separated Claude Code config folders to read
-  transcripts from (default: every `~/.claude*` folder with a `projects/`
-  folder).
-- `JIDOKA_LANGUAGE`: `en` (default) or `pt-BR`, the language before the user
-  picks one in the header.
-- `JIDOKA_DASHBOARD_OWNER`: the Tailscale login (for example
-  `user@example.com`) that may reply to a CTO from the dashboard, when it is
-  served with `tailscale serve`. Other logins see the ask panel read only.
-  Local access (`127.0.0.1` or `localhost`, no Tailscale headers) may always
-  reply.
-- `JIDOKA_HC`: the `hc` binary to run (default `hc` on the `PATH`).
+Do this for each account folder, `<CLAUDE_HOME>` (`~/.claude`,
+`~/.claude-acme`, and so on). Link each skill folder and each agent file.
+Never link or replace the whole account folder.
 
-The dashboard uses `hc` and `gh` when they exist. Without `hc`, it names each
-CTO after its repository. Without `gh` or its login, the PRs tab shows a notice.
-Its only write is `hc send` to a CTO terminal, when the owner replies to an ask.
+```text
+<CLAUDE_HOME>/skills/orchestrated-development  -> <checkout>/skills/orchestrated-development
+<CLAUDE_HOME>/skills/auto-intake               -> <checkout>/skills/auto-intake
+<CLAUDE_HOME>/skills/ste-explain               -> <checkout>/skills/ste-explain
+<CLAUDE_HOME>/agents/opus-high-planner.md            -> <checkout>/agents/opus-high-planner.md
+<CLAUDE_HOME>/agents/opus-medium-paper-designer.md   -> <checkout>/agents/opus-medium-paper-designer.md
+<CLAUDE_HOME>/agents/opus-xhigh-tdd-expert.md        -> <checkout>/agents/opus-xhigh-tdd-expert.md
+<CLAUDE_HOME>/agents/opus-xhigh-implementer.md       -> <checkout>/agents/opus-xhigh-implementer.md
+<CLAUDE_HOME>/agents/opus-xhigh-evidence-verifier.md -> <checkout>/agents/opus-xhigh-evidence-verifier.md
+<CLAUDE_HOME>/agents/sonnet-pr-writer.md             -> <checkout>/agents/sonnet-pr-writer.md
+```
 
+For example:
+
+```sh
+mkdir -p ~/.claude-acme/skills ~/.claude-acme/agents
+ln -s /Users/dev/jidoka/skills/orchestrated-development ~/.claude-acme/skills/orchestrated-development
+ln -s /Users/dev/jidoka/agents/opus-high-planner.md ~/.claude-acme/agents/opus-high-planner.md
+```
+
+Then start new Claude Code sessions, so that they load the skills and the
+agents.
+
+## 4. Environment variables
+
+All are optional. The defaults suit one Mac with one workflows folder.
+
+| Variable | What it sets | Default |
+| --- | --- | --- |
+| `JIDOKA_WORKFLOWS` | The folder of the state files. | `~/claude-workflows` |
+| `JIDOKA_VAULT` | The Obsidian vault for `goal.md` and `plan.md`. | none: plain files in the work order's folder |
+| `JIDOKA_LANGUAGE` | The language of the goal and plan headings, and of the dashboard before you pick one: `en` or `pt-BR`. | `en` |
+| `JIDOKA_DASHBOARD_OWNER` | The Tailscale login that may write from another device, for example `dev@example.com`. | none: only this Mac may write |
+| `JIDOKA_SECRETS` | The file of the Linear tokens. | `~/.config/jidoka/secrets.json` |
+| `JIDOKA_BIN` | The checkout's `bin/` folder, where a session finds `jidoka-secret.mjs`. | `<dashboard>/../bin` |
+
+Where to set them:
+
+- `JIDOKA_WORKFLOWS`, `JIDOKA_VAULT` and `JIDOKA_LANGUAGE`: in the shell
+  profile that every terminal loads, for example `~/.zshenv`. The sessions
+  and the status line tap read them.
+- All of them: in the environment of the dashboard (`pnpm start`) and of the
+  scheduler (the LaunchAgent, step 7).
+
+## 5. The status line tap
+
+The dashboard shows the week limit of each account and the context of each
+chat. Claude Code gives these numbers only to the status line command. The
+tap `bin/jidoka-statusline.mjs` saves them to a file.
+
+1. Copy the tap out of the checkout:
+
+   ```sh
+   mkdir -p ~/.config/jidoka
+   cp /Users/dev/jidoka/bin/jidoka-statusline.mjs ~/.config/jidoka/
+   ```
+
+2. Open the status line script of each account: the command of
+   `statusLine` in `<CLAUDE_HOME>/settings.json`, for example
+   `~/.claude/scripts/statusline.sh`. Find the line that reads the JSON from
+   standard input, for example `input=$(cat)`. Add ONE line after it:
+
+   ```sh
+   printf '%s' "$input" | node ~/.config/jidoka/jidoka-statusline.mjs &
+   ```
+
+   Use the name of your script's variable instead of `input`.
+
+What it writes: one file per session,
+`<workflows>/.usage/<account>/<session id>.json`, with the session's context
+use, the account's 5-hour and week limits, the model and the folder. It
+writes at most once a minute when nothing changes. It prints nothing and
+always exits 0, so it cannot break your status line.
+
+To undo: remove the line, then `rm ~/.config/jidoka/jidoka-statusline.mjs`.
+You can delete `<workflows>/.usage` too.
+
+Without the tap, the dashboard shows no limits and no context, and the
+scheduler does not know when an account reaches its week limit.
+
+## 6. The dashboard
+
+```sh
+cd /Users/dev/jidoka/dashboard
+pnpm install
+pnpm build
+JIDOKA_DASHBOARD_OWNER=dev@example.com pnpm start   # http://127.0.0.1:4400
+```
+
+It listens only on `127.0.0.1`. Keep it running in a terminal or a Herdr tab.
+
+To open it from your phone, publish it on your tailnet:
+
+```sh
+tailscale serve --bg 4400
+```
+
+`tailscale status` shows the address. Tailscale tells the dashboard who
+sends each request. Only `JIDOKA_DASHBOARD_OWNER` and this Mac may write;
+other devices of the tailnet see the pages read only. To stop it:
+`tailscale serve reset`.
+
+## 7. The scheduler
+
+First, see what it would do. This run applies nothing and writes nothing:
+
+```sh
+cd /Users/dev/jidoka/dashboard
+pnpm runner --once --dry-run
+```
+
+It prints one JSON line per action (`start_lead`, `close_session`,
+`set_status`, `sweep_worktrees`) and per work order that waits. Read every
+`start_lead` and `close_session` line before you go on.
+
+Then install the LaunchAgent from the template
+`dashboard/runner/dev.jidoka.runner.plist`:
+
+```sh
+mkdir -p ~/claude-workflows/.runner
+sed -e "s|__NODE__|$(command -v node)|" -e "s|__DASHBOARD__|$PWD|" -e "s|__PATH__|$PATH|" \
+  -e "s|__WORKFLOWS__|$HOME/claude-workflows|g" runner/dev.jidoka.runner.plist \
+  > ~/Library/LaunchAgents/dev.jidoka.runner.plist
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/dev.jidoka.runner.plist
+```
+
+Run the `sed` line from `dashboard/`, in a shell whose `PATH` has `node`,
+`hc`, `herdr-app` and `gh`. To give the scheduler another variable of
+step 4, add it under `EnvironmentVariables` in the copied plist.
+
+- Log: `~/claude-workflows/.runner/runner.log`, one line per action and per
+  error.
+- Stop: `launchctl bootout gui/$(id -u)/dev.jidoka.runner`.
+- Restart: `launchctl kickstart -k gui/$(id -u)/dev.jidoka.runner`.
+
+More in [dashboard/runner/README.md](./dashboard/runner/README.md).
+
+## 8. The Linear token
+
+In the dashboard, open Configurações, pick the client, and paste a Linear
+personal API key in "Token de API do Linear". jidoka checks the key with
+Linear, then saves it in `~/.config/jidoka/secrets.json` (or
+`JIDOKA_SECRETS`). The folder has mode 700 and the file mode 600. The token is
+never in `settings.json`, in the repository, or in a log. The screen shows
+only its last 4 characters.
+
+A read-only key is enough: jidoka only reads the notifications, the Todo
+tickets, and the ticket or project behind a pasted link.
+
+Each session of that client gets the token as `LINEAR_API_KEY` when it
+starts. The session reads it with `bin/jidoka-secret.mjs`, so the token is
+never on a command line.
+
+## Upgrading from v2
+
+1. Stop every CTO session on this Mac first: close each `/jidoka` tab
+   (`hc ls` shows them with the label `role=cto`). Never run the scheduler
+   next to a CTO session: both would start Leads.
+2. Remove the old links that point into this checkout:
+   `<CLAUDE_HOME>/skills/jidoka`, and `~/.config/herdr-app/mods/cto-board`.
+   Their targets are gone.
+3. Update the checkout, link `opus-high-planner.md` (step 3), and do steps 5
+   to 8.
+4. The state files need no migration. The format did not change. Old files
+   show on the dashboard as they are. An old CTO asks file
+   (`CTO-<repo>/state.md`) stays where it is; it is not a work order.
+5. Leads that run already keep working. A message they send to their CTO
+   fails, but they still write their state files, and the scheduler reads
+   only those.
+6. A second machine can stay on v2. It reads the same state file format, and
+   the scheduler never touches another machine's terminals.
+
+## Rules for an agent
+
+When Claude Code follows this file:
+
+- Find `CLAUDE_CONFIG_DIR` and every `~/.claude*` account folder before you
+  change anything.
+- Never link, replace, delete or move a whole account folder. Do not change
+  its authentication, history, `settings.json`, memory or MCP settings, or
+  other agents and skills.
+- Leave a link that already points to the right source as it is. When a
+  destination is any other file, folder or link, explain the conflict and
+  ask before you move it to a timestamped backup.
+- Never discard local changes of the checkout. Use non-destructive Git
+  operations only.
+- Do not install requirements. Report each missing one with the smallest
+  install step.
+- Step 5 changes the user's status line script: show the line and ask
+  before you add it.
+- Steps 6 to 8 start processes and change the user's machine: do them only
+  when the user asks.
+- Do not commit, push or open a pull request in this repository.

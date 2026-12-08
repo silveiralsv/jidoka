@@ -1,12 +1,16 @@
-// JIDOKA-ENXUTO P5 safety net · lib/query.ts as it is before P5: readQuery, href and askHref. Every page builds its
-// links with them, and P5 adds `status` and `client` to the same query (see work-orders-board.test.ts).
+// JIDOKA-ENXUTO P5 safety net · lib/query.ts: readQuery and href. Every page builds its links with them, and P5 adds
+// `status` and `client` to the same query (see work-orders-board.test.ts).
+// P13 (RF16, RNF6): the ?cto= filter of the CTO pages is gone (no control sets it any more), and so is askHref, the link
+// that opened the CTO ask panel (?ask=, ?score=).
 import { describe, expect, it } from "vitest";
-import { askHref, href, readQuery } from "../lib/query";
+import * as query from "../lib/query";
+
+const { href, readQuery } = query;
 
 describe("readQuery", () => {
-  it("defaults: cto all, 14 days, empty q, get gives an empty string", () => {
+  it("defaults: 14 days, empty q, get gives an empty string", () => {
     const q = readQuery({});
-    expect(q).toMatchObject({ cto: "all", days: 14, q: "" });
+    expect(q).toMatchObject({ days: 14, q: "" });
     expect(q.get("anything")).toBe("");
   });
 
@@ -17,41 +21,37 @@ describe("readQuery", () => {
   });
 
   it("a repeated param counts once: the first value", () => {
-    const q = readQuery({ cto: ["app-alfa", "app-beta"], q: ["ACM-9001", "x"], show: ["done", "all"] });
-    expect(q).toMatchObject({ cto: "app-alfa", q: "ACM-9001" });
+    const q = readQuery({ q: ["ACM-9001", "x"], show: ["done", "all"] });
+    expect(q).toMatchObject({ q: "ACM-9001" });
     expect(q.get("show")).toBe("done");
   });
 
-  it("an empty cto is all", () => {
-    expect(readQuery({ cto: "" }).cto).toBe("all");
+  it("RNF6: ?cto= is not read any more: the query has no cto", () => {
+    expect(readQuery({ cto: "app-alfa" })).not.toHaveProperty("cto");
+    expect(readQuery({})).not.toHaveProperty("cto");
   });
 });
 
 describe("href", () => {
   it("defaults are left out", () => {
-    expect(href("/work-orders", { cto: "all", days: 14 })).toBe("/work-orders");
+    expect(href("/work-orders", { days: 14 })).toBe("/work-orders");
   });
 
-  it("cto, days and extra params; empty, null and undefined extras are left out", () => {
-    expect(href("/work-orders", { cto: "app-alfa", days: 30 }, { show: "done", n: 2, a: "", b: null, c: undefined })).toBe(
-      "/work-orders?cto=app-alfa&days=30&show=done&n=2",
-    );
+  it("days and extra params; empty, null and undefined extras are left out", () => {
+    expect(href("/work-orders", { days: 30 }, { show: "done", n: 2, a: "", b: null, c: undefined })).toBe("/work-orders?days=30&show=done&n=2");
   });
 
   it("values are URL-encoded", () => {
-    expect(href("/log", { cto: "all", days: 14 }, { q: "a b&c" })).toBe("/log?q=a+b%26c");
+    expect(href("/work-orders", { days: 14 }, { q: "a b&c" })).toBe("/work-orders?q=a+b%26c");
+  });
+
+  it("RNF6: a stray cto in the query object is not put in the link", () => {
+    expect(href("/costs", { days: 30, cto: "app-alfa" } as { days: number })).toBe("/costs?days=30");
   });
 });
 
-describe("askHref", () => {
-  it("keeps every param of the page, repeated ones too, and sets ask", () => {
-    expect(askHref("/log", { cto: "app-alfa", tag: ["a", "b"], empty: undefined }, "ACM-9001:2")).toBe(
-      "/log?cto=app-alfa&tag=a&tag=b&ask=ACM-9001%3A2",
-    );
-  });
-
-  it("an `ask` already there is replaced; key score sets score", () => {
-    expect(askHref("/", { ask: "old" }, "new")).toBe("/?ask=new");
-    expect(askHref("/work-orders", {}, "ACM-9001", "score")).toBe("/work-orders?score=ACM-9001");
+describe("RNF6: the ask panel's link is gone", () => {
+  it("RNF6: lib/query.ts exports no askHref", () => {
+    expect(query).not.toHaveProperty("askHref");
   });
 });

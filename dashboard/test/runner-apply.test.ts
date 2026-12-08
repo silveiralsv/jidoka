@@ -404,7 +404,7 @@ describe("apply set_status, close_session, sweep_worktrees", () => {
     ]);
   });
 
-  it("AC18: sweep_worktrees runs skills/jidoka/worktree-sweep.sh on the repo", async () => {
+  it("AC18: sweep_worktrees runs runner/worktree-sweep.sh on the repo", async () => {
     await apply({ type: "sweep_worktrees", repo: R }, ctx);
 
     const argv = calls(ctx.run).map(([cmd, args]) => [cmd, ...args].filter((a: string) => a !== "bash"));

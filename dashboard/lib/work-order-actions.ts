@@ -1,5 +1,5 @@
-// What the work order page does for the user, without a CTO: approve a plan, stop it in its veto window, ask for
-// changes, answer an open ask, pause and resume a parent. The id is a work order FOLDER under the workflows root; the
+// What the work order page does for the user: approve a plan, stop it in its veto window, ask for changes, answer an
+// open ask, pause and resume a parent. The id is a work order FOLDER under the workflows root; the
 // message goes to the live local session labeled with the state's ticket (lib/chats.ts sendToSession), never --force.
 // The identity check comes first, every other refusal before any hc call or write. Pause and resume only write the
 // parent's state file: the scheduler reads it.
@@ -21,7 +21,7 @@ type Input = { id: string; headers: Headers | Record<string, string> };
 type Result<E extends string> = Promise<{ ok: true } | { error: E | "forbidden" | "not_found" }>;
 type SendError = "not_waiting" | "no_session" | "hc_failed";
 
-// The work order of a folder name; a CTO asks file and a parent without a state file are not one.
+// The work order of a folder name; an old asks file and a parent without a state file are not one.
 const stateOf = async (id: string): Promise<State | undefined> => (await readStates()).find((s) => s.folder === id && s.type !== "cto");
 
 // The trimmed text, or why it cannot be sent.

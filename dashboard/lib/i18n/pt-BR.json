@@ -1,10 +1,9 @@
 {
   "meta": {
-    "description": "Dashboard dos CTOs do Jidoka"
+    "description": "Work orders, chats e contas do jidoka"
   },
   "common": {
     "days": "{n} dias",
-    "live": "ao vivo",
     "empty": "Nada aqui neste período."
   },
   "nav": {
@@ -23,7 +22,9 @@
     "lang": {
       "en": "EN",
       "pt-BR": "PT-BR"
-    }
+    },
+    "tailnet": "Só tailnet · {name}",
+    "noTailnet": "Tailscale não está rodando"
   },
   "status": {
     "all": "Todos",
@@ -153,7 +154,6 @@
       "planner": "Planner",
       "lead": "Lead",
       "chat": "Chat",
-      "cto": "CTO",
       "none": "Claude"
     },
     "composer": {
@@ -211,126 +211,8 @@
     "cto": "CTO",
     "other": "sessões sem Jidoka"
   },
-  "overview": {
-    "range": "{from} a {to}",
-    "kpi": {
-      "auto": {
-        "label": "Auto-intake",
-        "title": "Planos aprovados pelo CTO",
-        "sub": "depois da janela de veto"
-      },
-      "stopped": {
-        "label": "Pararam para você",
-        "title": "{gate} por gate, {none} sem a marca",
-        "sub": "você aprovou o plano"
-      },
-      "delivered": {
-        "label": "Entregues",
-        "title": "Tickets feitos em {n} dias",
-        "sub": "por CTO na tabela abaixo"
-      },
-      "waiting": {
-        "label": "Esperando você agora",
-        "title": "{plans} planos, {blocked} blockers, {asks} pedidos",
-        "oldest": "mais antigo {ago}",
-        "none": "nada esperando"
-      },
-      "cost": {
-        "label": "Custo estimado",
-        "title": "{cost} por ticket, em média",
-        "sub": "preço de lista, não é a fatura"
-      }
-    },
-    "plansChart": {
-      "title": "Planos por dia",
-      "description": "auto-intake × parou para você · {range}",
-      "auto": "Auto-intake",
-      "stopped": "Parou para você"
-    },
-    "reasons": {
-      "title": "Por que parou para você",
-      "description": "{n} planos · um ticket pode ter 2 motivos",
-      "empty": "Nenhum plano parou neste período.",
-      "none": "Sem auto-intake",
-      "gate": "Gate {gate}",
-      "gate4": "Gate 4 = área de risco",
-      "gate4Detail": "login, sessão, rotas api-v1 em uso, SSM novo"
-    },
-    "costChart": {
-      "title": "Custo por agente",
-      "description": "{cost} em {n} dias · {tokens} tokens · estimativa a preço de lista, dos transcripts locais",
-      "details": "Ver detalhes em Custos →",
-      "rest": "outros, CTO incluído"
-    },
-    "byCto": {
-      "title": "Por CTO",
-      "description": "um CTO por space do Herdr · clique numa linha para selecionar o CTO",
-      "cto": "CTO",
-      "status": "Status",
-      "auto": "Auto-intake",
-      "leads": "Leads",
-      "queue": "Fila",
-      "prs": "PRs",
-      "delivered": "Entregues",
-      "needsYou": "Precisa de você",
-      "thisMac": "este Mac",
-      "otherMac": "outro Mac",
-      "notLive": "sem terminal vivo",
-      "state": {
-        "working": "trabalhando",
-        "waiting": "esperando você",
-        "idle": "parado",
-        "nodata": "sem dados"
-      },
-      "noDataHint": "sem state.md neste Mac",
-      "blocker": "blocker",
-      "plan": "plano",
-      "planGate": "plano · gate {gate}",
-      "open": "abrir"
-    }
-  },
-  "prs": {
-    "allRepos": "Todos os repositórios",
-    "filter": {
-      "all": "Todas",
-      "red": "CI vermelho",
-      "ready": "Prontas para merge"
-    },
-    "via": "via",
-    "noGh": {
-      "title": "GitHub CLI não encontrado",
-      "description": "Instale o gh para ver as suas PRs."
-    },
-    "noLogin": {
-      "title": "gh sem login ou com erro",
-      "description": "Rode gh auth login num terminal e espere um minuto."
-    },
-    "col": {
-      "pr": "PR",
-      "title": "Título",
-      "repo": "Repositório",
-      "ticket": "Ticket",
-      "ci": "CI",
-      "review": "Revisão",
-      "with": "Com quem",
-      "updated": "Atualizada"
-    },
-    "draft": "rascunho",
-    "review": {
-      "approved": "aprovada",
-      "changes": "pede mudanças",
-      "waiting": "aguardando"
-    },
-    "outside": "fora do Jidoka",
-    "count": "{n} de {total} PRs",
-    "ci": {
-      "failing": "{n} falhando",
-      "ok": "{n} ok",
-      "pending": "{n} rodando"
-    }
-  },
   "costs": {
-    "noCto": "sem CTO",
+    "noSpace": "sem space",
     "tokens": "tokens",
     "usd": "US$",
     "alert": {
@@ -365,18 +247,19 @@
       "title": "Por agente",
       "description": "quem gastou, em {n} dias · do campo attributionAgent",
       "foot": "Valores em US$, tokens ao lado.",
-      "footMore": "Valores em US$, tokens ao lado. Mais {n} agentes somam {cost}."
+      "footMore": "Valores em US$, tokens ao lado. Mais {n} agentes somam {cost}.",
+      "rest": "outros"
     },
-    "byCto": {
-      "title": "Por CTO",
+    "bySpace": {
+      "title": "Por space",
       "description": "o space do ticket, senão o repositório da sessão",
-      "rest": "outros, sem CTO"
+      "rest": "outros, fora de um space"
     },
     "tickets": {
       "title": "Tickets mais caros",
       "description": "Lead + subagentes do ticket · a sessão do Lead diz o ticket no brief",
       "ticket": "Ticket",
-      "cto": "CTO",
+      "space": "Space",
       "split": "Lead · subagentes",
       "splitHint": "verde: Lead · laranja: subagentes"
     },
@@ -385,119 +268,6 @@
       "description": "do campo attributionSkill · cobre {pct} do custo",
       "foot": "O resto ({cost}) não marca skill: o Lead carrega a skill uma vez e o custo das voltas seguintes fica sem marca."
     }
-  },
-  "log": {
-    "live": "Ao vivo",
-    "search": "Filtrar por ticket ou texto…",
-    "filter": {
-      "all": "Tudo",
-      "you": "Precisa de você",
-      "gates": "Gates",
-      "prs": "PRs e merges"
-    },
-    "source": "das linhas",
-    "sourceEnd": "dos state.md",
-    "col": {
-      "time": "Hora",
-      "cto": "CTO",
-      "ticket": "Ticket",
-      "stage": "Etapa",
-      "event": "Evento"
-    },
-    "stage": {
-      "queued": "na fila",
-      "planning": "planejando",
-      "designing": "desenhando",
-      "design_ready": "design pronto",
-      "plan_ready": "plano pronto",
-      "testing": "testes",
-      "implementing": "implementando",
-      "verifying": "verificando",
-      "publishing": "publicando",
-      "pr_open": "PR aberta",
-      "monitoring": "monitorando",
-      "promoting": "promovendo",
-      "done": "feito",
-      "blocked": "blocker",
-      "cancelled": "cancelado",
-      "paused": "pausado",
-      "on_hold": "em espera",
-      "merged": "merged",
-      "gate": "gate",
-      "approved": "aprovado",
-      "failed": "falhou",
-      "closed": "fechado",
-      "needs_you": "precisa de você",
-      "answered": "respondido"
-    },
-    "more": "Mostrando {n} de {total} linhas; use o filtro para reduzir.",
-    "ask": {
-      "open": "aberto",
-      "answered": "respondido {time}",
-      "history": "histórico"
-    }
-  },
-  "ask": {
-    "title": "Pedido do CTO",
-    "requested": "pedido às {time}",
-    "notLive": "CTO fora do Herdr",
-    "close": "Fechar",
-    "links": {
-      "where": "Abrir no {site}",
-      "project": "Abrir projeto",
-      "ticket": "Abrir ticket",
-      "pr": "Abrir PR"
-    },
-    "linksShort": {
-      "project": "Projeto",
-      "ticket": "Ticket",
-      "pr": "PR"
-    },
-    "conversation": "Conversa com o CTO",
-    "fromTab": "da aba {address}",
-    "noConversation": "Nada da conversa na tela do CTO, ou o hc read falhou.",
-    "noCto": "Sem CTO vivo no Herdr para este pedido: não dá para ler a conversa nem enviar.",
-    "working": "CTO respondendo… · status {state} no Herdr",
-    "sent": "você · enviado {time} via hc send",
-    "chips": {
-      "approved": "Aprovado",
-      "notYet": "Ainda não",
-      "explain": "Me explica melhor"
-    },
-    "placeholder": "Responder ao CTO…",
-    "hint": "Vai para {address} com {hc} · sem tokens no dashboard",
-    "send": "Enviar",
-    "readOnly": {
-      "title": "Só leitura.",
-      "body": "Responder ao CTO fica liberado só para o dono do dashboard.",
-      "login": "Você entrou na tailnet como {login}.",
-      "hint": "Login vem do cabeçalho {header} do {serve} · dono em {env}"
-    },
-    "gone": "Este pedido já foi respondido ou não existe mais.",
-    "error": {
-      "forbidden": "Só o dono do dashboard pode enviar.",
-      "empty": "Escreva a resposta antes de enviar.",
-      "too_long": "A resposta passa de 2000 caracteres.",
-      "not_found": "O pedido foi respondido ou mudou. Feche o painel e abra de novo.",
-      "not_cto": "O CTO deste pedido não está vivo no Herdr.",
-      "hc_failed": "O hc send falhou: o CTO pode estar esperando uma permissão na aba.",
-      "network": "Não deu para falar com o dashboard. Tente de novo.",
-      "no_terminal": "O Lead ou o Planner desta work order não está vivo no Herdr.",
-      "not_allowed": "Esta ação não está aberta para esta work order agora."
-    },
-    "position": "{n} de {total}",
-    "where": "Onde: {where}",
-    "viaHc": "você · via hc send",
-    "why": "Por quê",
-    "recommendation": "Recomendação",
-    "after": "Depois da resposta",
-    "ctoNow": "O CTO agora: {msg}",
-    "thread": "Conversa sobre este pedido",
-    "noThread": "Ainda sem conversa sobre este pedido na tela da aba",
-    "showTab": "Ver a aba do CTO",
-    "answeredAt": "Respondido às {time}:",
-    "answeredNoTime": "Respondido:",
-    "answeredFooter": "Este pedido já foi respondido"
   },
   "settings": {
     "title": "Configurações",
@@ -565,7 +335,15 @@
       "invalid_settings": "O settings.json não é um JSON válido. Corrija o arquivo e salve de novo.",
       "network": "Não foi possível falar com o dashboard. Tente de novo."
     },
-    "costs": "Custos"
+    "costs": "Custos",
+    "security": {
+      "title": "Segurança · vale para tudo",
+      "description": "O jidoka só responde a este Mac e aos seus aparelhos do tailnet.",
+      "thisMac": "este Mac",
+      "online": "tailnet · online",
+      "offline": "tailnet · offline",
+      "seen": "tailnet · offline · {ago}"
+    }
   },
   "planLink": {
     "placeholder": "Cole o link de um ticket, projeto ou épico…",

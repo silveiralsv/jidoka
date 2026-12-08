@@ -55,6 +55,65 @@ describe("AC29: mayWrite answers as canSend, for every request shape canSend is 
   });
 });
 
+// ---------- canSend (P13: ported from cto-reply.test.ts, removed with lib/reply.ts) ----------
+
+describe("AC29: canSend, with an explicit owner or the env one (ported from cto-reply.test.ts AC2)", () => {
+  const OWNER = { owner: "dev@example.com" };
+  const TAILNET = "dashboard-host.tail00000.ts.net";
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("AC29: the owner's Tailscale login may send (case-insensitive)", async () => {
+    const { canSend } = await auth();
+    expect(canSend(new Headers({ "Tailscale-User-Login": "Dev@Example.com", host: TAILNET }), OWNER)).toBe(true);
+    expect(canSend({ "tailscale-user-login": "dev@example.com", host: TAILNET }, OWNER)).toBe(true);
+  });
+
+  it("AC29: another Tailscale login may not send, also when the host is local", async () => {
+    const { canSend } = await auth();
+    expect(canSend(new Headers({ "Tailscale-User-Login": "someone@example.com", host: TAILNET }), OWNER)).toBe(false);
+    // `tailscale serve` proxies to 127.0.0.1:4400: the login decides, not the host.
+    expect(canSend(new Headers({ "Tailscale-User-Login": "someone@example.com", host: "127.0.0.1:4400" }), OWNER)).toBe(false);
+  });
+
+  it("AC29: local access without Tailscale headers may send", async () => {
+    const { canSend } = await auth();
+    for (const host of ["127.0.0.1:4400", "localhost:4400", "127.0.0.1", "localhost"]) {
+      expect(canSend(new Headers({ host }), OWNER)).toBe(true);
+      expect(canSend({ host }, {})).toBe(true); // no owner needed for local access
+    }
+  });
+
+  it("AC29: an external host without a Tailscale login may not send", async () => {
+    const { canSend } = await auth();
+    expect(canSend(new Headers({ host: TAILNET }), OWNER)).toBe(false);
+    expect(canSend(new Headers({ host: "localhost.example.com:4400" }), OWNER)).toBe(false);
+    expect(canSend(new Headers({ host: "127.0.0.1.example.com" }), OWNER)).toBe(false);
+    expect(canSend(new Headers(), OWNER)).toBe(false); // no host at all
+  });
+
+  it("AC29: any Tailscale-* header without the owner's login may not send, also on a local host", async () => {
+    const { canSend } = await auth();
+    expect(canSend(new Headers({ "Tailscale-User-Name": "Alex", host: "127.0.0.1:4400" }), OWNER)).toBe(false);
+  });
+
+  it("AC29: without an owner, a Tailscale login may not send", async () => {
+    const { canSend } = await auth();
+    vi.stubEnv("JIDOKA_DASHBOARD_OWNER", "");
+    expect(canSend(new Headers({ "Tailscale-User-Login": "dev@example.com", host: TAILNET }), {})).toBe(false);
+    expect(canSend(new Headers({ "Tailscale-User-Login": "dev@example.com", host: TAILNET }))).toBe(false);
+  });
+
+  it("AC29: the owner defaults to JIDOKA_DASHBOARD_OWNER", async () => {
+    const { canSend } = await auth();
+    vi.stubEnv("JIDOKA_DASHBOARD_OWNER", "dev@example.com");
+    expect(canSend(new Headers({ "Tailscale-User-Login": "DEV@example.com", host: TAILNET }))).toBe(true);
+    expect(canSend(new Headers({ "Tailscale-User-Login": "someone@example.com", host: TAILNET }))).toBe(false);
+  });
+});
+
 // ---------- the TypeScript helpers ----------
 
 const parse = (rel: string) => ts.createSourceFile(rel, readFileSync(join(ROOT, rel), "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);

@@ -1,5 +1,5 @@
 // The work orders, read from the state files. A parent (a project, an epic, a ticket with children) holds its
-// children; a single ticket, v2 or v1 (no `kind`), stands alone. A CTO asks file is not a work order. Reads only.
+// children; a single ticket, v2 or v1 (no `kind`), stands alone. Reads only.
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { cache } from "react";
@@ -32,10 +32,14 @@ const ACTIVE: Status[] = ["blocked", "running", "pr_open", "planned", "todo"];
 
 const progressOf = (children: WorkOrder[]) => ({ done: children.filter((c) => c.status === "done").length, total: children.length });
 
+// An old coordinator asks file (frontmatter `type: cto`) stays in the workflows root, as every state file does (never
+// migrated or deleted): it is not a work order, and not a ticket.
+export const isTicket = (s: State) => s.type !== "cto";
+
 // One read per server request: the layout and the page share it (`cache` is a no-op outside React server rendering).
 export const listWorkOrders = cache(async (): Promise<WorkOrder[]> => {
   const [files, clientOf] = await Promise.all([readStates(), repoAccounts()]);
-  const states = files.filter((s) => s.type !== "cto");
+  const states = files.filter(isTicket);
   // A child's `parent:` names the state whose folder it is, else the state of that ticket (stateByTicket); with
   // neither, a parent made from its children, whose id and ticket are the `parent:` value.
   const byFolder = new Map(states.map((s) => [s.folder, s]));
@@ -207,7 +211,7 @@ export async function getWorkOrder(id: string): Promise<WorkOrderDetail | null> 
   const [own, states] = await Promise.all([docsOf(workOrder), readStates()]);
   const docs = !own.goal && !own.plan && parent ? await docsOf(parent) : own;
   // A parent without a state file has none here.
-  const s = states.find((x) => x.folder === workOrder.id && x.type !== "cto");
+  const s = states.find((x) => x.folder === workOrder.id && isTicket(x));
   const veto = s && vetoLine(s);
   return {
     workOrder,

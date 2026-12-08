@@ -25,7 +25,7 @@ type Chat = {
   id: string;
   title: string;
   space: string | null;
-  role: "planner" | "lead" | "chat" | "cto" | null;
+  role: "planner" | "lead" | "chat" | null;
   ticket: string | null;
   account: string | null;
   cwd: string | null;
@@ -511,14 +511,16 @@ describe("listChats", () => {
     expect(list.t330).toMatchObject({ role: null, ticket: null });
   });
 
-  it("RF7: the role label `cto` is kept; a role outside planner, lead, chat and cto is null", async () => {
+  // P13 (RF16): the coordinator role is gone. A terminal still labelled `role=cto` (started before the cutover) is a chat
+  // without a role, like any role outside planner, lead and chat.
+  it("RF7: a role outside planner, lead and chat is null, the old `cto` label included", async () => {
     files();
     const base = terminals()[4]; // t330
     const cto: Term = { ls: { ...base.ls, address: "t380" }, get: { ...(base.get as object), address: "t380", labels: { role: "cto", "herdr.space": SP } } };
     const odd: Term = { ls: { ...base.ls, address: "t381" }, get: { ...(base.get as object), address: "t381", labels: { role: "reviewer" } } };
     fake([cto, odd]);
     const list = byId((await (await chats()).listChats()) as Chat[]);
-    expect(list.t380.role).toBe("cto");
+    expect(list.t380.role).toBeNull();
     expect(list.t381.role).toBeNull();
   });
 
@@ -1036,7 +1038,7 @@ describe("openChat", () => {
 
   it("AC23: the account's Linear token reaches the session through envFrom, never as a value in a command", async () => {
     files();
-    const token = "lin_api_test0000000000WXYZ";
+    const token = "test-token-0000000000WXYZ";
     write(join(R, "secrets.json"), JSON.stringify({ linear: { "claude-acme": token } }));
     chmodSync(join(R, "secrets.json"), 0o600);
     const calls = fake(terminals(), { spaces: [{ id: SP_CHATS, name: "acme · chats" }] });

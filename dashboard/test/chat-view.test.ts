@@ -137,12 +137,12 @@ describe("chatsOfWorkOrder: the chat panel of a work order", () => {
     expect(chatsOfWorkOrder(list, ["ACM-398"])).toEqual([]);
   });
 
-  it("RF7: a chat of the work order with another role (cto, none) comes after the chats, newest first", async () => {
+  it("RF7: a chat of the work order without a role comes after the chats, newest first", async () => {
     const { chatsOfWorkOrder } = await view();
     const list = [
       chat("n", { role: null, ticket: "ACM-398", lastAt: ago(1 * MIN) }),
       chat("c", { role: "chat", ticket: "ACM-398", lastAt: ago(50 * MIN) }),
-      chat("o", { role: "cto", ticket: "ACM-398", lastAt: ago(10 * MIN) }),
+      chat("o", { role: null, ticket: "ACM-398", lastAt: ago(10 * MIN) }),
     ];
     expect(ids(chatsOfWorkOrder(list, ["ACM-398"]))).toEqual(["c", "n", "o"]);
   });

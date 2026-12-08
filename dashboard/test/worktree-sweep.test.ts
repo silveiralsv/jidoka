@@ -1,4 +1,4 @@
-// Safety net for JIDOKA-ENXUTO P6: skills/jidoka/worktree-sweep.sh, which the scheduler runs after a merge (AC18).
+// Safety net for JIDOKA-ENXUTO P6: runner/worktree-sweep.sh (moved from skills/jidoka/ in P13), which the scheduler runs after a merge (AC18).
 // Runs the REAL script against a throwaway git repository with a bare origin, a fake `gh` on PATH and HOME in a temp
 // folder (its log goes there). No test touches a real repository, gh or ~/claude-workflows.
 import type { ChildProcess } from "node:child_process";

@@ -4,7 +4,7 @@
 //   clearLinearTokenSetting. Each takes one object (contract fixed).
 // - AC29: built from the module's own exports, with the allow-list exactly ["setLanguage"]: every other export returns
 //   `{ error: "forbidden" }` for the three non-owner request shapes of lib/auth.ts, with zero runner calls, zero fetch
-//   calls and zero file writes. The old sendToCto and saveSetting are in the table too.
+//   calls and zero file writes.
 // - AC23: the token action never logs more than the last 4 characters of the token; no action logs a title or a URL's
 //   query string.
 // next/headers is mocked; the `@/` imports of the file are mapped to the real modules (vitest has no `@/` alias).

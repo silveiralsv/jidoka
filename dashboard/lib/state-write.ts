@@ -1,5 +1,5 @@
 // The scheduler's only write to a state.md: sets frontmatter fields, refreshes `updated:` and appends one Log line.
-// Every other byte stays, so the CTO board's parser and the other Mac still read the file (RNF4). The write goes
+// Every other byte stays, so lib/state-parse.ts and the other Mac still read the file (RNF4). The write goes
 // through a temp file and a rename in the same folder: a reader sees the old file or the new one, never half of it.
 import { readFile, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";

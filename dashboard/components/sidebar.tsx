@@ -1,7 +1,7 @@
 "use client";
 // The app shell: from md a left sidebar (logo, nav, the clients as filters of the Work orders list, the week limit of
-// each account and the language); below md a tab bar fixed at the bottom (Costs and the language are on the Settings
-// page there).
+// each account, the language and this machine's tailnet); below md a tab bar fixed at the bottom (Costs and the language
+// are on the Settings page there).
 import { GlobeIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -34,19 +34,22 @@ const useActive = () => {
   return (path: string) => pathname === path || pathname.startsWith(`${path}/`);
 };
 
-// `unread`: the unread notifications badge (a server component in Suspense), next to Notificações.
+// `unread`: the unread notifications badge (a server component in Suspense), next to Notificações. `tailnet`: this
+// machine on the tailnet (lib/tailnet.ts), null when Tailscale does not run.
 export function Sidebar({
   total,
   chats,
   clients,
   bars,
   unread,
+  tailnet,
 }: {
   total: number;
   chats: number;
   clients: { name: string | null; count: number }[];
   bars: AccountBar[];
   unread?: React.ReactNode;
+  tailnet: { name: string; online: boolean } | null;
 }) {
   const { t } = useI18n();
   const active = useActive();
@@ -103,8 +106,16 @@ export function Sidebar({
       </div>
       <div className="flex flex-col gap-3.5 px-2 pt-6">
         <WeekBars bars={bars} t={t} />
-        <div className="border-t pt-3">
+        <div className="flex flex-col gap-3 border-t pt-3">
           <LanguageSelect />
+          {tailnet ? (
+            <span className="flex items-center gap-2 text-xs leading-4 text-neutral-700">
+              <span className={cn("size-2 shrink-0 rounded-[4px]", tailnet.online ? "bg-success" : "bg-chart-6")} />
+              <span className="truncate">{t("nav.tailnet", { name: tailnet.name })}</span>
+            </span>
+          ) : (
+            <span className="text-xs leading-4 text-muted-foreground">{t("nav.noTailnet")}</span>
+          )}
         </div>
       </div>
     </aside>

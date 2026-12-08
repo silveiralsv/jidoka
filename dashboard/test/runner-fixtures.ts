@@ -1,5 +1,5 @@
 // Shared builders for the scheduler tests (JIDOKA-ENXUTO P6): work-order states, and a throwaway git repository with
-// worktrees, a bare origin and a fake `gh`, for runs of the real skills/jidoka/worktree-sweep.sh.
+// worktrees, a bare origin and a fake `gh`, for runs of the real runner/worktree-sweep.sh (skills/jidoka/worktree-sweep.sh before P13).
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { State } from "../lib/sources/states";
 
-export const SWEEP_SCRIPT = fileURLToPath(new URL("../../skills/jidoka/worktree-sweep.sh", import.meta.url));
+export const SWEEP_SCRIPT = fileURLToPath(new URL("../runner/worktree-sweep.sh", import.meta.url));
 
 // A v2 work order: a `ready` single on app-alfa, updated 2026-12-01 10:00 -03:00. `o` overrides any field.
 export function wo(ticket: string, o: Partial<State> = {}): State {

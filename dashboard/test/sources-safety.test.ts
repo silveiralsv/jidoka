@@ -1,16 +1,14 @@
 // Safety net for JIDOKA-ENXUTO P1: the behavior of lib/paths.ts, lib/sources/states.ts, lib/sources/usage.ts and the
-// board parser (herdr/mods/cto-board) that lib/status.ts, lib/accounts.ts and lib/work-orders.ts build on, and that no
+// state file parser (lib/state-parse.ts, moved from herdr/mods/cto-board in P13) that lib/status.ts, lib/accounts.ts and lib/work-orders.ts build on, and that no
 // other test pins. These tests pass on the code before P1 and must keep passing after it.
 //
 // Own roots: fixtures/enxuto/workflows (state files), fixtures/enxuto/homes (Claude homes with transcripts).
 // HOME is /Users/dev, so `~/www/...` in a state file is /Users/dev/www/....
-import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { parseState } from "../../herdr/mods/cto-board/parse.js";
+import { parseState } from "../lib/state-parse";
 import { claudeHomes, workflowsRoot } from "../lib/paths";
 import { readStates } from "../lib/sources/states";
 import { readUsage } from "../lib/sources/usage";
@@ -18,7 +16,6 @@ import { FIXTURES } from "./helpers";
 
 const ROOT = `${FIXTURES}enxuto/workflows`;
 const HOMES = `${FIXTURES}enxuto/homes`;
-const PARSE_CHECK = fileURLToPath(new URL("../../herdr/mods/cto-board/parse.check.mjs", import.meta.url));
 const tmp = mkdtempSync(join(tmpdir(), "enxuto-safety-"));
 
 beforeEach(() => {
@@ -108,8 +105,8 @@ describe("usage: the transcript rows carry cwd and session", () => {
   });
 });
 
-describe("AC31: the board parser reads the state files", () => {
-  it("AC31: herdr/mods/cto-board/parse.js reads every fixture state file without error", () => {
+describe("AC31: the state file parser reads the state files", () => {
+  it("AC31: lib/state-parse.ts reads every fixture state file without error", () => {
     const folders = readdirSync(ROOT, { withFileTypes: true }).filter((d) => d.isDirectory() && d.name !== "notes");
     expect(folders).toHaveLength(9);
     for (const d of folders) {
@@ -119,7 +116,5 @@ describe("AC31: the board parser reads the state files", () => {
     }
   });
 
-  it("AC31: node herdr/mods/cto-board/parse.check.mjs passes", () => {
-    expect(execFileSync(process.execPath, [PARSE_CHECK], { encoding: "utf8" })).toContain("parse.check: ok");
-  });
+  // The checks of herdr/mods/cto-board/parse.check.mjs moved to state-parse.test.ts (P13).
 });

@@ -1,7 +1,0 @@
-{"hidden_finished":2,"machines":[{"name":"machine-b","state":"connected"}],"terminals":[
-{"address":"t21","agent":"zsh","cwd":"/Users/dev","name":"scratch","state":"live","turn":1},
-{"address":"t13t","agent":"claude-code","cwd":"/Users/dev/www/app-gama","state":"live","status":"error","turn":474,"where":"app-gama / cto"},
-{"address":"t148","agent":"claude-code","cwd":"/Users/dev/www/app-gama","state":"live","status":"done","turn":129,"where":"app-alfa / cto"},
-{"address":"t164","agent":"claude-code","cwd":"/Users/dev/www/app-alfa-sc-20002","name":"lead-sc-20002","parent":"t148","state":"live","status":"working","turn":1,"where":"app-alfa / sc-20002 carrier line api"},
-{"address":"t170","agent":"claude-code","cwd":"/Users/dev/www/app-gama","state":"live","status":"done","turn":3,"where":"app-gama-old / cto"}
-]}

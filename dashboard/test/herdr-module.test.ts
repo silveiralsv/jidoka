@@ -276,7 +276,7 @@ describe("openSession", () => {
   it("AC5 base: never passes --force", async () => {
     const calls = session(1);
 
-    await openSession({ ...base, model: "opus", agent: "opus-high-planner", env: { LINEAR_API_KEY: "lin_api_test0000" } });
+    await openSession({ ...base, model: "opus", agent: "opus-high-planner", env: { LINEAR_API_KEY: "test-token-0000" } });
 
     for (const c of calls) expect(c.args).not.toContain("--force");
   });
@@ -344,19 +344,19 @@ describe("openSession", () => {
   it("AC25 base: each env entry becomes KEY=VALUE before `claude` and never a label", async () => {
     const calls = session(1);
 
-    await openSession({ ...base, env: { LINEAR_API_KEY: "lin_api_test0000", MAIL_VENDOR: "SendHub" } });
+    await openSession({ ...base, env: { LINEAR_API_KEY: "test-token-0000", MAIL_VENDOR: "SendHub" } });
 
     const run = calls.find((c) => c.cmd === "hc" && c.args[0] === "run")!;
     const { options, labels, argv } = hcRun(run.args);
     expect(argv.slice(7, 11)).toEqual([
       "CLAUDE_CONFIG_DIR=/Users/dev/.claude-acme",
       "CLAUDE_CODE_FORCE_SESSION_PERSISTENCE=1",
-      "LINEAR_API_KEY=lin_api_test0000",
+      "LINEAR_API_KEY=test-token-0000",
       "MAIL_VENDOR=SendHub",
     ]);
     expect(argv[11]).toBe("claude");
-    for (const v of Object.values(labels)) expect(v).not.toContain("lin_api_test0000");
-    expect(options.join(" ")).not.toContain("lin_api_test0000");
+    for (const v of Object.values(labels)) expect(v).not.toContain("test-token-0000");
+    expect(options.join(" ")).not.toContain("test-token-0000");
   });
 
   it("AC25 base: a session without env has no token variable", async () => {
@@ -373,7 +373,7 @@ describe("openSession", () => {
     vi.stubEnv("JIDOKA_WORKFLOWS", "/Users/dev/claude-workflows");
     const calls = session(1);
 
-    await openSession({ ...base, env: { LINEAR_API_KEY: "lin_api_test0000" } });
+    await openSession({ ...base, env: { LINEAR_API_KEY: "test-token-0000" } });
 
     const run = calls.find((c) => c.cmd === "hc" && c.args[0] === "run")!;
     const { labels, argv } = hcRun(run.args);
@@ -388,7 +388,7 @@ describe("openSession", () => {
       "CLAUDE_CONFIG_DIR=/Users/dev/.claude-acme",
       "JIDOKA_WORKFLOWS=/Users/dev/claude-workflows",
       "CLAUDE_CODE_FORCE_SESSION_PERSISTENCE=1",
-      "LINEAR_API_KEY=lin_api_test0000",
+      "LINEAR_API_KEY=test-token-0000",
       "claude",
     ]);
     expect(Object.keys(labels)).not.toContain("JIDOKA_WORKFLOWS");

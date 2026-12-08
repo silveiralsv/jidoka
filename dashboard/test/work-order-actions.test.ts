@@ -8,14 +8,14 @@
 // FOLDER name, anything else is `not_found`. The target session is the live LOCAL Claude terminal whose labels are
 // `role=planner|lead` and `ticket=<the state's ticket>`: never one found by a name from the state file alone, never
 // one of another machine (`mac-two/t3y`). One send, never --force (goal: obstacle `hc send --force`).
-// The phase 1 safety net of the reference (lib/reply.ts replyPrefix) is at the end.
+// The phase 1 safety net of the reference replyPrefix (lib/reply.ts before P13, now lib/work-order-actions.ts) is at the end.
 // The module is loaded per test, so each test fails on its own until lib/work-order-actions.ts exists.
 import { chmodSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { replyPrefix as oldReplyPrefix } from "../lib/reply";
+import { replyPrefix as oldReplyPrefix } from "../lib/work-order-actions";
 import { readStates } from "../lib/sources/states";
 import { setRunner } from "../lib/sources/herdr";
 import { decide } from "../runner/decide";
@@ -552,8 +552,8 @@ describe("RF11: the new module reuses lib/chats.ts and the reference's replyPref
   });
 });
 
-// Phase 1 safety net: the reference format the new module must keep (lib/reply.ts, deleted by a later ticket).
-describe("safety net: lib/reply.ts replyPrefix, the reference format", () => {
+// Phase 1 safety net: the reference format the new module must keep (it came from lib/reply.ts, deleted in P13).
+describe("safety net: replyPrefix, the reference format", () => {
   it("drops a trailing ` · https://…` link and puts the id first", () => {
     expect(oldReplyPrefix("deviation · the reply-to header · https://github.com/example-org/app-alfa/pull/9820", "a3")).toBe(
       "Re: a3 · deviation · the reply-to header: ",

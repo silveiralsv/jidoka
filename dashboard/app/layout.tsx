@@ -8,6 +8,7 @@ import { UnreadBadge } from "@/components/unread-badge";
 import { accountBars } from "@/lib/chat-view";
 import { listChats } from "@/lib/chats";
 import { getI18n } from "@/lib/i18n/server";
+import { tailnetStatus } from "@/lib/tailnet";
 import { readLimits } from "@/lib/usage-limits";
 import { boardOf, listWorkOrders } from "@/lib/work-orders";
 import "./globals.css";
@@ -21,7 +22,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const [{ locale }, workOrders, chats, limits] = await Promise.all([getI18n(), listWorkOrders(), listChats(), readLimits()]);
+  const [{ locale }, workOrders, chats, limits, tailnet] = await Promise.all([getI18n(), listWorkOrders(), listChats(), readLimits(), tailnetStatus()]);
   const { counts, clients } = boardOf(workOrders);
   const unread = (
     <Suspense fallback={null}>
@@ -33,7 +34,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body className="flex min-h-full bg-background text-foreground">
         <I18nProvider locale={locale}>
           <AutoRefresh>
-            <Sidebar total={counts.all} chats={chats.length} clients={clients} bars={accountBars(limits)} unread={unread} />
+            <Sidebar total={counts.all} chats={chats.length} clients={clients} bars={accountBars(limits)} unread={unread} tailnet={tailnet?.self ?? null} />
             <main className="flex w-full max-w-[1440px] min-w-0 flex-col gap-[18px] px-5 pt-5 pb-24 md:gap-6 md:px-10 md:pt-7 md:pb-10">{children}</main>
             <TabBar chats={chats.length} unread={unread} />
           </AutoRefresh>

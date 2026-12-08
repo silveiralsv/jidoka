@@ -170,17 +170,16 @@ describe("AC2: the filter in the URL (lib/query.ts readQuery)", () => {
   });
 
   it("AC2: the shared query keeps working next to status and client", async () => {
-    expect(await readQuery({ status: "done", client: "claude-beta", cto: "app-beta", days: "30" })).toMatchObject({
+    expect(await readQuery({ status: "done", client: "claude-beta", days: "30" })).toMatchObject({
       status: "done",
       client: "claude-beta",
-      cto: "app-beta",
       days: 30,
     });
   });
 
   it("AC2: a link built with href() reads back the same status and client", async () => {
     const { href } = await import("../lib/query");
-    const link = href("/work-orders", { cto: "all", days: 14 }, { status: "pr_open", client: "claude-acme" });
+    const link = href("/work-orders", { days: 14 }, { status: "pr_open", client: "claude-acme" });
     expect(link).toBe("/work-orders?status=pr_open&client=claude-acme");
     const sp = Object.fromEntries(new URLSearchParams(link.split("?")[1]));
     expect(await readQuery(sp)).toMatchObject({ status: "pr_open", client: "claude-acme" });

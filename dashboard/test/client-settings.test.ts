@@ -8,11 +8,12 @@
 //   A missing file, invalid JSON or a non-object gives all defaults and never throws.
 // - lib/accounts.ts and runner/main.ts read settings.json only through it: test/client-settings-reader.test.ts.
 // HOME is /Users/dev.
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { readClientSettings } from "../lib/client-settings";
+import { readClientSettings, readSkills } from "../lib/client-settings";
+import { FIXTURES } from "./helpers";
 
 const tmp = mkdtempSync(join(tmpdir(), "enxuto-client-settings-"));
 let n = 0;
@@ -211,5 +212,40 @@ describe("AC22: readClientSettings: the post-PR skill of a repo (`repos.<basenam
     settings({ repos: { "app-alfa": "pr-babysit", "app-beta": { onPrOpen: "pr-babysit" }, "app-gama": { onPrOpen: null } } });
     const s = await readClientSettings();
     for (const repo of ["app-alfa", "app-beta", "app-gama"]) expect(s.onPrOpen(repo)).toBeNull();
+  });
+});
+
+// Ported in P13 from settings.test.ts (ST1, ST2: getSettings of lib/settings.ts, removed): the skill listing now lives
+// in lib/client-settings.ts readSkills(). Fixtures: fixtures/settings/skills and skills-shared.
+describe("readSkills: the installed skills (ported from settings.test.ts ST1, ST2)", () => {
+  const SRC = `${FIXTURES}settings/`;
+  const SKILLS = [
+    { name: "acme-babysit-pr", description: "Watch one open acme pull request until it merges, fixing CI and answering reviews." },
+    { name: "acme-pr-autopilot", description: "Follow a PR to merge: CI, reviews, merge queue." },
+    { name: "acme-release-notes", description: "Write the release notes of an acme release." },
+  ];
+  let skills: string;
+  beforeEach(() => {
+    const dir = mkdtempSync(join(tmp, "skills-"));
+    skills = join(dir, "skills");
+    cpSync(`${SRC}skills`, skills, { recursive: true });
+    symlinkSync(`${SRC}skills-shared/acme-pr-autopilot`, join(skills, "acme-pr-autopilot"));
+    symlinkSync(join(dir, "nowhere"), join(skills, "acme-gone"));
+    vi.stubEnv("JIDOKA_SKILLS_DIR", skills);
+  });
+
+  it("ST1: every <dir>/SKILL.md under JIDOKA_SKILLS_DIR, with name and description from the frontmatter, sorted by name", async () => {
+    // acme-pr-autopilot is a symlinked dir (followed) whose quoted description loses the quotes; acme-release-notes
+    // has no `name` (the dir name); acme-gone (broken symlink) and notes/ (no SKILL.md) are skipped.
+    expect(await readSkills()).toEqual(SKILLS);
+  });
+
+  it("ST2: without JIDOKA_SKILLS_DIR, the skills root is ${CLAUDE_CONFIG_DIR}/skills", async () => {
+    const config = join(skills, "..", "config");
+    mkdirSync(join(config, "skills"), { recursive: true });
+    cpSync(join(skills, "acme-babysit-pr"), join(config, "skills", "acme-babysit-pr"), { recursive: true });
+    vi.stubEnv("JIDOKA_SKILLS_DIR", "");
+    vi.stubEnv("CLAUDE_CONFIG_DIR", config);
+    expect(await readSkills()).toEqual([SKILLS[0]]);
   });
 });

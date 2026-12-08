@@ -11,7 +11,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { parseState } from "../../herdr/mods/cto-board/parse.js";
+import { parseState } from "../lib/state-parse";
 import { PLAN_TAB, spaceName, terminalName } from "../lib/herdr";
 import { LinearError } from "../lib/linear";
 import { readStates } from "../lib/sources/states";

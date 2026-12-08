@@ -1,17 +1,22 @@
 # Scheduler
 
-A Node process with no model (it never calls one) that does the CTO session's mechanical work. A pass reads the state
-files under the workflows root (`~/claude-workflows`, or `JIDOKA_WORKFLOWS`), the live sessions (`hc ls`, `hc get`) and
-the pull request of each finished Lead (`gh pr view`), then:
+A Node process with no model (it never calls one) that runs the line. A pass reads the state files under the workflows
+root (`~/claude-workflows`, or `JIDOKA_WORKFLOWS`), the live sessions of this Mac (`hc ls`, `hc get`) and the pull
+request of each finished Lead (`gh pr view`). Then it:
 
-- starts a Lead for each `ready` work order whose dependencies are done, within its client's limit;
+- starts a Lead for each `ready` work order whose dependencies are done, within its client's limit and its account's
+  week limit;
 - sets a parent `running` when its first child starts, and `done` when every child is done or cancelled;
 - closes a Planner whose plan is finished, and a Lead whose work order is cancelled, or done with a merged pull request
   (or none);
-- removes the worktrees of merged pull requests (`skills/jidoka/worktree-sweep.sh`), never one with a process inside;
+- removes the worktrees of merged pull requests (`runner/worktree-sweep.sh`), never one with changes or a process
+  inside;
 - at most every 15 minutes (never in a dry run), for each client with auto intake on, opens a Planner for up to 3 of the
   Todo tickets assigned to its Linear token's user that have no work order yet, on the client's first repo
   (`runner/intake.ts`).
+
+It fails closed: when `hc ls` or the `hc get` of any live local terminal fails, the pass does nothing. Terminals of
+other machines (`<machine>/<address>` in `hc ls`) are never read, counted or closed.
 
 It runs a pass at start, every 60 s, and about 2 s after a change to a `<ticket>/state.md` or to the root's
 `settings.json`: the only files that change a decision. Other files (evidence, logs) never wake it; the 60 s pass
@@ -19,7 +24,9 @@ covers what changes no file, such as a merged pull request or a session that die
 workflows root: `<root>/.runner/lock` holds its pid. `<root>/.runner/spaces.json` maps each root work order to its
 Herdr space. A restart reads everything again, and a ticket with a live Lead is never started twice.
 
-Do not run it while a CTO session runs on this Mac: both would start Leads.
+Do not run it while a coordinator session of an older jidoka (`/jidoka`) runs on this Mac: both would start Leads.
+
+The rules in full are in [docs/architecture.md](../../docs/architecture.md#4-the-scheduler).
 
 ## Run by hand
 
@@ -52,6 +59,9 @@ sed -e "s|__NODE__|$(command -v node)|" -e "s|__DASHBOARD__|$PWD|" -e "s|__PATH_
   > ~/Library/LaunchAgents/dev.jidoka.runner.plist
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/dev.jidoka.runner.plist   # start; it starts again at login
 ```
+
+The `PATH` must have `node`, `hc`, `herdr-app` and `gh`. Other variables (`JIDOKA_SECRETS`, `JIDOKA_BIN`) go under
+`EnvironmentVariables` in the copied plist.
 
 ```sh
 tail -f ~/claude-workflows/.runner/runner.log                                     # one line per action and per error

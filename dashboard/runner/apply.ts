@@ -13,8 +13,8 @@ import type { updateState } from "../lib/state-write";
 import type { Action } from "./decide";
 import { leadPrompt } from "./prompts";
 
-// The only place that names the sweep script (a later ticket moves it).
-export const SWEEP_SCRIPT = fileURLToPath(new URL("../../skills/jidoka/worktree-sweep.sh", import.meta.url));
+// The only place that names the sweep script.
+export const SWEEP_SCRIPT = fileURLToPath(new URL("./worktree-sweep.sh", import.meta.url));
 
 export type ApplyCtx = {
   workflows: string; // the workflows root
@@ -33,7 +33,7 @@ export type ApplyCtx = {
   run: Run;
 };
 
-// `<repo>-<slug>`, as the CTO made it: reused when it exists, else a detached checkout of the origin's default branch.
+// `<repo>-<ticket>`, next to the repo: reused when it exists, else a detached checkout of the origin's default branch.
 async function worktree(ctx: ApplyCtx, repo: string, path: string) {
   if (existsSync(path)) return;
   await ctx.run("git", ["-C", repo, "fetch", "-q", "origin"]);

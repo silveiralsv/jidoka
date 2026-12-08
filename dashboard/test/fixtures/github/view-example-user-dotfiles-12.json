@@ -1,1 +1,0 @@
-{"reviewDecision":"","statusCheckRollup":[{"__typename":"CheckRun","completedAt":"2026-11-29T12:05:00Z","conclusion":"SUCCESS","name":"lint","status":"COMPLETED","workflowName":"CI"},{"__typename":"CheckRun","completedAt":null,"conclusion":"","name":"test","status":"IN_PROGRESS","workflowName":"CI"}]}
