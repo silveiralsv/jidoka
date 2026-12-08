@@ -1,6 +1,6 @@
 "use client";
-// The settings of one client (an account): its command, its repos, its Linear and Shortcut tokens, auto intake, chats in parallel and,
-// per repo, the skill a Lead runs when a PR opens. Each control saves on change through its server action and shows
+// The settings of one client (an account): its command, its repos, its Linear and Shortcut tokens, auto intake, chats in parallel and
+// the skill a Lead of any of its repos runs when a PR opens. Each control saves on change through its server action and shows
 // "saved" or the error next to it; a switch or a select shows the new value while it saves and goes back on an error.
 // A token is only sent: the input is a password field, emptied after each save, and no token ever comes back.
 import { useRouter } from "next/navigation";
@@ -10,7 +10,6 @@ import {
   clearShortcutTokenSetting,
   saveClientSettings,
   saveLinearTokenSetting,
-  saveRepoSkillSetting,
   saveShortcutTokenSetting,
 } from "@/app/actions";
 import { useI18n } from "@/components/i18n-provider";
@@ -297,61 +296,43 @@ function MaxParallel({ a, canEdit }: { a: AccountSettings; canEdit: boolean }) {
 
 function OnPrOpen({ a, skills, canEdit }: { a: AccountSettings; skills: Skill[]; canEdit: boolean }) {
   const { t } = useI18n();
-  return (
-    <section className="flex flex-col gap-1 pt-5">
-      <h2 className="text-sm leading-5 font-medium">{t("settings.onPrOpen.title")}</h2>
-      <p className="pb-2 text-xs leading-4 text-muted-foreground">{t("settings.onPrOpen.hint")}</p>
-      {a.repos.length ? (
-        <div className="flex flex-col border-b">
-          {a.repos.map((r) => (
-            <RepoSkill key={r.path} repo={r} skills={skills} canEdit={canEdit} />
-          ))}
-        </div>
-      ) : (
-        <p className="border-t py-3 text-[13px] leading-5 text-muted-foreground">{t("settings.onPrOpen.empty")}</p>
-      )}
-    </section>
-  );
-}
-
-function RepoSkill({ repo, skills, canEdit }: { repo: AccountSettings["repos"][number]; skills: Skill[]; canEdit: boolean }) {
-  const { t } = useI18n();
   const { pending, result, run } = useSave();
-  const [skill, setSkill] = useOptimistic(repo.skill);
+  const [skill, setSkill] = useOptimistic(a.onPrOpen.skill);
+  const { legacy } = a.onPrOpen;
   // A saved skill that is not installed any more stays in the list, so the select still shows it.
-  const names = [...new Set([...skills.map((s) => s.name), ...(repo.skill ? [repo.skill] : [])])];
+  const names = [...new Set([...skills.map((s) => s.name), ...(a.onPrOpen.skill ? [a.onPrOpen.skill] : [])])];
   const items = [{ value: null, label: t("settings.onPrOpen.none") }, ...names.map((n) => ({ value: n, label: `/${n}` }))];
   return (
-    <div className="flex flex-col gap-2 border-t py-2.5 md:h-12 md:flex-row md:items-center md:gap-0 md:py-0">
-      <span className="truncate font-mono text-[13px] leading-4 md:w-[240px] md:shrink-0 md:pr-4" title={repo.path}>
-        {repo.name}
-      </span>
-      <div className="flex min-w-0 flex-wrap items-center gap-2.5">
-        <Select
-          items={items}
-          value={skill}
-          onValueChange={(v) => {
-            const next = (v as string | null) ?? null;
-            run(() => saveRepoSkillSetting({ repo: repo.path, skill: next }), () => setSkill(next));
-          }}
-          disabled={!canEdit || pending}
+    <Row label={t("settings.onPrOpen.title")} hint={t("settings.onPrOpen.hint")}>
+      <Select
+        items={items}
+        value={skill}
+        onValueChange={(v) => {
+          const next = (v as string | null) ?? null;
+          run(() => saveClientSettings({ account: a.name, onPrOpen: next }), () => setSkill(next));
+        }}
+        disabled={!canEdit || pending}
+      >
+        <SelectTrigger
+          aria-label={t("settings.onPrOpen.title")}
+          className={cn("h-8 max-w-full rounded-md px-2.5 text-[13px]", skill === null ? "text-muted-foreground" : "border-foreground font-mono text-foreground")}
         >
-          <SelectTrigger
-            aria-label={`${t("settings.onPrOpen.title")} · ${repo.name}`}
-            className={cn("h-8 max-w-full rounded-md px-2.5 text-[13px]", skill === null ? "text-muted-foreground" : "border-foreground font-mono text-foreground")}
-          >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent alignItemWithTrigger={false} align="start" className="w-64">
-            {items.map((i) => (
-              <SelectItem key={i.value ?? ""} value={i.value} className={cn("text-[13px]", i.value !== null && "font-mono")}>
-                {i.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Outcome result={result} />
-      </div>
-    </div>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent alignItemWithTrigger={false} align="start" className="w-64">
+          {items.map((i) => (
+            <SelectItem key={i.value ?? ""} value={i.value} className={cn("text-[13px]", i.value !== null && "font-mono")}>
+              {i.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <Outcome result={result} />
+      {legacy.length > 0 && skill === null && (
+        <span className="basis-full text-xs leading-4 text-muted-foreground">
+          {t("settings.onPrOpen.legacy", { repos: legacy.map((l) => `${l.repo} (/${l.skill})`).join(", ") })}
+        </span>
+      )}
+    </Row>
   );
 }

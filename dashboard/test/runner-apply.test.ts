@@ -69,7 +69,9 @@ beforeEach(() => {
       events.push("updateState");
     }),
     clientOf: (repo: string | null) => (repo === R ? "claude-acme" : null),
-    // P7: the repo's saved post-PR skill (settings.json `repos.<basename>.onPrOpen.skill`); none by default.
+    // ACCOUNT-SKILL: the post-PR skill of the Lead's account (readClientSettings().postPrSkill(account, repo)); none by
+    // default. `onPrOpen` (the old per-repo hook) stays here only so the other tests run before the change lands.
+    postPrSkill: vi.fn(() => null),
     onPrOpen: vi.fn(() => null),
     // P12: the commands that give a client's session its variables (lib/secrets.ts sessionEnvFrom); none by default.
     sessionEnvFrom: vi.fn(async () => ({})),
@@ -344,28 +346,96 @@ describe("apply start_lead: the Lead's brief", () => {
     );
   });
 
-  it("AC22: a repo with a saved post-PR skill: the brief has `Post-PR skill: /<skill>` right after the Worktree line", async () => {
-    const onPrOpen = vi.fn((repo: string) => (repo === R || basename(repo) === "app-alfa" ? "pr-babysit" : null));
-    Object.assign(ctx, { onPrOpen });
+  it("AC22 / ACCOUNT-SKILL: the account's post-PR skill: the brief has `Post-PR skill: /<skill>` right after the Worktree line", async () => {
+    const postPrSkill = vi.fn((account: string, repo: string) => (account === "claude-acme" && (repo === R || basename(repo) === "app-alfa") ? "pr-babysit" : null));
+    const onPrOpen = vi.fn(() => "acme-release-notes"); // the old per-repo hook: never asked
+    Object.assign(ctx, { postPrSkill, onPrOpen });
 
     await apply({ type: "start_lead", ticket: CHILD }, ctx);
 
-    expect(onPrOpen).toHaveBeenCalled();
-    expect(onPrOpen.mock.calls.every(([repo]) => repo === R || repo === "app-alfa")).toBe(true);
+    expect(onPrOpen).not.toHaveBeenCalled();
+    expect(postPrSkill).toHaveBeenCalled();
+    expect(postPrSkill.mock.calls.every(([account, repo]) => account === "claude-acme" && (repo === R || repo === "app-alfa"))).toBe(true);
     const prompt: string = calls(ctx.openSession)[0][0].prompt;
     const base = leadText({ ticket: CHILD, plan: join(W, P, "plan.md"), title: CHILD_TITLE, url: `https://linear.app/acme/issue/${CHILD}/quotes-carrier-line-component`, worktree: WT() });
     expect(prompt).toBe(base.replace(`Worktree: ${WT()}\n`, `Worktree: ${WT()}\nPost-PR skill: /pr-babysit\n`));
     expect(prompt.match(/^Post-PR skill:/gm)).toHaveLength(1);
   });
 
-  it("AC22: a repo without a saved skill: no `Post-PR skill` line at all (the Lead only reports the PR)", async () => {
-    Object.assign(ctx, { onPrOpen: vi.fn(() => null) });
+  it("AC22 / ACCOUNT-SKILL: an account without a skill: no `Post-PR skill` line at all (the Lead only reports the PR)", async () => {
+    Object.assign(ctx, { postPrSkill: vi.fn(() => null), onPrOpen: vi.fn(() => "acme-release-notes") });
 
     await apply({ type: "start_lead", ticket: SINGLE }, ctx);
 
     const prompt: string = calls(ctx.openSession)[0][0].prompt;
     expect(prompt).not.toMatch(/Post-PR skill/i);
     expect(prompt).toBe(leadText({ ticket: SINGLE, plan: join(W, SINGLE, "plan.md"), title: SINGLE_TITLE, url: `https://linear.app/acme/issue/${SINGLE}/billing-export`, worktree: `${R}-acm-9810` }));
+  });
+});
+
+// ACCOUNT-SKILL: the scheduler's Lead gets its account's skill. The ctx's postPrSkill is the REAL reader's
+// (readClientSettings().postPrSkill, as runner/main.ts wires it) over a settings.json in the temp workflows root:
+// app-alfa -> claude-acme (a skill, and a different legacy value on the repo), app-beta -> claude (no onPrOpen key: the
+// repo's legacy value), app-gama -> claude-beta (an explicit none, while the repo has a legacy value).
+describe("ACCOUNT-SKILL: start_lead gives the Lead its account's post-PR skill (real reader)", () => {
+  const ACCOUNT_OF: Record<string, string> = { "app-alfa": "claude-acme", "app-beta": "claude", "app-gama": "claude-beta" };
+  const repoOf = (name: string) => join(root, "www", name);
+  const TICKETS: Record<string, string> = { "app-alfa": "ACM-9821", "app-beta": "ACM-9822", "app-gama": "ACM-9823" };
+
+  beforeEach(async () => {
+    for (const [name, ticket] of Object.entries(TICKETS)) {
+      mkdirSync(repoOf(name), { recursive: true });
+      writeState(ticket, { title: `"Ticket of ${name}"`, url: "none", kind: "work_order", shape: "single", parent: "none", depends_on: "none", lead: "none", repo: repoOf(name), pr: "none", status: "ready", updated: "2026-12-01T12:00:00-0300" });
+    }
+    writeFileSync(
+      join(W, "settings.json"),
+      JSON.stringify({
+        clients: {
+          "claude-acme": { repos: [repoOf("app-alfa")], onPrOpen: { skill: "babysit-pr" } },
+          claude: { repos: [repoOf("app-beta")] },
+          "claude-beta": { repos: [repoOf("app-gama")], onPrOpen: { skill: null } },
+        },
+        repos: {
+          "app-alfa": { onPrOpen: { skill: "acme-release-notes" } },
+          "app-beta": { onPrOpen: { skill: "pr-babysit" } },
+          "app-gama": { onPrOpen: { skill: "pr-babysit" } },
+        },
+      }),
+    );
+    const { readClientSettings } = await import("../lib/client-settings");
+    const settings = await readClientSettings();
+    Object.assign(ctx, {
+      clientOf: (repo: string | null) => (repo ? (ACCOUNT_OF[basename(repo)] ?? null) : null),
+      listAccounts: async () => [
+        { name: "claude", configDir: "/Users/dev/.claude", default: true },
+        { name: "claude-acme", configDir: "/Users/dev/.claude-acme", default: false },
+        { name: "claude-beta", configDir: "/Users/dev/.claude-beta", default: false },
+      ],
+      postPrSkill: settings.postPrSkill,
+      // the old per-repo hook, as main.ts wired it before: apply must not take the skill from it any more
+      onPrOpen: () => {
+        throw new Error("apply read the per-repo post-PR skill");
+      },
+    });
+  });
+
+  const promptOf = async (name: string) => {
+    await apply({ type: "start_lead", ticket: TICKETS[name] }, ctx);
+    const prompt: string = calls(ctx.openSession)[0][0].prompt;
+    return prompt.split("\n").filter((l) => l.startsWith("Post-PR skill:"));
+  };
+
+  it("AC-LEAD-ACCOUNT: a repo of an account with a skill: `Post-PR skill: /<account skill>`, not the repo's legacy value", async () => {
+    expect(await promptOf("app-alfa")).toEqual(["Post-PR skill: /babysit-pr"]);
+  });
+
+  it("AC-LEAD-LEGACY: a repo of an account with no onPrOpen key: the repo's legacy value", async () => {
+    expect(await promptOf("app-beta")).toEqual(["Post-PR skill: /pr-babysit"]);
+  });
+
+  it("AC-LEAD-NONE: a repo of an account with an explicit none: no `Post-PR skill` line, though the repo has a legacy value", async () => {
+    expect(await promptOf("app-gama")).toEqual([]);
+    expect(calls(ctx.openSession)[0][0].prompt).not.toMatch(/Post-PR skill/);
   });
 });
 

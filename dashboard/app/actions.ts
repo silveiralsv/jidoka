@@ -4,7 +4,7 @@ import { toLocale } from "@/lib/i18n";
 import { planAssignedTicket } from "@/lib/assigned";
 import { canSend } from "@/lib/auth";
 import { openChat, sendToChat, type Quote } from "@/lib/chats";
-import { clearLinearToken, clearShortcutToken, saveClient, saveLinearToken, saveRepoSkill, saveShortcutToken } from "@/lib/client-settings";
+import { clearLinearToken, clearShortcutToken, saveClient, saveLinearToken, saveShortcutToken } from "@/lib/client-settings";
 import { intakeDeps, planFromLink } from "@/lib/intake";
 import { resolveLink } from "@/lib/plan-link";
 import { answerAsk, approvePlan, pauseParent, requestChanges, resumeParent, stopPlan } from "@/lib/work-order-actions";
@@ -95,20 +95,18 @@ export async function planAssigned(input: { account: string; tracker: string; id
   return result;
 }
 
-export async function saveClientSettings(input: { account: string; maxParallel?: number; autoIntake?: boolean; repos?: string[] }) {
+export async function saveClientSettings(input: { account: string; maxParallel?: number; autoIntake?: boolean; repos?: string[]; onPrOpen?: string | null }) {
   const h = Object.fromEntries(await headers());
   const account = str(input?.account);
-  const result = await saveClient({ account, maxParallel: input?.maxParallel, autoIntake: input?.autoIntake, repos: input?.repos, headers: h });
+  const result = await saveClient({
+    account,
+    maxParallel: input?.maxParallel,
+    autoIntake: input?.autoIntake,
+    repos: input?.repos,
+    onPrOpen: input?.onPrOpen,
+    headers: h,
+  });
   logSend(h, { setting: "client", account, fields: Object.keys(input ?? {}).filter((k) => k !== "account").join(",") }, result);
-  return result;
-}
-
-export async function saveRepoSkillSetting(input: { repo: string; skill: string | null }) {
-  const h = Object.fromEntries(await headers());
-  const repo = str(input?.repo);
-  const skill = input?.skill == null ? null : String(input.skill);
-  const result = await saveRepoSkill({ repo, skill, headers: h });
-  logSend(h, { setting: "onPrOpen", repo: repo.split("/").at(-1) ?? "", skill: skill ?? "none" }, result);
   return result;
 }
 

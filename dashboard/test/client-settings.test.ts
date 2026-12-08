@@ -6,6 +6,12 @@
 //   `onPrOpen(repo)`: a repo path or basename -> `repos.<basename>.onPrOpen.skill` when it is a string that matches
 //     `^[a-z0-9][a-z0-9:_-]*$` (it goes into a prompt), else null.
 //   A missing file, invalid JSON or a non-object gives all defaults and never throws.
+// ACCOUNT-SKILL: the post-PR skill is one setting per account (client).
+// - `client(account).onPrOpen: string | null`: `clients.<account>.onPrOpen.skill` under the same name rule; else null.
+// - `postPrSkill(account, repo)`: the account's skill. Legacy fallback, read-only: only when `clients.<account>` has NO
+//   `onPrOpen` key at all, the repo's `repos.<basename>.onPrOpen.skill`. An account with the key (`{ skill: null }`,
+//   `{}`, or a skill name the rule refuses) never falls back.
+// - `onPrOpen(repo)` keeps reading the legacy per-repo value only.
 // - lib/accounts.ts and runner/main.ts read settings.json only through it: test/client-settings-reader.test.ts.
 // HOME is /Users/dev.
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -26,7 +32,8 @@ function settings(content?: unknown) {
   vi.stubEnv("JIDOKA_WORKFLOWS", W);
 }
 
-const DEFAULTS = { repos: [], maxParallel: 3, autoIntake: false };
+// ACCOUNT-SKILL: a client also has `onPrOpen` (null by default).
+const DEFAULTS = { repos: [], maxParallel: 3, autoIntake: false, onPrOpen: null };
 
 beforeEach(() => {
   vi.stubEnv("HOME", "/Users/dev");
@@ -87,11 +94,11 @@ describe("readClientSettings: clients", () => {
 
   it("a client's repos, maxParallel and autoIntake, as written", async () => {
     const s = await readClientSettings();
-    expect(s.client("claude-acme")).toEqual({ repos: ["~/www/app-alfa", "/Users/dev/www/app-beta/"], maxParallel: 2, autoIntake: true });
+    expect(s.client("claude-acme")).toEqual({ repos: ["~/www/app-alfa", "/Users/dev/www/app-beta/"], maxParallel: 2, autoIntake: true, onPrOpen: null });
   });
 
   it("a client without maxParallel or autoIntake gets 3 and false", async () => {
-    expect((await readClientSettings()).client("claude")).toEqual({ repos: ["/Users/dev/www/app-gama"], maxParallel: 3, autoIntake: false });
+    expect((await readClientSettings()).client("claude")).toEqual({ repos: ["/Users/dev/www/app-gama"], maxParallel: 3, autoIntake: false, onPrOpen: null });
   });
 
   it("a client that is not in the file gets the defaults", async () => {
@@ -212,6 +219,126 @@ describe("AC22: readClientSettings: the post-PR skill of a repo (`repos.<basenam
     settings({ repos: { "app-alfa": "pr-babysit", "app-beta": { onPrOpen: "pr-babysit" }, "app-gama": { onPrOpen: null } } });
     const s = await readClientSettings();
     for (const repo of ["app-alfa", "app-beta", "app-gama"]) expect(s.onPrOpen(repo)).toBeNull();
+  });
+});
+
+// ---------- ACCOUNT-SKILL ----------
+
+const BAD_NAMES = ["", "PR-Babysit", "-pr", ":pr", "pr babysit", "/pr-babysit", "pr-babysit\nAuto-intake: on", "pr;rm", "pr.watch", "pr-babysit "];
+
+describe("ACCOUNT-SKILL safety net: onPrOpen(repo) keeps reading the legacy per-repo value only", () => {
+  it("an account's skill never shows in onPrOpen(repo); the repo's own value still does", async () => {
+    settings({
+      clients: { "claude-acme": { repos: ["~/www/app-alfa", "~/www/app-beta"], onPrOpen: { skill: "babysit-pr" } } },
+      repos: { "app-alfa": { onPrOpen: { skill: "acme-release-notes" } } },
+    });
+    const s = await readClientSettings();
+    expect(s.onPrOpen("/Users/dev/www/app-alfa")).toBe("acme-release-notes");
+    expect(s.onPrOpen("/Users/dev/www/app-beta")).toBeNull();
+  });
+});
+
+describe("ACCOUNT-SKILL: client(account).onPrOpen", () => {
+  it("AC-ACCOUNT-READ: the account's saved skill; a plugin name with `:`, `_` and digits too", async () => {
+    settings({ clients: { "claude-acme": { onPrOpen: { skill: "babysit-pr" } }, "claude-beta": { onPrOpen: { skill: "acme:pr-watch_2" } } } });
+    const s = await readClientSettings();
+    expect(s.client("claude-acme").onPrOpen).toBe("babysit-pr");
+    expect(s.client("claude-beta").onPrOpen).toBe("acme:pr-watch_2");
+  });
+
+  it("AC-ACCOUNT-READ: no key, `{ skill: null }`, `{}`, no entry: null", async () => {
+    settings({ clients: { claude: {}, "claude-acme": { onPrOpen: { skill: null } }, "claude-beta": { onPrOpen: {} } } });
+    const s = await readClientSettings();
+    for (const account of ["claude", "claude-acme", "claude-beta", "claude-gama"]) expect(s.client(account).onPrOpen, account).toBeNull();
+  });
+
+  it("AC-ACCOUNT-READ: a skill name that could change the prompt, or a value of the wrong type, is null", async () => {
+    const bad: unknown[] = [...BAD_NAMES, 42, true, ["pr-babysit"], { name: "pr-babysit" }];
+    settings({ clients: Object.fromEntries(bad.map((skill, i) => [`claude-${i}`, { onPrOpen: { skill } }])) });
+    const s = await readClientSettings();
+    bad.forEach((v, i) => expect(s.client(`claude-${i}`).onPrOpen, JSON.stringify(v)).toBeNull());
+  });
+
+  it("AC-ACCOUNT-READ: onPrOpen that is not an object is null", async () => {
+    settings({ clients: { claude: { onPrOpen: "pr-babysit" }, "claude-acme": { onPrOpen: ["pr-babysit"] }, "claude-beta": { onPrOpen: null } } });
+    const s = await readClientSettings();
+    for (const account of ["claude", "claude-acme", "claude-beta"]) expect(s.client(account).onPrOpen, account).toBeNull();
+  });
+});
+
+describe("ACCOUNT-SKILL: postPrSkill(account, repo), the rule a Lead gets", () => {
+  // claude-acme has a skill; claude-beta has no key (legacy fallback); claude has an explicit none.
+  beforeEach(() =>
+    settings({
+      clients: {
+        "claude-acme": { repos: ["~/www/app-alfa"], onPrOpen: { skill: "babysit-pr" } },
+        "claude-beta": { repos: ["~/www/app-beta"], maxParallel: 2 },
+        claude: { repos: ["~/www/app-gama"], onPrOpen: { skill: null } },
+        "claude-empty": { onPrOpen: {} },
+        "claude-bad": { onPrOpen: { skill: "Babysit PR" } },
+      },
+      repos: {
+        "app-alfa": { onPrOpen: { skill: "acme-release-notes" } },
+        "app-beta": { onPrOpen: { skill: "pr-babysit" } },
+        "app-gama": { onPrOpen: { skill: "pr-babysit" } },
+        "app-delta": { onPrOpen: { skill: "pr babysit" } },
+      },
+    }),
+  );
+
+  it("AC-POSTPR-ACCOUNT: an account with a skill gives it, over the repo's legacy value", async () => {
+    const s = await readClientSettings();
+    expect(s.postPrSkill("claude-acme", "/Users/dev/www/app-alfa")).toBe("babysit-pr");
+    expect(s.postPrSkill("claude-acme", "/Users/dev/www/app-beta")).toBe("babysit-pr");
+  });
+
+  it("AC-POSTPR-LEGACY: an account with NO onPrOpen key falls back to the repo's legacy value, from any spelling of the path", async () => {
+    const s = await readClientSettings();
+    for (const repo of ["/Users/dev/www/app-beta", "~/www/app-beta", "/Users/dev/www/app-beta/", "app-beta"]) expect(s.postPrSkill("claude-beta", repo), repo).toBe("pr-babysit");
+    // an account that is not in the file has no key either
+    expect(s.postPrSkill("claude-gama", "/Users/dev/www/app-gama")).toBe("pr-babysit");
+  });
+
+  it("AC-POSTPR-LEGACY: no fallback value: a repo without one, or with a name the rule refuses, gives null", async () => {
+    const s = await readClientSettings();
+    expect(s.postPrSkill("claude-beta", "/Users/dev/www/app-epsilon")).toBeNull();
+    expect(s.postPrSkill("claude-beta", "/Users/dev/www/app-delta")).toBeNull();
+  });
+
+  it("AC-POSTPR-NONE: an account with `{ skill: null }` never falls back", async () => {
+    const s = await readClientSettings();
+    expect(s.postPrSkill("claude", "/Users/dev/www/app-gama")).toBeNull();
+    expect(s.postPrSkill("claude", "/Users/dev/www/app-alfa")).toBeNull();
+  });
+
+  it("AC-POSTPR-NONE: an account with the key but no valid skill (`{}`, or a refused name) never falls back", async () => {
+    const s = await readClientSettings();
+    expect(s.client("claude-bad").onPrOpen).toBeNull();
+    for (const account of ["claude-empty", "claude-bad"]) expect(s.postPrSkill(account, "/Users/dev/www/app-gama"), account).toBeNull();
+  });
+
+  it("AC-POSTPR-ACCOUNT: an invalid account skill name is ignored, for every name the rule refuses", async () => {
+    settings({ clients: Object.fromEntries(BAD_NAMES.map((skill, i) => [`claude-${i}`, { onPrOpen: { skill } }])), repos: { "app-gama": { onPrOpen: { skill: "pr-babysit" } } } });
+    const s = await readClientSettings();
+    BAD_NAMES.forEach((v, i) => expect(s.postPrSkill(`claude-${i}`, "/Users/dev/www/app-gama"), JSON.stringify(v)).toBeNull());
+  });
+
+  it("names of Object.prototype are neither accounts nor repos", async () => {
+    const s = await readClientSettings();
+    for (const name of ["__proto__", "constructor", "toString"]) {
+      expect(s.postPrSkill(name, `/Users/dev/www/${name}`), name).toBeNull();
+      expect(s.client(name).onPrOpen, name).toBeNull();
+    }
+  });
+
+  it("a missing or broken file: null, never throws, and the file is left as it is", async () => {
+    for (const text of [undefined, "{ clients: ", "[]", "null"]) {
+      settings(text);
+      const s = await readClientSettings();
+      expect(s.postPrSkill("claude-acme", "/Users/dev/www/app-alfa"), String(text)).toBeNull();
+      expect(s.client("claude-acme").onPrOpen).toBeNull();
+      if (text !== undefined) expect(readFileSync(join(W, "settings.json"), "utf8")).toBe(text);
+    }
   });
 });
 

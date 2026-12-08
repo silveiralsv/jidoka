@@ -30,7 +30,7 @@ function ctx(): Ctx {
     readStates: () => readStates(),
     updateState: vi.fn(async () => {}),
     clientOf: (repo: string | null) => (repo === ALFA ? "claude-acme" : null),
-    onPrOpen: () => null,
+    postPrSkill: () => null,
     sessionEnvFrom: async () => ({}),
     listAccounts: async () => [{ name: "claude-acme", configDir: "/Users/dev/.claude-acme" }],
     findSession: vi.fn(async () => null),

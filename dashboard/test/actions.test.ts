@@ -1,7 +1,8 @@
 // JIDOKA-ENXUTO UI-PLAN (P8, P11, P12) · app/actions.ts: the server actions (thin: headers from next/headers, coerce
 // the input, one log line with the result and lengths only).
-// - New actions: planLink, resolvePlanLink, saveClientSettings, saveRepoSkillSetting, saveLinearTokenSetting,
-//   clearLinearTokenSetting. Each takes one object (contract fixed).
+// - New actions: planLink, resolvePlanLink, saveClientSettings, saveLinearTokenSetting, clearLinearTokenSetting. Each
+//   takes one object (contract fixed). ACCOUNT-SKILL: saveRepoSkillSetting is removed; saveClientSettings carries
+//   `onPrOpen` (a skill name or null) to saveClient.
 // - AC29: built from the module's own exports, with the allow-list exactly ["setLanguage"]: every other export returns
 //   `{ error: "forbidden" }` for the three non-owner request shapes of lib/auth.ts, with zero runner calls, zero fetch
 //   calls and zero file writes.
@@ -9,7 +10,7 @@
 //   query string.
 // next/headers is mocked; the `@/` imports of the file are mapped to the real modules (vitest has no `@/` alias).
 // Everything lives in a temp folder; fetch is a stub; hc and herdr-app go through a recording runner.
-import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -45,7 +46,7 @@ const NON_OWNERS: [string, Record<string, string>][] = [
   ["another tailscale-* header without a login", { "tailscale-user-name": "Alex", host: "127.0.0.1:4400" }],
   ["a non-local host without Tailscale headers", { host: "dashboard-host.tail00000.ts.net" }],
 ];
-const NEW_ACTIONS = ["planLink", "resolvePlanLink", "saveClientSettings", "saveRepoSkillSetting", "saveLinearTokenSetting", "clearLinearTokenSetting"];
+const NEW_ACTIONS = ["planLink", "resolvePlanLink", "saveClientSettings", "saveLinearTokenSetting", "clearLinearTokenSetting"];
 
 let root: string;
 let home: string;
@@ -60,6 +61,7 @@ const ANY = () => ({
   account: "claude-acme",
   repo: ALFA,
   skill: "pr-babysit",
+  onPrOpen: "pr-babysit",
   token: TOKEN,
   maxParallel: 2,
   autoIntake: true,
@@ -128,7 +130,7 @@ async function logged(fn: () => Promise<unknown>) {
 }
 
 describe("AC29: every action but setLanguage checks the identity first", () => {
-  it("app/actions.ts exports the six new actions", async () => {
+  it("app/actions.ts exports the five new actions", async () => {
     const m = await actions();
     for (const name of NEW_ACTIONS) expect(typeof m[name], name).toBe("function");
   });
@@ -221,6 +223,40 @@ describe("AC23: what the actions log", () => {
       suggestedAccount: null,
       children: null,
     });
+  });
+});
+
+// ---------- ACCOUNT-SKILL: the account's post-PR skill goes through saveClientSettings ----------
+
+describe("ACCOUNT-SKILL: saveClientSettings carries onPrOpen; saveRepoSkillSetting is gone", () => {
+  const saved = () => JSON.parse(readFileSync(join(W, "settings.json"), "utf8"));
+  beforeEach(() => writeFileSync(join(root, "skills", "pr-babysit", "SKILL.md"), "---\nname: pr-babysit\ndescription: Watch one open pull request until it merges.\n---\n"));
+
+  it("AC-REMOVED: app/actions.ts no longer exports saveRepoSkillSetting", async () => {
+    expect("saveRepoSkillSetting" in (await actions())).toBe(false);
+  });
+
+  it("AC-ACTION: the owner saves the account's skill: clients.<account>.onPrOpen = { skill }, nothing under repos, one log line", async () => {
+    const m = await actions();
+    const { result, lines } = await logged(() => m.saveClientSettings({ account: "claude-acme", onPrOpen: "pr-babysit" }));
+    expect(result).toEqual({ ok: true });
+    expect(saved()).toEqual({ clients: { "claude-acme": { onPrOpen: { skill: "pr-babysit" } } } });
+    expect(lines).toHaveLength(1);
+  });
+
+  it("AC-ACTION: onPrOpen null saves the explicit none, { skill: null }", async () => {
+    const m = await actions();
+    await logged(() => m.saveClientSettings({ account: "claude-acme", onPrOpen: "pr-babysit" }));
+    const { result } = await logged(() => m.saveClientSettings({ account: "claude-acme", onPrOpen: null }));
+    expect(result).toEqual({ ok: true });
+    expect(saved().clients["claude-acme"].onPrOpen).toEqual({ skill: null });
+  });
+
+  it("AC-ACTION: a skill that is not installed is unknown_skill; nothing written", async () => {
+    const m = await actions();
+    const { result } = await logged(() => m.saveClientSettings({ account: "claude-acme", onPrOpen: "acme-gone" }));
+    expect(result).toEqual({ error: "unknown_skill" });
+    expect(existsSync(join(W, "settings.json"))).toBe(false);
   });
 });
 

@@ -94,9 +94,10 @@ function deps(o: Opts = {}) {
   const shortcutTodo = vi.fn(async (token: string) => answer(shortcut[token]));
   const now = { value: T0 };
   const settings: ClientSettings = {
-    client: (a: string) => ({ repos: (o.repos ?? { "claude-acme": ["/Users/dev/www/app-alfa", "/Users/dev/www/app-beta"], "claude-beta": ["/Users/dev/www/app-beta"] })[a] ?? [], maxParallel: 3, autoIntake: false }),
+    client: (a: string) => ({ repos: (o.repos ?? { "claude-acme": ["/Users/dev/www/app-alfa", "/Users/dev/www/app-beta"], "claude-beta": ["/Users/dev/www/app-beta"] })[a] ?? [], maxParallel: 3, autoIntake: false, onPrOpen: null }),
     repoClient: new Map(),
     onPrOpen: () => null,
+    postPrSkill: () => null,
   };
   const d = {
     listAccounts: vi.fn(async () => ACCOUNTS),

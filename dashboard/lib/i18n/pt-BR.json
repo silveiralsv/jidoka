@@ -297,9 +297,9 @@
     "title": "Configurações",
     "onPrOpen": {
       "title": "Quando uma PR abrir",
-      "hint": "O chat do ticket roda esta skill logo depois de abrir a PR.",
+      "hint": "Para todo repo deste client: o chat do ticket roda esta skill logo depois de abrir a PR.",
       "none": "Nada · só avisa",
-      "empty": "Nenhum repositório nesta conta."
+      "legacy": "Ainda com um valor antigo por repo: {repos}. Uma escolha aqui substitui esse valor."
     },
     "saved": "Salvo",
     "account": {
@@ -369,7 +369,6 @@
       "unknown_account": "Esta conta não existe neste Mac. Recarregue a página.",
       "bad_input": "Valor inválido.",
       "unknown_skill": "Esta skill não está instalada. Recarregue a página.",
-      "unknown_repo": "Este repositório não é de nenhum client. Recarregue a página.",
       "linear_auth": "O Linear recusou este token.",
       "linear_unavailable": "O Linear não respondeu. Tente de novo em um minuto.",
       "shortcut_auth": "O Shortcut recusou este token.",

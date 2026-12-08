@@ -1,8 +1,9 @@
 // The one reader and writer of settings.json for the client model: `clients.<account>.{repos[], maxParallel,
-// autoIntake}` and each repo's post-PR skill, `repos.<basename>.onPrOpen.skill`; and the Settings page's view of each
-// account, with its Linear and Shortcut tokens (lib/secrets.ts). A read never throws: a missing or broken file, or a value of the
-// wrong type, gives the defaults. A write is refused on a broken file, which is never overwritten. No write tells any
-// session: the scheduler and the Leads read the file.
+// autoIntake, onPrOpen.skill}` (the post-PR skill of every repo of the client), and, read only, the older per-repo
+// `repos.<basename>.onPrOpen.skill`; and the Settings page's view of each account, with its Linear and Shortcut tokens
+// (lib/secrets.ts). A read never throws: a missing or broken file, or a value of the wrong type, gives the defaults. A
+// write is refused on a broken file, which is never overwritten. No write tells any session: the scheduler and the
+// Leads read the file.
 import { statSync } from "node:fs";
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -25,11 +26,12 @@ import {
 import { createShortcut, ShortcutError } from "./shortcut";
 import { readStates } from "./sources/states";
 
-export type Client = { repos: string[]; maxParallel: number; autoIntake: boolean };
+export type Client = { repos: string[]; maxParallel: number; autoIntake: boolean; onPrOpen: string | null };
 export type ClientSettings = {
   client: (account: string) => Client;
   repoClient: Map<string, string>; // normalized repo path -> account
-  onPrOpen: (repo: string) => string | null;
+  onPrOpen: (repo: string) => string | null; // the older per-repo value only
+  postPrSkill: (account: string, repo: string) => string | null; // the skill a Lead of this account and repo runs
 };
 export type Skill = { name: string; description: string };
 type RequestHeaders = Headers | Record<string, string>;
@@ -46,6 +48,7 @@ export const normRepo = (repo: string) => expandHome(repo).replace(/\/+$/, "");
 
 // The skill goes into the Lead's prompt: a plain or plugin skill name, nothing else.
 const SKILL = /^[a-z0-9][a-z0-9:_-]*$/;
+const skillOf = (onPrOpen: Obj) => (typeof onPrOpen.skill === "string" && SKILL.test(onPrOpen.skill) ? onPrOpen.skill : null);
 
 export async function readClientSettings(): Promise<ClientSettings> {
   let file: unknown = null;
@@ -63,18 +66,19 @@ export async function readClientSettings(): Promise<ClientSettings> {
       repos: Array.isArray(c.repos) ? c.repos.filter((r): r is string => typeof r === "string") : [],
       maxParallel: typeof n === "number" && Number.isInteger(n) && n > 0 ? n : 3,
       autoIntake: c.autoIntake === true,
+      onPrOpen: skillOf(own(c, "onPrOpen")),
     };
   };
+  const onPrOpen = (repo: string) => skillOf(own(own(repos, basename(repo)), "onPrOpen"));
   const repoClient = new Map<string, string>();
   for (const account of Object.keys(clients)) for (const r of client(account).repos) repoClient.set(normRepo(r), account);
 
   return {
     client,
     repoClient,
-    onPrOpen: (repo) => {
-      const skill = own(own(repos, basename(repo)), "onPrOpen").skill;
-      return typeof skill === "string" && SKILL.test(skill) ? skill : null;
-    },
+    onPrOpen,
+    // The account's skill; only an account with no `onPrOpen` key at all falls back to the repo's older value.
+    postPrSkill: (account, repo) => (Object.hasOwn(own(clients, account), "onPrOpen") ? client(account).onPrOpen : onPrOpen(repo)),
   };
 }
 
@@ -155,9 +159,9 @@ export async function writeAtomic(path: string, text: string) {
 
 // ---------- writes ----------
 
-export type SaveError = "forbidden" | "unknown_account" | "bad_input" | "invalid_settings" | "unknown_skill" | "unknown_repo";
+export type SaveError = "forbidden" | "unknown_account" | "bad_input" | "invalid_settings" | "unknown_skill";
 
-// ponytail: one write at a time in this process (saveClient and saveRepoSkill share it); another process writing
+// ponytail: one write at a time in this process (every saveClient shares it); another process writing
 // settings.json at the same moment can still lose an update (a lock file if a second writer appears).
 let queue: Promise<unknown> = Promise.resolve();
 
@@ -195,18 +199,24 @@ function repoPath(v: unknown, saved: string[]): string | null {
   }
 }
 
-// Changes only the given fields of `clients.<account>`; every other key of the file stays.
+// Changes only the given fields of `clients.<account>`; every other key of the file stays (`repos` too). `onPrOpen`: an
+// installed skill, or null for none.
 export async function saveClient(input: {
   account: string;
   maxParallel?: number;
   autoIntake?: boolean;
   repos?: string[];
+  onPrOpen?: string | null;
   headers: RequestHeaders;
 }): Promise<{ ok: true } | { error: SaveError }> {
   if (!canSend(input.headers)) return { error: "forbidden" };
   if (!(await isAccount(input.account))) return { error: "unknown_account" };
   const fields: Obj = {};
-  const { maxParallel: n, autoIntake, repos } = input;
+  const { maxParallel: n, autoIntake, repos, onPrOpen: skill } = input;
+  if (skill !== undefined) {
+    if (skill !== null && (typeof skill !== "string" || !(await readSkills()).some((s) => s.name === skill))) return { error: "unknown_skill" };
+    fields.onPrOpen = { skill };
+  }
   if (n !== undefined) {
     if (typeof n !== "number" || !Number.isInteger(n) || n < 1 || n > 10) return { error: "bad_input" };
     fields.maxParallel = n;
@@ -226,21 +236,6 @@ export async function saveClient(input: {
   return update((file) => {
     const clients = own(file, "clients");
     return { ...file, clients: { ...clients, [input.account]: { ...own(clients, input.account), ...fields } } };
-  });
-}
-
-// Writes `repos.<basename>.onPrOpen.skill` (AC22): an installed skill, or null for the default (the Lead only warns).
-export async function saveRepoSkill(input: { repo: string; skill: string | null; headers: RequestHeaders }): Promise<{ ok: true } | { error: SaveError }> {
-  if (!canSend(input.headers)) return { error: "forbidden" };
-  const { skill } = input;
-  if (skill !== null && (typeof skill !== "string" || !(await readSkills()).some((s) => s.name === skill))) return { error: "unknown_skill" };
-  const repo = typeof input.repo === "string" ? normRepo(input.repo) : "";
-  if (!repo || !(await knownRepos()).includes(repo)) return { error: "unknown_repo" };
-  const name = basename(repo);
-  return update((file) => {
-    const repos = own(file, "repos");
-    const entry = own(repos, name);
-    return { ...file, repos: { ...repos, [name]: { ...entry, onPrOpen: { ...own(entry, "onPrOpen"), skill } } } };
   });
 }
 
@@ -321,14 +316,17 @@ export type AccountSettings = {
   name: string;
   maxParallel: number;
   autoIntake: boolean;
-  repos: { path: string; name: string; skill: string | null }[];
+  repos: { path: string; name: string }[];
   saved: string[]; // the repos of its settings entry: the ones a save can remove; the first gets the auto intake
+  // The saved skill (kept even when it is not installed any more); `legacy`: the repos still on an older per-repo value,
+  // only while nothing is saved for the account.
+  onPrOpen: { skill: string | null; legacy: { repo: string; skill: string }[] };
   linear: TokenStatus;
   shortcut: TokenStatus;
 };
 
 // Per account of this machine (listAccounts order): its settings, the repos it runs (its settings repos, then the state
-// files' repos repoAccounts gives it) with each one's post-PR skill, and its tokens' status; and the installed skills.
+// files' repos repoAccounts gives it), its post-PR skill, and its tokens' status; and the installed skills.
 // Reads only.
 export async function getClientSettings(): Promise<{ accounts: AccountSettings[]; skills: Skill[] }> {
   const [accounts, settings, clientOf, states, skills] = await Promise.all([listAccounts(), readClientSettings(), repoAccounts(), readStates(), readSkills()]);
@@ -343,8 +341,16 @@ export async function getClientSettings(): Promise<{ accounts: AccountSettings[]
           name,
           maxParallel: c.maxParallel,
           autoIntake: c.autoIntake,
-          repos: paths.map((path) => ({ path, name: basename(path), skill: settings.onPrOpen(path) })),
+          repos: paths.map((path) => ({ path, name: basename(path) })),
           saved,
+          onPrOpen: {
+            skill: c.onPrOpen,
+            // With no skill saved, postPrSkill is the repo's older value only when the account has no `onPrOpen` key.
+            legacy: c.onPrOpen ? [] : paths.flatMap((path) => {
+              const skill = settings.postPrSkill(name, path);
+              return skill ? [{ repo: basename(path), skill }] : [];
+            }),
+          },
           linear: await linearTokenStatus(name),
           shortcut: await shortcutTokenStatus(name),
         };

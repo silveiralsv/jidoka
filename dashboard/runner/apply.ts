@@ -22,7 +22,7 @@ export type ApplyCtx = {
   readStates: () => Promise<State[]>;
   updateState: typeof updateState;
   clientOf: (repo: string | null) => string | null;
-  onPrOpen: (repo: string) => string | null; // the repo's saved post-PR skill
+  postPrSkill: (account: string, repo: string) => string | null; // the post-PR skill of the client's repos
   sessionEnvFrom: (client: string) => Promise<Record<string, string[]>>; // the commands that set the client's session variables
   listAccounts: () => Promise<Account[]>;
   findSession: typeof findSession;
@@ -105,7 +105,7 @@ async function startLead(ticket: string, ctx: ApplyCtx) {
         type: s.type,
         repo,
         worktree: wt,
-        postPrSkill: ctx.onPrOpen(repo),
+        postPrSkill: ctx.postPrSkill(client, repo),
       }),
     });
   } catch (e) {

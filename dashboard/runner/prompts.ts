@@ -1,6 +1,6 @@
 // The briefs of the sessions the jidoka opens. The Planner and the Lead report only through the state file.
 
-// The Lead's brief. `Post-PR skill:` only when the repo has a saved one.
+// The Lead's brief. `Post-PR skill:` only when the Lead's client has one (settings.json postPrSkill).
 export function leadPrompt(o: {
   ticket: string;
   stateFile: string;

@@ -78,7 +78,7 @@ flowchart LR
 
 Steps 1–4 belong to the Planner. Steps 5–9 belong to the Lead. Evidence goes to `<workflows>/<TICKET>/evidences`, outside every repository.
 
-After the pull request opens, the Lead runs the skill saved for its repository in Configurações, or waits with [`pr-watch.sh`](./skills/orchestrated-development/pr-watch.sh). That script is read-only and wakes the Lead only when the pull request changes.
+After the pull request opens, the Lead runs the skill saved for its client in Configurações, or waits with [`pr-watch.sh`](./skills/orchestrated-development/pr-watch.sh). That script is read-only and wakes the Lead only when the pull request changes.
 
 ### Goal and plan in Obsidian
 

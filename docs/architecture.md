@@ -98,7 +98,7 @@ the `lib/sources/` modules read the raw data.
 | `lib/chats.ts` | The chats: every live Claude terminal of this machine, its messages (from the transcript), sending a message, and opening a new chat. |
 | `lib/intake.ts` | A new work order and its Planner, for "Planejar" and for the auto-intake watch. |
 | `lib/plan-link.ts` | What a pasted link is: the ticket, the title, and the client it suggests. |
-| `lib/client-settings.ts` | The one reader and writer of `<workflows>/settings.json`: the clients and the post-PR skill of each repository. |
+| `lib/client-settings.ts` | The one reader and writer of `<workflows>/settings.json`: the clients and the post-PR skill of each client. |
 | `lib/secrets.ts` | The one module that touches the Linear token file. |
 | `lib/linear.ts` | Read-only calls to the Linear API with a client's token. |
 | `lib/notifications.ts` | The Notificações page: the Linear notifications of each client. |
@@ -245,7 +245,7 @@ shows. With no token, the session starts without the variable.
 | `<TICKET>/state.md` | the sessions, the dashboard, the scheduler | the work order (section 1) |
 | `<TICKET>/goal.md`, `plan.md` | the Planner | the finish line and the plan, or links into the vault |
 | `<TICKET>/evidences/` | the evidence verifier | screenshots and logs |
-| `settings.json` | Configurações | `clients.<account>.{repos, maxParallel, autoIntake}` and `repos.<repo>.onPrOpen.skill` |
+| `settings.json` | Configurações | `clients.<account>.{repos, maxParallel, autoIntake, onPrOpen.skill}` (an older `repos.<repo>.onPrOpen.skill` is read only) |
 | `.runner/lock` | the scheduler | the pid of the scheduler that runs |
 | `.runner/spaces.json` | the scheduler, "Planejar" | the Herdr space of each root work order |
 | `.runner/runner.log` | the LaunchAgent | one line per action and per error |

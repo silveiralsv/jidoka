@@ -138,7 +138,7 @@ async function realCtx(dryRun: boolean, log: (line: string) => void): Promise<Ru
     readStates,
     updateState,
     clientOf,
-    onPrOpen: settings.onPrOpen,
+    postPrSkill: settings.postPrSkill,
     sessionEnvFrom,
     listAccounts,
     findSession,

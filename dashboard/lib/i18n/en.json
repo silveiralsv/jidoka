@@ -297,9 +297,9 @@
     "title": "Settings",
     "onPrOpen": {
       "title": "When a PR opens",
-      "hint": "The ticket's chat runs this skill right after it opens the PR.",
+      "hint": "For every repo of this client: the ticket's chat runs this skill right after it opens the PR.",
       "none": "Nothing · only warns",
-      "empty": "No repository in this account."
+      "legacy": "Still on an older per-repo value: {repos}. A choice here replaces it."
     },
     "saved": "Saved",
     "account": {
@@ -369,7 +369,6 @@
       "unknown_account": "This account does not exist on this Mac. Reload the page.",
       "bad_input": "Invalid value.",
       "unknown_skill": "This skill is not installed. Reload the page.",
-      "unknown_repo": "This repository belongs to no client. Reload the page.",
       "linear_auth": "Linear refused this token.",
       "linear_unavailable": "Linear did not answer. Try again in a minute.",
       "shortcut_auth": "Shortcut refused this token.",

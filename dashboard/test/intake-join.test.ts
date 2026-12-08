@@ -226,7 +226,7 @@ describe("a joined child, read back by the scheduler", () => {
       readStates: () => readStates(),
       updateState: vi.fn(async () => {}),
       clientOf: (repo: string | null) => (repo === BETA ? "claude-acme" : null),
-      onPrOpen: vi.fn(() => null),
+      postPrSkill: vi.fn(() => null),
       sessionEnvFrom: vi.fn(async () => ({})),
       listAccounts: async () => ACCOUNTS,
       findSession: vi.fn(async () => null),

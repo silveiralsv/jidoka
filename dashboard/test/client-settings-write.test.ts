@@ -2,9 +2,11 @@
 // - `saveClient({ account, maxParallel?, autoIntake?, repos?, headers })` -> `{ ok: true } | { error: "forbidden" |
 //   "unknown_account" | "bad_input" | "invalid_settings" }`: changes only the given fields of `clients.<account>`;
 //   settings.json is written atomically, every unknown key kept, one write at a time in the process.
-// - `saveRepoSkill({ repo, skill, headers })` -> writes `repos.<basename>.onPrOpen.skill` (AC22), refuses an
-//   uninstalled skill (`unknown_skill`) and a repo no client and no state file names (`unknown_repo`, contract fixed);
-//   tells no session (zero runner calls).
+// - ACCOUNT-SKILL: `saveClient({ ..., onPrOpen: <skill> | null })` writes `clients.<account>.onPrOpen = { skill }`
+//   (owner only, `unknown_skill` for a skill that is not installed, null = none); it never writes or deletes anything
+//   under `repos`. `saveRepoSkill` is removed. `getClientSettings()` gives each account
+//   `onPrOpen: { skill, legacy: { repo: <basename>, skill }[] }` (legacy only while the account has no `onPrOpen` key)
+//   and no `repos[].skill`.
 // - `saveLinearToken({ account, token, headers }, deps?)`: forbidden first, then `viewer()` of the injected
 //   `createLinear` validates the token; stores token + workspace; returns `{ ok, workspace, last4 }`, never the token.
 //   `clearLinearToken({ account, headers })`.
@@ -222,20 +224,20 @@ describe("saveClient", () => {
     const out = await Promise.all([
       m.saveClient({ account: "claude-acme", autoIntake: false, headers: LOCAL } as never),
       m.saveClient({ account: "claude-beta", maxParallel: 5, headers: LOCAL } as never),
-      m.saveRepoSkill({ repo: BETA, skill: "pr-babysit", headers: LOCAL } as never),
+      m.saveClient({ account: "claude", onPrOpen: "pr-babysit", headers: LOCAL } as never),
     ]);
     expect(out).toEqual([{ ok: true }, { ok: true }, { ok: true }]);
     const s = readSaved();
     expect(s.clients["claude-acme"].autoIntake).toBe(false);
     expect(s.clients["claude-beta"].maxParallel).toBe(5);
-    expect(s.repos["app-beta"].onPrOpen.skill).toBe("pr-babysit");
+    expect(s.clients.claude.onPrOpen).toEqual({ skill: "pr-babysit" });
   });
 
   it("the saved values are what readClientSettings reads", async () => {
     const m = await cs();
     await m.saveClient({ account: "claude-beta", maxParallel: 6, autoIntake: true, repos: ["~/www/app-beta"], headers: LOCAL } as never);
     const r = await m.readClientSettings();
-    expect(r.client("claude-beta")).toEqual({ repos: [BETA], maxParallel: 6, autoIntake: true });
+    expect(r.client("claude-beta")).toEqual({ repos: [BETA], maxParallel: 6, autoIntake: true, onPrOpen: null });
     expect(r.repoClient.get(BETA)).toBe("claude-beta");
   });
 
@@ -243,68 +245,121 @@ describe("saveClient", () => {
     await save({ autoIntake: false, maxParallel: 4, repos: [ALFA] });
     expect(runs).toEqual([]);
   });
+
+  it("safety net: no field at all, or only fields it does not know, is bad_input; nothing written", async () => {
+    const same = unchanged();
+    expect(await save({})).toEqual({ error: "bad_input" });
+    expect(await save({ note: "x", skill: "pr-babysit" })).toEqual({ error: "bad_input" });
+    same();
+  });
+
+  it("safety net: one bad field refuses the whole save; the good fields are not written either", async () => {
+    const same = unchanged();
+    expect(await save({ autoIntake: false, maxParallel: 0 })).toEqual({ error: "bad_input" });
+    expect(await save({ maxParallel: 4, repos: ["www/app-alfa"] })).toEqual({ error: "bad_input" });
+    same();
+  });
 });
 
-// ---------- saveRepoSkill ----------
+// ---------- ACCOUNT-SKILL: saveClient onPrOpen ----------
 
-describe("saveRepoSkill", () => {
-  const save = async (i: Record<string, unknown>) => (await cs()).saveRepoSkill({ repo: ALFA, skill: "pr-babysit", headers: LOCAL, ...i } as never);
+describe("ACCOUNT-SKILL: saveClient({ onPrOpen }) writes the account's post-PR skill", () => {
+  const save = async (i: Record<string, unknown>) => (await cs()).saveClient({ account: "claude-acme", onPrOpen: "pr-babysit", headers: LOCAL, ...i } as never);
 
+  // Forbidden is the first check today too; these pin that the new field goes through it.
   for (const [name, headers] of NON_OWNERS)
-    it(`AC29: forbidden for ${name}, nothing written, zero runner calls`, async () => {
+    it(`AC-WRITE-OWNER: forbidden for ${name}, nothing written, zero runner calls`, async () => {
       const same = unchanged();
       expect(await save({ headers })).toEqual({ error: "forbidden" });
       same();
       expect(runs).toEqual([]);
     });
 
-  it("AC22: writes repos.<basename>.onPrOpen.skill, keeps the entry's other keys and the file, and the Lead reads it", async () => {
+  it("AC-WRITE: writes clients.<account>.onPrOpen = { skill }; every other key of the file stays, `repos` exactly", async () => {
+    expect(await save({})).toEqual({ ok: true });
+    const want = INITIAL() as unknown as { clients: Record<string, Record<string, unknown>> };
+    want.clients["claude-acme"].onPrOpen = { skill: "pr-babysit" };
+    expect(readSaved()).toEqual(want);
+  });
+
+  it("AC-WRITE: the owner's Tailscale login passes", async () => {
+    expect(await save({ headers: OWNER })).toEqual({ ok: true });
+  });
+
+  it("AC-WRITE: the other client fields stay (maxParallel, autoIntake, repos, unknown keys), the other clients too", async () => {
     expect(await save({})).toEqual({ ok: true });
     const s = readSaved();
-    expect(s.repos["app-alfa"]).toMatchObject({ onPrOpen: { skill: "pr-babysit" }, note: "keep me" });
-    expect(s.repos["billing-service"]).toEqual({ onPrOpen: { skill: "acme-release-notes" } });
-    expect(s.clients).toEqual(INITIAL().clients);
-    expect(s.schema).toBe(2);
-    expect((await (await cs()).readClientSettings()).onPrOpen(ALFA)).toBe("pr-babysit");
+    expect(s.clients["claude-acme"]).toEqual({ repos: [ALFA], maxParallel: 2, autoIntake: true, note: "keep", onPrOpen: { skill: "pr-babysit" } });
+    expect(s.clients["claude-beta"]).toEqual({ repos: [BETA] });
   });
 
-  it("AC22: skill null puts the repo back on the default (the Lead only warns)", async () => {
-    expect(await save({ repo: GAMA, skill: null })).toEqual({ ok: true });
-    expect(readSaved().repos["app-gama"].onPrOpen).toEqual({ skill: null });
-    expect((await (await cs()).readClientSettings()).onPrOpen(GAMA)).toBeNull();
+  it("AC-WRITE-NONE: null clears it to { skill: null }, and the account then never falls back to a repo's value", async () => {
+    expect(await save({ onPrOpen: "acme-release-notes" })).toEqual({ ok: true });
+    expect(await save({ onPrOpen: null })).toEqual({ ok: true });
+    expect(readSaved().clients["claude-acme"].onPrOpen).toEqual({ skill: null });
+    expect(readSaved().repos).toEqual(INITIAL().repos);
+    const r = await (await cs()).readClientSettings();
+    expect(r.client("claude-acme").onPrOpen).toBeNull();
+    // app-gama still has the legacy value pr-babysit
+    expect(r.postPrSkill("claude-acme", GAMA)).toBeNull();
+    expect(r.onPrOpen(GAMA)).toBe("pr-babysit");
   });
 
-  it("AC22: zero runner calls: there is no CTO to tell", async () => {
+  it("AC-WRITE: the saved skill is what the reader and postPrSkill give, over a repo's legacy value", async () => {
+    expect(await save({ onPrOpen: "acme-release-notes" })).toEqual({ ok: true });
+    const r = await (await cs()).readClientSettings();
+    expect(r.client("claude-acme").onPrOpen).toBe("acme-release-notes");
+    expect(r.postPrSkill("claude-acme", GAMA)).toBe("acme-release-notes");
+    expect(r.postPrSkill("claude-acme", ALFA)).toBe("acme-release-notes");
+  });
+
+  it("AC-WRITE-SKILL: unknown_skill for a skill that is not installed, or a value that is not a string or null; nothing written", async () => {
+    const same = unchanged();
+    for (const onPrOpen of ["acme-gone", "", "../pr-babysit", "PR-Babysit", 7, true, ["pr-babysit"], { skill: "pr-babysit" }])
+      expect(await save({ onPrOpen }), JSON.stringify(onPrOpen)).toEqual({ error: "unknown_skill" });
+    same();
+  });
+
+  it("AC-WRITE-SKILL: a bad onPrOpen next to good fields writes none of them", async () => {
+    const same = unchanged();
+    expect(await save({ onPrOpen: "acme-gone", maxParallel: 5 })).toEqual({ error: "unknown_skill" });
+    same();
+  });
+
+  it("AC-WRITE: onPrOpen with other fields in one save: all land", async () => {
+    expect(await save({ maxParallel: 5, autoIntake: false })).toEqual({ ok: true });
+    expect(readSaved().clients["claude-acme"]).toMatchObject({ maxParallel: 5, autoIntake: false, onPrOpen: { skill: "pr-babysit" } });
+  });
+
+  it("AC-WRITE: unknown_account comes before the skill check; nothing written", async () => {
+    const same = unchanged();
+    expect(await save({ account: "claude-gama" })).toEqual({ error: "unknown_account" });
+    expect(await save({ account: "claude-gama", onPrOpen: "acme-gone" })).toEqual({ error: "unknown_account" });
+    same();
+  });
+
+  it("AC-WRITE-REPOS: never writes or deletes anything under `repos`: no file gives no `repos` key", async () => {
+    rmSync(file);
+    expect(await save({ account: "claude-beta" })).toEqual({ ok: true });
+    expect(readSaved()).toEqual({ clients: { "claude-beta": { onPrOpen: { skill: "pr-babysit" } } } });
+  });
+
+  it("AC-WRITE: invalid_settings: a broken file is never overwritten", async () => {
+    for (const text of ["{ repos: ", JSON.stringify({ repos: [] })]) {
+      writeSettings(text);
+      expect(await save({})).toEqual({ error: "invalid_settings" });
+      expect(readFileSync(file, "utf8")).toBe(text);
+    }
+  });
+
+  it("AC-WRITE: zero runner calls: there is no session to tell", async () => {
     await save({});
-    await save({ skill: null });
+    await save({ onPrOpen: null });
     expect(runs).toEqual([]);
   });
 
-  it("unknown_skill: not one of the installed skills; nothing written", async () => {
-    const same = unchanged();
-    for (const skill of ["acme-gone", "", "../pr-babysit", 7]) expect(await save({ skill }), String(skill)).toEqual({ error: "unknown_skill" });
-    same();
-  });
-
-  it("unknown_repo: a repo that no client and no state file names (contract fixed); nothing written", async () => {
-    const same = unchanged();
-    expect(await save({ repo: join(home, "www", "app-alfa-api") })).toEqual({ error: "unknown_repo" });
-    expect(await save({ repo: "/Users/dev/www/__proto__" })).toEqual({ error: "unknown_repo" });
-    same();
-  });
-
-  it("a repo known only from a state file is accepted (app-gama)", async () => {
-    expect(await save({ repo: GAMA })).toEqual({ ok: true });
-  });
-
-  it("invalid_settings: a broken file is never overwritten", async () => {
-    writeSettings("{ repos: ");
-    expect(await save({})).toEqual({ error: "invalid_settings" });
-    expect(readFileSync(file, "utf8")).toBe("{ repos: ");
-  });
-
-  it("the old per-repo writer is not extended: saveRepoSkill lives in lib/client-settings.ts", async () => {
-    expect(typeof (await cs()).saveRepoSkill).toBe("function");
+  it("AC-REMOVED: saveRepoSkill is no longer exported", async () => {
+    expect("saveRepoSkill" in (await cs())).toBe(false);
   });
 });
 
@@ -443,13 +498,49 @@ describe("getClientSettings", () => {
     expect(main).toMatchObject({ repos: [], maxParallel: 3, autoIntake: false });
   });
 
-  it("an account's repos: its settings repos plus the ones repoAccounts gives it from the state files, once each, with name and skill", async () => {
+  it("an account's repos: its settings repos plus the ones repoAccounts gives it from the state files, once each, with name (ACCOUNT-SKILL: no skill)", async () => {
     const [, acme, beta] = (await get()).accounts;
     expect(acme.repos.toSorted((a: { path: string }, b: { path: string }) => a.path.localeCompare(b.path))).toEqual([
-      { path: ALFA, name: "app-alfa", skill: null },
-      { path: GAMA, name: "app-gama", skill: "pr-babysit" },
+      { path: ALFA, name: "app-alfa" },
+      { path: GAMA, name: "app-gama" },
     ]);
-    expect(beta.repos).toEqual([{ path: BETA, name: "app-beta", skill: null }]);
+    expect(beta.repos).toEqual([{ path: BETA, name: "app-beta" }]);
+  });
+
+  it("AC-DATA-LEGACY: onPrOpen per account: nothing saved, and `legacy` lists the account's repos with a per-repo value", async () => {
+    const [main, acme, beta] = (await get()).accounts;
+    // app-alfa's legacy value is null and billing-service is no repo of any account: neither is listed.
+    expect(acme.onPrOpen).toEqual({ skill: null, legacy: [{ repo: "app-gama", skill: "pr-babysit" }] });
+    expect(beta.onPrOpen).toEqual({ skill: null, legacy: [] });
+    expect(main.onPrOpen).toEqual({ skill: null, legacy: [] });
+  });
+
+  it("AC-DATA-LEGACY: `legacy` follows the order of the account's repos", async () => {
+    const s = readSaved();
+    s.repos["app-alfa"].onPrOpen.skill = "acme-release-notes";
+    writeSettings(s);
+    const acme = (await get()).accounts[1];
+    expect(acme.onPrOpen.legacy).toEqual(
+      acme.repos.flatMap((r: { name: string }) =>
+        r.name === "app-alfa" ? [{ repo: "app-alfa", skill: "acme-release-notes" }] : r.name === "app-gama" ? [{ repo: "app-gama", skill: "pr-babysit" }] : [],
+      ),
+    );
+    expect(acme.onPrOpen.legacy).toHaveLength(2);
+  });
+
+  it("AC-DATA: a saved skill: { skill, legacy: [] }; a saved none: { skill: null, legacy: [] }", async () => {
+    const m = await cs();
+    expect(await m.saveClient({ account: "claude-acme", onPrOpen: "acme-release-notes", headers: LOCAL } as never)).toEqual({ ok: true });
+    expect((await get()).accounts[1].onPrOpen).toEqual({ skill: "acme-release-notes", legacy: [] });
+    expect(await m.saveClient({ account: "claude-acme", onPrOpen: null, headers: LOCAL } as never)).toEqual({ ok: true });
+    expect((await get()).accounts[1].onPrOpen).toEqual({ skill: null, legacy: [] });
+  });
+
+  it("AC-DATA: a saved skill that is not installed any more is still given (the select keeps it)", async () => {
+    const s = readSaved();
+    s.clients["claude-acme"].onPrOpen = { skill: "acme-gone" };
+    writeSettings(s);
+    expect((await get()).accounts[1].onPrOpen).toEqual({ skill: "acme-gone", legacy: [] });
   });
 
   it("the installed skills, sorted by name, with their descriptions", async () => {

@@ -50,8 +50,10 @@ pnpm runner                    # the loop; Ctrl-C stops it after the pass in pro
 whose work order is `pr_open` takes no place. `clients.<account>.autoIntake` and `clients.<account>.repos`: the auto
 intake watch and the repos of the client; the Configurações page writes them.
 
-`repos.<repo basename>.onPrOpen.skill`: the skill a Lead runs when it opens a pull request, given as the `Post-PR skill:`
-line of its brief. It is read when the Lead starts: a skill saved later does not reach a Lead that already runs.
+`clients.<account>.onPrOpen.skill`: the skill a Lead of any repo of the client runs when it opens a pull request, given
+as the `Post-PR skill:` line of its brief (`null`: none). A client with no `onPrOpen` key at all still gives its Leads the
+older per-repo `repos.<repo basename>.onPrOpen.skill`, read only. It is read when the Lead starts: a skill saved later
+does not reach a Lead that already runs.
 
 ## LaunchAgent
 
