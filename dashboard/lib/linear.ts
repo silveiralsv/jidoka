@@ -1,6 +1,7 @@
 // Reads from the Linear GraphQL API with a personal API key: the key's user, its notifications, its unstarted issues,
-// and the issue or project behind a pasted URL. The queries and header rules are the verified ones of the P12
-// linear-contract.md. Read-only; nothing logs, and no error carries the token.
+// every open or recently done issue assigned to it, and the issue or project behind a pasted URL. The queries and header
+// rules are the verified ones of the P12 linear-contract.md (myTasks' filter aside, see qMyTasks). Read-only; nothing
+// logs, and no error carries the token.
 
 const API = "https://api.linear.app/graphql";
 
@@ -23,6 +24,19 @@ const Q_MY_TODO = `query MyTodo($first: Int!, $after: String) {
   issues(first: $first, after: $after, orderBy: updatedAt,
     filter: { assignee: { isMe: { eq: true } }, state: { type: { eq: "unstarted" } } }) {
     nodes { id identifier title url createdAt updatedAt state { name type } team { key } project { name } parent { identifier } }
+    pageInfo { hasNextPage endCursor }
+  }
+}`;
+// Every issue assigned to the key's user in an open state, or completed on or after `doneSince` (an ISO time, written
+// into the query so no variable type is assumed). Not in the verified contract: the `or`, `in` and `updatedAt: { gte }`
+// filters (Linear's documented filtering); an unknown field would answer bad_query.
+const qMyTasks = (doneSince: string) => `query MyTasks($first: Int!, $after: String) {
+  issues(first: $first, after: $after, orderBy: updatedAt,
+    filter: { assignee: { isMe: { eq: true } }, or: [
+      { state: { type: { in: ["triage", "backlog", "unstarted", "started"] } } },
+      { state: { type: { eq: "completed" } }, updatedAt: { gte: ${JSON.stringify(doneSince)} } }
+    ] }) {
+    nodes { id identifier title url updatedAt state { name type } team { key } project { name } parent { identifier } }
     pageInfo { hasNextPage endCursor }
   }
 }`;
@@ -60,6 +74,7 @@ export type Notification = {
   comment: string | null; // at most 280 characters, then …
 };
 export type TodoIssue = { id: string; identifier: string; title: string; url: string; team: string; project: string | null; parent: string | null; updatedAt: Date };
+export type LinearTask = Omit<TodoIssue, "updatedAt"> & { state: "backlog" | "todo" | "started" | "done"; stateName: string; updatedAt: Date };
 export type LinearRef = { kind: "issue"; workspace: string; identifier: string } | { kind: "project"; workspace: string; segment: string };
 export type Resolved =
   | { kind: "issue"; identifier: string; title: string; url: string; team: string; project: string | null; parent: string | null }
@@ -86,6 +101,11 @@ type NotificationNode = {
   projectUpdate?: { body: string } | null;
 };
 type IssueNode = { id: string; identifier: string; title: string; url: string; updatedAt: string; team: { key: string }; project: Named; parent: { identifier: string } | null };
+type TaskNode = IssueNode & { state: { name: string; type: string } };
+
+// The task state of a Linear state type; canceled and duplicate are none.
+const STATE: Record<string, LinearTask["state"]> = { triage: "backlog", backlog: "backlog", unstarted: "todo", started: "started", completed: "done" };
+const DAY = 86_400_000;
 
 const COMMENT_MAX = 280;
 // Cut at the last word boundary within 280 characters (a hard cut for one long word), then …
@@ -134,8 +154,8 @@ export function parseLinearUrl(text: string): LinearRef | null {
   return null;
 }
 
-export function createLinear(o: { token: string; fetch?: typeof fetch }) {
-  const { token } = o;
+export function createLinear(o: { token: string; fetch?: typeof fetch; now?: () => number }) {
+  const { token, now = Date.now } = o;
   const mask = (text: string) => (token ? text.replaceAll(token, "***") : text);
 
   async function gql<T>(query: string, variables: Record<string, unknown> = {}): Promise<T> {
@@ -174,6 +194,30 @@ export function createLinear(o: { token: string; fetch?: typeof fetch }) {
       throw e;
     });
 
+  // Every page of a query of my issues: one request per page of 50, at most 5 pages, so one call stays bounded.
+  async function myIssues<T>(query: string): Promise<T[]> {
+    const out: T[] = [];
+    let after: string | null = null;
+    for (let page = 0; page < 5; page++) {
+      const { issues }: { issues: Page<T> } = await gql(query, { first: 50, after });
+      out.push(...issues.nodes);
+      if (!issues.pageInfo.hasNextPage) break;
+      after = issues.pageInfo.endCursor;
+    }
+    return out;
+  }
+
+  const issue = (i: IssueNode): TodoIssue => ({
+    id: i.id,
+    identifier: i.identifier,
+    title: i.title,
+    url: i.url,
+    team: i.team.key,
+    project: i.project?.name ?? null,
+    parent: i.parent?.identifier ?? null,
+    updatedAt: new Date(i.updatedAt),
+  });
+
   return {
     async viewer(): Promise<Viewer> {
       const { viewer: v } = await gql<{ viewer: { id: string; name: string; email: string; organization: { name: string; urlKey: string } } }>(Q_VIEWER);
@@ -190,27 +234,20 @@ export function createLinear(o: { token: string; fetch?: typeof fetch }) {
         .map(notification);
     },
 
-    // The unstarted issues assigned to the key's user. At most 5 pages of 50, so one call stays bounded.
+    // The unstarted issues assigned to the key's user. At most 5 pages of 50.
     async myTodo(): Promise<TodoIssue[]> {
-      const out: TodoIssue[] = [];
-      let after: string | null = null;
-      for (let page = 0; page < 5; page++) {
-        const { issues }: { issues: Page<IssueNode> } = await gql(Q_MY_TODO, { first: 50, after });
-        for (const i of issues.nodes)
-          out.push({
-            id: i.id,
-            identifier: i.identifier,
-            title: i.title,
-            url: i.url,
-            team: i.team.key,
-            project: i.project?.name ?? null,
-            parent: i.parent?.identifier ?? null,
-            updatedAt: new Date(i.updatedAt),
-          });
-        if (!issues.pageInfo.hasNextPage) break;
-        after = issues.pageInfo.endCursor;
-      }
-      return out;
+      return (await myIssues<IssueNode>(Q_MY_TODO)).map(issue);
+    },
+
+    // Every issue assigned to the key's user (RF1): triage and backlog are backlog, unstarted todo, started started,
+    // completed done when updated on or after `doneSince` (default 14 days before now); canceled and duplicate never,
+    // archived never (Linear leaves them out). In the API's order. At most 5 pages of 50. Read-only.
+    async myTasks({ doneSince = new Date(now() - 14 * DAY) }: { doneSince?: Date } = {}): Promise<LinearTask[]> {
+      return (await myIssues<TaskNode>(qMyTasks(doneSince.toISOString()))).flatMap((i) => {
+        const state = Object.hasOwn(STATE, i.state.type) ? STATE[i.state.type] : null;
+        if (!state || (state === "done" && Date.parse(i.updatedAt) < doneSince.getTime())) return [];
+        return [{ ...issue(i), state, stateName: i.state.name }];
+      });
     },
 
     // The issue or project of a pasted URL; null for another URL or when Linear finds nothing.

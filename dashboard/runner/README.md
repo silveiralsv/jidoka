@@ -42,6 +42,7 @@ pnpm runner --once --dry-run   # what it would do now, as JSON lines; applies no
 pnpm runner --dry-run          # the same, on every pass
 pnpm runner --once             # one pass that applies its actions
 pnpm runner                    # the loop; Ctrl-C stops it after the pass in progress
+node --import tsx runner/list-tasks.ts [--rows]   # the task sync, read-only: counts per status and source
 ```
 
 ## Settings

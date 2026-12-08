@@ -2,8 +2,9 @@
 // - AC27 (RF16): no CTO path is left in the dashboard, the scheduler, the skills, the agents and bin/.
 // - AC30 (RNF2): the dashboard and bin/ never call a model.
 // - AC32 (RNF5): no real-looking token prefix anywhere in the repository.
-// - AC33 (RNF6): the raw `status:` words of a state.md are read in one module (lib/status.ts) and in the modules that
-//   implement the protocol on purpose; the screens never see a raw status.
+// - AC33 (RNF6): the raw `status:` words of a state.md are read in one module (lib/status.ts; JIDOKA-TASKS B2 adds
+//   lib/task-status.ts for the six task statuses) and in the modules that implement the protocol on purpose; the
+//   screens never see a raw status.
 // - RNF6: the CTO code is gone, not switched off: its files, its exports and the modules nothing imports any more.
 // Every allow-list entry names one file, what it may contain, and why. A new hit fails with its file and line.
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
@@ -217,6 +218,12 @@ const rawHits = (dirs: string[]) =>
 // The modules that read raw statuses on purpose, each with its reason.
 const AC33_ALLOW: Allow[] = [
   { file: "dashboard/lib/status.ts", line: /./, reason: "the one translation: statusOf() maps every raw value to one of the seven statuses" },
+  // JIDOKA-TASKS B2: the six task statuses, next to the seven above until the old pages go.
+  {
+    file: "dashboard/lib/task-status.ts",
+    line: /./,
+    reason: "the one task translation: taskStatusOf() maps every raw value and the tracker's state type to one of the six task statuses (or hides a cancelled task)",
+  },
   {
     file: "dashboard/lib/work-orders.ts",
     line: /./,

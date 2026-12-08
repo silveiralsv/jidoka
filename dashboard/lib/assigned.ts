@@ -6,6 +6,7 @@ import { listAccounts, type Account } from "./accounts";
 import { canSend } from "./auth";
 import { intakeRepo, readClientSettings, type ClientSettings } from "./client-settings";
 import { joinParent, planWorkOrder, type IntakeInput, type IntakeResult, type JoinResult } from "./intake";
+import { keptFor } from "./kept";
 import { createLinear, LinearError, type TodoIssue } from "./linear";
 import { findParent } from "./parent-match";
 import { linearToken, shortcutToken } from "./secrets";
@@ -47,18 +48,8 @@ const DEFAULTS: PlanDeps = {
 
 type Todo = TodoIssue | TodoStory;
 const NAME: Record<Tracker, string> = { linear: "Linear", shortcut: "Shortcut" };
-const KEEP_MS = 60_000;
 // The trackers' answers per account and tracker for a minute, shared by concurrent calls; a failed answer is dropped.
-const cache = new Map<string, { at: number; todo: Promise<Todo[]> }>();
-
-function todoOnce(key: string, now: number, ask: () => Promise<Todo[]>): Promise<Todo[]> {
-  const hit = cache.get(key);
-  if (hit && now - hit.at < KEEP_MS) return hit.todo;
-  const entry = { at: now, todo: ask() };
-  cache.set(key, entry);
-  entry.todo.catch(() => cache.get(key) === entry && cache.delete(key));
-  return entry.todo;
-}
+const todoOnce = keptFor<Todo[]>(60_000);
 
 // One account's Todo tickets, Linear's then Shortcut's, each with its tracker; null without a token. A failed tracker
 // is an error line "<Tracker> <kind>", never its message (it could quote a request).
@@ -72,7 +63,7 @@ async function todoOf(account: string, deps: AssignedDeps): Promise<{ todo: { tr
   const now = deps.now();
   const answers = await Promise.all(
     trackers.map(({ tracker, ask }) =>
-      todoOnce(`${tracker}\u0000${account}`, now, ask).then(
+      todoOnce(`${tracker}\u0000${account}`, now, ask).value.then(
         (list) => ({ todo: list.map((t) => ({ tracker, t })), error: null }),
         (e) => ({ todo: [], error: `${NAME[tracker]} ${e instanceof LinearError || e instanceof ShortcutError ? e.kind : "unavailable"}` }),
       ),

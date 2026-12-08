@@ -1,6 +1,7 @@
 // Reads from the Shortcut REST API v3 with a workspace API token: the token's member and workspace, its unstarted
-// stories, and the story or epic behind a pasted URL. The routes and header rules are the verified ones of the SHORTCUT
-// shortcut-contract.md. Read-only; nothing logs, and no error carries the token or a response body.
+// stories, every story it owns in an open state or recently done, and the story or epic behind a pasted URL. The routes
+// and header rules are the verified ones of the SHORTCUT shortcut-contract.md. Read-only; nothing logs, and no error
+// carries the token or a response body.
 
 const API = "https://api.app.shortcut.com/api/v3";
 
@@ -17,13 +18,31 @@ export class ShortcutError extends Error {
 
 export type Member = { id: string; name: string; workspace: { name: string; urlKey: string } };
 export type TodoStory = { identifier: string; title: string; url: string; updatedAt: Date | null; epic: string | null; parent: string | null };
+export type ShortcutTask = TodoStory & { state: "backlog" | "todo" | "started" | "done"; stateName: string | null };
 export type ShortcutRef = { kind: "story" | "epic"; workspace: string; id: string };
 export type Resolved =
   | { kind: "issue"; identifier: string; title: string; url: string; parent: string | null; epic: string | null }
   | { kind: "project"; name: string; url: string; identifier: string; issues: { identifier: string; title: string; url: string }[] };
 
-type Story = { id: number; name: string; app_url: string; updated_at: string | null; archived: boolean; epic_id?: number | null; parent_story_id?: number | null };
+type Story = {
+  id: number;
+  name: string;
+  app_url: string;
+  updated_at: string | null;
+  archived: boolean;
+  epic_id?: number | null;
+  parent_story_id?: number | null;
+  workflow_state_id?: number;
+  started?: boolean;
+  completed?: boolean;
+};
 type Epic = { id: number; name: string; app_url: string };
+type Workflow = { states: { id: number; name: string; type: string }[] };
+
+// The task state of a workflow state type (compared lowercase).
+const STATE: Record<string, ShortcutTask["state"]> = { backlog: "backlog", unstarted: "todo", started: "started", done: "done" };
+const stateOf = (type: string) => (Object.hasOwn(STATE, type.toLowerCase()) ? STATE[type.toLowerCase()] : undefined);
+const DAY = 86_400_000;
 
 const ticket = (s: Story) => ({ identifier: `sc-${s.id}`, title: s.name, url: s.app_url });
 // The work orders a story can join (lib/parent-match.ts). No parent_story_id field when the Sub-task feature is off.
@@ -47,7 +66,8 @@ export function parseShortcutUrl(text: string): ShortcutRef | null {
   return { kind, workspace, id };
 }
 
-export function createShortcut(o: { token: string; fetch?: typeof fetch }) {
+export function createShortcut(o: { token: string; fetch?: typeof fetch; now?: () => number }) {
+  const now = o.now ?? Date.now;
   async function call<T>(method: "GET" | "POST", path: string, body?: unknown): Promise<T> {
     let res: Response;
     try {
@@ -90,6 +110,16 @@ export function createShortcut(o: { token: string; fetch?: typeof fetch }) {
         throw e;
       }));
 
+  // The workspace's workflow states by id, asked once per client like the member: a story carries its state's id only.
+  let flows: Promise<Map<number, { name: string; state: ShortcutTask["state"] | undefined }>> | undefined;
+  const workflowStates = () =>
+    (flows ??= call<Workflow[]>("GET", "workflows")
+      .then((list) => new Map(list.flatMap((w) => w.states.map((st) => [st.id, { name: st.name, state: stateOf(st.type) }] as const))))
+      .catch((e) => {
+        flows = undefined;
+        throw e;
+      }));
+
   return {
     member,
 
@@ -98,6 +128,21 @@ export function createShortcut(o: { token: string; fetch?: typeof fetch }) {
       const { id } = await member();
       const stories = await call<Story[]>("POST", "stories/search", { owner_ids: [id], workflow_state_types: ["unstarted"], archived: false });
       return stories.filter((s) => !s.archived).map((s) => ({ ...ticket(s), updatedAt: s.updated_at ? new Date(s.updated_at) : null, ...parents(s) }));
+    },
+
+    // Every story the token's member owns (RF1), in the API's order: one search for the four state types, not archived.
+    // A done story counts only when updated on or after `doneSince` (default 14 days before now). A state the workflows
+    // did not list (added since they were asked) is read from the story's own flags, with no name. Read-only.
+    async myTasks({ doneSince = new Date(now() - 14 * DAY) }: { doneSince?: Date } = {}): Promise<ShortcutTask[]> {
+      const [{ id }, states] = await Promise.all([member(), workflowStates()]);
+      const stories = await call<Story[]>("POST", "stories/search", { owner_ids: [id], workflow_state_types: ["backlog", "unstarted", "started", "done"], archived: false });
+      return stories.flatMap((s) => {
+        const known = s.workflow_state_id === undefined ? undefined : states.get(s.workflow_state_id);
+        const state = known?.state ?? (s.completed ? "done" : s.started ? "started" : "todo");
+        const updatedAt = s.updated_at ? new Date(s.updated_at) : null;
+        if (s.archived || (state === "done" && !(updatedAt && updatedAt >= doneSince))) return [];
+        return [{ ...ticket(s), updatedAt, ...parents(s), state, stateName: known?.name ?? null }];
+      });
     },
 
     // The story or epic of a pasted URL; null for another URL or when Shortcut finds nothing.
