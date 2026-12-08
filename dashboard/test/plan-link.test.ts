@@ -35,6 +35,10 @@ function deps(resolved: unknown = ISSUE) {
     linearWorkspace: vi.fn(async (a: string) => WS[a] ?? null),
     linearToken: vi.fn(async (a: string) => TOKENS[a] ?? null),
     createLinear: vi.fn((o: { token: string }) => (void o, { resolveUrl, viewer: vi.fn(), notifications: vi.fn(), myTodo: vi.fn() })),
+    // SHORTCUT: no account has a saved Shortcut workspace in these tests.
+    shortcutWorkspace: vi.fn(async (a: string) => (void a, null)),
+    shortcutToken: vi.fn(async (a: string) => (void a, null)),
+    createShortcut: vi.fn((o: { token: string }) => (void o, { resolveUrl: vi.fn(), member: vi.fn(), myTodo: vi.fn() })),
     resolveUrl,
   };
 }
@@ -193,5 +197,24 @@ describe("resolveLink: bad_url", () => {
       const d = deps();
       expect(await resolve(url, d)).toEqual({ error: "bad_url" });
       for (const f of [d.createLinear, d.linearToken, d.linearWorkspace, d.listAccounts]) expect(f).not.toHaveBeenCalled();
+    });
+});
+
+// ---------- SHORTCUT safety net: Linear and loose URLs keep their behavior ----------
+
+describe("SHORTCUT safety net: resolveLink", () => {
+  it("a Linear URL never asks for a Shortcut token or client", async () => {
+    const d = deps();
+    expect(await resolve(ISSUE_URL, d)).toMatchObject({ ticket: "ACM-7120", kind: "issue", suggestedAccount: "claude-acme" });
+    expect(d.createShortcut).not.toHaveBeenCalled();
+    expect(d.shortcutToken).not.toHaveBeenCalled();
+  });
+
+  for (const url of ["http://app.shortcut.com/acme/story/101/fix-the-login", "https://app.shortcut.com.evil.example/acme/story/101/fix-the-login", "https://evil.example/app.shortcut.com/acme/story/101/fix-the-login"])
+    it(`${url} is not a Shortcut URL: the loose link of today, no Shortcut or Linear call`, async () => {
+      const d = deps();
+      expect(await resolve(url, d)).toEqual({ ticket: "fix-the-login", title: "fix the login", url, kind: "other", suggestedAccount: null, children: null });
+      expect(d.createShortcut).not.toHaveBeenCalled();
+      expect(d.createLinear).not.toHaveBeenCalled();
     });
 });

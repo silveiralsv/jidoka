@@ -3,7 +3,7 @@ import { cookies, headers } from "next/headers";
 import { toLocale } from "@/lib/i18n";
 import { canSend } from "@/lib/auth";
 import { openChat, sendToChat, type Quote } from "@/lib/chats";
-import { clearLinearToken, saveClient, saveLinearToken, saveRepoSkill } from "@/lib/client-settings";
+import { clearLinearToken, clearShortcutToken, saveClient, saveLinearToken, saveRepoSkill, saveShortcutToken } from "@/lib/client-settings";
 import { intakeDeps, planFromLink } from "@/lib/intake";
 import { resolveLink } from "@/lib/plan-link";
 import { answerAsk, approvePlan, pauseParent, requestChanges, resumeParent, stopPlan } from "@/lib/work-order-actions";
@@ -114,6 +114,23 @@ export async function clearLinearTokenSetting(input: { account: string }) {
   const account = str(input?.account);
   const result = await clearLinearToken({ account, headers: h });
   logSend(h, { setting: "linearToken", account, cleared: true }, result);
+  return result;
+}
+
+// The token goes to Shortcut (member) and to the secrets file; it never comes back and is never logged.
+export async function saveShortcutTokenSetting(input: { account: string; token: string }) {
+  const h = Object.fromEntries(await headers());
+  const account = str(input?.account);
+  const result = await saveShortcutToken({ account, token: str(input?.token), headers: h });
+  logSend(h, { setting: "shortcutToken", account }, asResult(result));
+  return result;
+}
+
+export async function clearShortcutTokenSetting(input: { account: string }) {
+  const h = Object.fromEntries(await headers());
+  const account = str(input?.account);
+  const result = await clearShortcutToken({ account, headers: h });
+  logSend(h, { setting: "shortcutToken", account, cleared: true }, result);
   return result;
 }
 

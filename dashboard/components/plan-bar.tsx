@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { workOrderHref } from "@/components/work-order-row";
 import type { PlanLink } from "@/lib/plan-link";
+import { parseShortcutUrl } from "@/lib/shortcut";
 import { cn } from "@/lib/utils";
 
 export type PlanAccount = { name: string; repos: string[]; week: number | null; workspace: string | null };
@@ -110,12 +111,13 @@ export function PlanBar({
   const suggested = link?.suggestedAccount ?? null;
   const elsewhere = suggested && account && suggested !== account;
   const workspace = accounts.find((a) => a.name === suggested)?.workspace;
+  const shortcut = !!link && !!parseShortcutUrl(link.url); // a Shortcut story or epic, else a Linear issue or project
   const what = !link
     ? null
     : link.kind === "project"
-      ? t(`planLink.project.${link.children === 1 ? "one" : "other"}`, { title: link.title, n: link.children ?? 0 })
+      ? t(`planLink.${shortcut ? "epic" : "project"}.${link.children === 1 ? "one" : "other"}`, { title: link.title, n: link.children ?? 0 })
       : link.kind === "issue"
-        ? t("planLink.issue", { ticket: link.ticket, title: link.title })
+        ? t(shortcut ? "planLink.story" : "planLink.issue", { ticket: link.ticket, title: link.title })
         : link.title;
   const week = (a: PlanAccount) => (a.week === null ? "–" : fmt.percent(a.week / 100));
   const locked = canEdit ? undefined : t("planLink.error.forbidden");

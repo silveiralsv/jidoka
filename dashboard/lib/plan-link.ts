@@ -1,9 +1,11 @@
 // What the "Planejar" input does with a pasted link: the ticket, title and URL of the work order, and the account the
-// link suggests. A Linear URL of a workspace saved with an account's token is resolved with that token (an issue, or a
-// project and its number of issues); any other http(s) URL becomes a loose work order named from its path. Reads only.
+// link suggests. A Linear or Shortcut URL of a workspace saved with an account's token of that tracker is resolved with
+// that token (a Linear issue or a Shortcut story; a Linear project or a Shortcut epic and its number of children); any
+// other http(s) URL becomes a loose work order named from its path (a Shortcut one keeps its sc-<id> ticket). Reads only.
 import type { Account } from "./accounts";
 import { LinearError, parseLinearUrl, type createLinear } from "./linear";
 import type { Workspace } from "./secrets";
+import { parseShortcutUrl, ShortcutError, type createShortcut } from "./shortcut";
 
 export type PlanLink = {
   ticket: string; // a safe folder name
@@ -13,13 +15,16 @@ export type PlanLink = {
   suggestedAccount: string | null;
   children: number | null; // a project's issues
 };
-export type PlanLinkError = "bad_url" | "not_found" | "linear_auth" | "linear_unavailable";
+export type PlanLinkError = "bad_url" | "not_found" | "linear_auth" | "linear_unavailable" | "shortcut_auth" | "shortcut_unavailable";
 
 export type LinkDeps = {
   listAccounts: () => Promise<Account[]>;
   linearWorkspace: (account: string) => Promise<Workspace | null>;
   linearToken: (account: string) => Promise<string | null>;
   createLinear: typeof createLinear;
+  shortcutWorkspace: (account: string) => Promise<Workspace | null>;
+  shortcutToken: (account: string) => Promise<string | null>;
+  createShortcut: typeof createShortcut;
 };
 
 const MAX_URL = 2000;
@@ -67,25 +72,31 @@ export async function resolveLink(url: string, deps: LinkDeps): Promise<PlanLink
   }
   if (u.protocol !== "https:" && u.protocol !== "http:") return { error: "bad_url" };
 
-  const ref = parseLinearUrl(url);
+  const lin = parseLinearUrl(url);
+  const sc = lin ? null : parseShortcutUrl(url);
+  const ref = lin ?? sc;
   if (!ref) return otherLink(u, url);
-  // The first account, in listAccounts order, whose saved workspace is the link's.
+  const loose = sc ? { ...otherLink(u, url), ticket: sc.kind === "story" ? `sc-${sc.id}` : `sc-epic-${sc.id}` } : otherLink(u, url);
+  // The first account, in listAccounts order, whose saved workspace of the link's tracker is the link's.
+  const savedWorkspace = sc ? deps.shortcutWorkspace : deps.linearWorkspace;
   let suggested: string | null = null;
   for (const a of await deps.listAccounts())
-    if ((await deps.linearWorkspace(a.name))?.urlKey === ref.workspace) {
+    if ((await savedWorkspace(a.name))?.urlKey === ref.workspace) {
       suggested = a.name;
       break;
     }
-  const token = suggested && (await deps.linearToken(suggested));
-  if (!token) return { ...otherLink(u, url), suggestedAccount: suggested };
+  const token = suggested && (await (sc ? deps.shortcutToken : deps.linearToken)(suggested));
+  if (!token) return { ...loose, suggestedAccount: suggested };
 
   try {
-    const r = await deps.createLinear({ token }).resolveUrl(url);
+    const r = sc ? await deps.createShortcut({ token }).resolveUrl(url) : await deps.createLinear({ token }).resolveUrl(url);
     if (!r) return { error: "not_found" };
-    return r.kind === "issue"
-      ? { ticket: r.identifier, title: r.title, url: r.url, kind: "issue", suggestedAccount: suggested, children: null }
-      : { ticket: projectTicket(r.name), title: r.name, url: r.url, kind: "project", suggestedAccount: suggested, children: r.issues.length };
+    if (r.kind === "issue") return { ticket: r.identifier, title: r.title, url: r.url, kind: "issue", suggestedAccount: suggested, children: null };
+    // A Shortcut epic has its own id (sc-epic-<id>); a Linear project is named from its title.
+    const ticket = "identifier" in r ? r.identifier : projectTicket(r.name);
+    return { ticket, title: r.name, url: r.url, kind: "project", suggestedAccount: suggested, children: r.issues.length };
   } catch (e) {
+    if (sc) return { error: e instanceof ShortcutError && e.kind === "auth" ? "shortcut_auth" : "shortcut_unavailable" };
     return { error: e instanceof LinearError && e.kind === "auth" ? "linear_auth" : "linear_unavailable" };
   }
 }

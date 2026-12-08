@@ -316,11 +316,28 @@
         "bad_input": "O token não pode ser vazio, ter espaços ou passar de 512 caracteres."
       }
     },
+    "shortcut": {
+      "label": "Token de API do Shortcut",
+      "hint": "O auto intake e os agentes usam este token",
+      "placeholder": "Cole o token de API (v3)",
+      "save": "Salvar",
+      "change": "Trocar",
+      "remove": "Remover",
+      "cancel": "Cancelar",
+      "noWorkspace": "workspace desconhecido",
+      "saved": "Salvo · workspace {workspace}",
+      "removed": "Token removido",
+      "permissions": "O arquivo de segredos pode ser lido por outros usuários, então foi ignorado. Rode chmod 600 nele.",
+      "broken": "O arquivo de segredos está quebrado, então foi ignorado. Conserte ou apague o arquivo.",
+      "error": {
+        "bad_input": "O token não pode ser vazio, ter espaços ou passar de 512 caracteres."
+      }
+    },
     "autoIntake": {
       "label": "Auto intake",
       "hint": "Pega os tickets Todo atribuídos a você",
       "on": "Planeja sozinho. Plano com nota 8 ou mais roda sem você.",
-      "needs": "Precisa de um token do Linear e de um repositório."
+      "needs": "Precisa de um token do Linear ou do Shortcut e de um repositório."
     },
     "maxParallel": {
       "label": "Chats em paralelo",
@@ -336,6 +353,9 @@
       "unknown_repo": "Este repositório não é de nenhum client. Recarregue a página.",
       "linear_auth": "O Linear recusou este token.",
       "linear_unavailable": "O Linear não respondeu. Tente de novo em um minuto.",
+      "shortcut_auth": "O Shortcut recusou este token.",
+      "shortcut_v4_token": "O Shortcut recusou este token. Ele começa com sct_, então parece um token v4: use um token de API v3 (legado).",
+      "shortcut_unavailable": "O Shortcut não respondeu. Tente de novo em um minuto.",
       "secrets_file": "Não deu para gravar o arquivo de segredos. Confira o arquivo e as permissões.",
       "invalid_settings": "O settings.json não é um JSON válido. Corrija o arquivo e salve de novo.",
       "network": "Não foi possível falar com o dashboard. Tente de novo."
@@ -379,15 +399,22 @@
       "other": "Projeto do Linear · {title} · {n} tickets"
     },
     "issue": "Ticket do Linear · {ticket} · {title}",
+    "story": "Story do Shortcut · {ticket} · {title}",
+    "epic": {
+      "one": "Epic do Shortcut · {title} · 1 story",
+      "other": "Epic do Shortcut · {title} · {n} stories"
+    },
     "otherWorkspace": "O link é do workspace {workspace}, de {suggested}. Você escolheu rodar em {account}.",
     "otherAccount": "O link é de {suggested}. Você escolheu rodar em {account}.",
     "noRepo": "{account} não tem repositório.",
     "addRepo": "Adicionar em Configurações",
     "error": {
       "bad_url": "Isto não é um link http(s) válido.",
-      "not_found": "O Linear não achou este ticket ou projeto com o token desta conta.",
+      "not_found": "Nenhum ticket ou projeto encontrado para este link com o token desta conta.",
       "linear_auth": "O Linear recusou o token da conta deste workspace. Troque o token em Configurações.",
       "linear_unavailable": "O Linear não respondeu. Tente de novo em um minuto.",
+      "shortcut_auth": "O Shortcut recusou o token da conta deste workspace. Troque o token em Configurações.",
+      "shortcut_unavailable": "O Shortcut não respondeu. Tente de novo em um minuto.",
       "bad_input": "O link não dá um ticket e um título válidos.",
       "unknown_account": "Esta conta não existe neste Mac. Recarregue a página.",
       "unknown_repo": "Este repositório não é de nenhum client. Adicione em Configurações.",
@@ -406,6 +433,7 @@
     },
     "workspace": "Linear · {name}",
     "noToken": "Esta conta não tem token do Linear.",
+    "shortcutOnly": "O Shortcut não tem notificações. Esta conta só tem token do Shortcut.",
     "auth": "O Linear recusou o token desta conta.",
     "unavailable": "O Linear não respondeu agora. A página tenta de novo em um minuto.",
     "toSettings": "Abrir Configurações",

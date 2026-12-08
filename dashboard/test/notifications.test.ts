@@ -57,6 +57,8 @@ function deps(o: { acme?: Notification[] | Error; beta?: Notification[] | Error 
       myTodo: vi.fn(),
       resolveUrl: vi.fn(),
     })),
+    // SHORTCUT: no account has a Shortcut token in these tests.
+    shortcutToken: vi.fn(async (a: string) => (void a, null)),
     readStates: vi.fn(async () => [wo("ACM-7120"), wo("ACM-7121", { folder: "ACM-7121-v2" }), wo("Quotes")]),
     now: () => clock,
     fetched,

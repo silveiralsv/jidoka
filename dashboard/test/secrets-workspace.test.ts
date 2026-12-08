@@ -9,6 +9,7 @@
 // Every token is fake; JIDOKA_SECRETS and HOME point into a temp folder. The module is loaded per test.
 import { chmodSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { realTmp } from "./runner-fixtures";
 
@@ -165,5 +166,75 @@ describe("no logs", () => {
     await s.setLinearToken("claude-acme", TOKEN, { name: "x\ny", urlKey: "acme" }).catch(() => {});
     await s.removeLinearToken("claude-acme");
     for (const spy of spies) expect(spy).not.toHaveBeenCalled();
+  });
+});
+
+// ---------- SHORTCUT safety net: the Linear part of the file keeps its behavior when the file also holds Shortcut maps ----------
+
+describe("SHORTCUT safety net: Linear writes and the Shortcut maps", () => {
+  const SC = "test-token-ccccccccMNOP";
+  const SC_WS = { name: "Acme", urlKey: "acme" };
+
+  it("setLinearToken keeps the shortcut and shortcutWorkspace maps exactly, for the same account and the others", async () => {
+    const shortcut = { "claude-acme": SC, claude: OTHER };
+    const shortcutWorkspace = { "claude-acme": SC_WS };
+    writeSecrets({ linear: { claude: OTHER }, shortcut, shortcutWorkspace });
+    await (await secrets()).setLinearToken("claude-acme", TOKEN, ACME);
+
+    const disk = onDisk();
+    expect(disk.shortcut).toEqual(shortcut);
+    expect(disk.shortcutWorkspace).toEqual(shortcutWorkspace);
+    expect(disk.linear).toEqual({ claude: OTHER, "claude-acme": TOKEN });
+    expect(mode(file)).toBe(0o600);
+  });
+
+  it("removeLinearToken keeps the account's own Shortcut token and workspace", async () => {
+    writeSecrets({ linear: { "claude-acme": TOKEN }, linearWorkspace: { "claude-acme": ACME }, shortcut: { "claude-acme": SC }, shortcutWorkspace: { "claude-acme": SC_WS } });
+    const s = await secrets();
+    await s.removeLinearToken("claude-acme");
+
+    expect(await s.linearToken("claude-acme")).toBeNull();
+    expect(onDisk().shortcut).toEqual({ "claude-acme": SC });
+    expect(onDisk().shortcutWorkspace).toEqual({ "claude-acme": SC_WS });
+  });
+
+  for (const [why, content] of [
+    ["not JSON", "{ linear: "],
+    ["a JSON array", "[]"],
+    ["linear is a string", JSON.stringify({ linear: "x" })],
+    ["linear is an array", JSON.stringify({ linear: [] })],
+  ] as const) {
+    it(`setLinearToken on a broken file (${why}) rejects, never overwrites it, and the error has no token`, async () => {
+      writeSecrets(content);
+      const before = readFileSync(file, "utf8");
+      let msg = "";
+      await (await secrets()).setLinearToken("claude-acme", TOKEN, ACME).catch((e: Error) => (msg = `${e.message} ${e.stack}`));
+
+      expect(msg).not.toBe("");
+      expect(msg).not.toContain(TOKEN);
+      expect(readFileSync(file, "utf8")).toBe(before);
+    });
+
+    it(`removeLinearToken on a broken file (${why}) never overwrites it`, async () => {
+      writeSecrets(content);
+      const before = readFileSync(file, "utf8");
+      await (await secrets()).removeLinearToken("claude-acme").catch(() => {});
+      expect(readFileSync(file, "utf8")).toBe(before);
+    });
+  }
+
+  it("linearToken and linearTokenStatus: `__proto__` or `constructor` is never an account", async () => {
+    writeSecrets({ linear: { "claude-acme": TOKEN } });
+    const s = await secrets();
+    for (const a of ["__proto__", "constructor"]) {
+      expect(await s.linearToken(a)).toBeNull();
+      expect((await s.linearTokenStatus(a)).set).toBe(false);
+    }
+  });
+
+  it("sessionEnvFrom: a Linear-only account gets exactly LINEAR_API_KEY, even when the file has Shortcut tokens of other accounts", async () => {
+    writeSecrets({ linear: { "claude-acme": TOKEN }, shortcut: { claude: SC } });
+    const script = fileURLToPath(new URL("../../bin/jidoka-secret.mjs", import.meta.url));
+    expect(await (await secrets()).sessionEnvFrom("claude-acme")).toEqual({ LINEAR_API_KEY: [process.execPath, script, "linear", "claude-acme"] });
   });
 });

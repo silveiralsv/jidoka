@@ -25,7 +25,8 @@ import {
 import { createLinear } from "./linear";
 import { workflowsRoot } from "./paths";
 import { resolveLink, type LinkDeps, type PlanLinkError } from "./plan-link";
-import { linearToken, linearWorkspace, sessionEnvFrom } from "./secrets";
+import { linearToken, linearWorkspace, sessionEnvFrom, shortcutToken, shortcutWorkspace } from "./secrets";
+import { createShortcut } from "./shortcut";
 import { readStates, type State } from "./sources/states";
 import { stamp, updateState } from "./state-write";
 
@@ -77,6 +78,9 @@ export const intakeDeps = (): IntakeDeps & LinkDeps => ({
   linearWorkspace,
   linearToken,
   createLinear,
+  shortcutWorkspace,
+  shortcutToken,
+  createShortcut,
 });
 
 const badInput = (i: IntakeInput) =>

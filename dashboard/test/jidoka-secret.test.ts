@@ -119,3 +119,20 @@ describe("jidoka-secret linear <account>", () => {
       nothing(run(args, { HOME: home, JIDOKA_SECRETS: file }));
     });
 });
+
+// SHORTCUT safety net: `linear` keeps printing only the Linear token when the file also holds Shortcut tokens.
+describe("jidoka-secret linear <account> with Shortcut tokens in the file", () => {
+  it("prints the account's Linear token, not its Shortcut token", () => {
+    const { home, file } = sandbox();
+    write(file, { linear: { "claude-acme": TOKEN }, shortcut: { "claude-acme": OTHER }, shortcutWorkspace: { "claude-acme": { name: "Acme", urlKey: "acme" } } });
+
+    expect(run(["linear", "claude-acme"], { HOME: home, JIDOKA_SECRETS: file })).toEqual({ status: 0, stdout: TOKEN, stderr: "" });
+  });
+
+  it("an account with only a Shortcut token: `linear` prints nothing", () => {
+    const { home, file } = sandbox();
+    write(file, { linear: {}, shortcut: { "claude-acme": OTHER } });
+    nothing(run(["linear", "claude-acme"], { HOME: home, JIDOKA_SECRETS: file }));
+    expect(run(["linear", "claude-acme"], { HOME: home, JIDOKA_SECRETS: file }).stderr).toBe("");
+  });
+});

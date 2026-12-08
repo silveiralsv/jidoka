@@ -1,16 +1,24 @@
 "use client";
-// The settings of one client (an account): its command, its repos, its Linear token, auto intake, chats in parallel and,
+// The settings of one client (an account): its command, its repos, its Linear and Shortcut tokens, auto intake, chats in parallel and,
 // per repo, the skill a Lead runs when a PR opens. Each control saves on change through its server action and shows
 // "saved" or the error next to it; a switch or a select shows the new value while it saves and goes back on an error.
-// The token is only sent: the input is a password field, emptied after each save, and no token ever comes back.
+// A token is only sent: the input is a password field, emptied after each save, and no token ever comes back.
 import { useRouter } from "next/navigation";
 import { startTransition, useOptimistic, useState, useTransition } from "react";
-import { clearLinearTokenSetting, saveClientSettings, saveLinearTokenSetting, saveRepoSkillSetting } from "@/app/actions";
+import {
+  clearLinearTokenSetting,
+  clearShortcutTokenSetting,
+  saveClientSettings,
+  saveLinearTokenSetting,
+  saveRepoSkillSetting,
+  saveShortcutTokenSetting,
+} from "@/app/actions";
 import { useI18n } from "@/components/i18n-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { canAutoIntake } from "@/lib/auto-intake";
 import type { AccountSettings, Skill } from "@/lib/client-settings";
 import { cn } from "@/lib/utils";
 
@@ -75,7 +83,8 @@ export function ClientSettingsForm({ account: a, skills, canEdit, home }: { acco
         </span>
       </Row>
       <Repos a={a} canEdit={canEdit} home={home} />
-      <LinearToken a={a} canEdit={canEdit} />
+      <TrackerToken tracker="linear" a={a} canEdit={canEdit} />
+      <TrackerToken tracker="shortcut" a={a} canEdit={canEdit} />
       <AutoIntake a={a} canEdit={canEdit} />
       <MaxParallel a={a} canEdit={canEdit} />
       <OnPrOpen a={a} skills={skills} canEdit={canEdit} />
@@ -151,34 +160,42 @@ function Repos({ a, canEdit, home }: { a: AccountSettings; canEdit: boolean; hom
   );
 }
 
-function LinearToken({ a, canEdit }: { a: AccountSettings; canEdit: boolean }) {
+const TOKEN_ACTIONS = {
+  linear: { save: saveLinearTokenSetting, clear: clearLinearTokenSetting },
+  shortcut: { save: saveShortcutTokenSetting, clear: clearShortcutTokenSetting },
+};
+
+// The token row of one tracker: its texts are `settings.<tracker>.*`, its actions the tracker's save and clear.
+function TrackerToken({ tracker, a, canEdit }: { tracker: keyof typeof TOKEN_ACTIONS; a: AccountSettings; canEdit: boolean }) {
   const { t } = useI18n();
   const { pending, result, run } = useSave();
   const [editing, setEditing] = useState(false);
-  const { set, last4, workspace, problem } = a.linear;
-  const okText = result && "ok" in result ? (result.workspace ? t("settings.linear.saved", { workspace: result.workspace }) : t("settings.linear.removed")) : undefined;
+  const { set, last4, workspace, problem } = a[tracker];
+  const { save, clear } = TOKEN_ACTIONS[tracker];
+  const k = (key: string) => `settings.${tracker}.${key}`;
+  const okText = result && "ok" in result ? (result.workspace ? t(k("saved"), { workspace: result.workspace }) : t(k("removed"))) : undefined;
 
   return (
-    <Row label={t("settings.linear.label")} hint={t("settings.linear.hint")} className="md:min-h-[72px]">
+    <Row label={t(k("label"))} hint={t(k("hint"))} className="md:min-h-[72px]">
       {set && !editing ? (
         <>
           <span className={BOX}>••••••••{last4 ?? ""}</span>
           <span className="flex items-center gap-1.5 text-xs leading-4 text-muted-foreground">
             <span className={cn("size-1.5 shrink-0 rounded-full", workspace ? "bg-success" : "bg-neutral-300")} aria-hidden />
-            {workspace ?? t("settings.linear.noWorkspace")}
+            {workspace ?? t(k("noWorkspace"))}
           </span>
           <span className="flex gap-1">
             <Button variant="ghost" size="sm" disabled={!canEdit || pending} onClick={() => setEditing(true)} className="h-7 px-2 text-[13px]">
-              {t("settings.linear.change")}
+              {t(k("change"))}
             </Button>
             <Button
               variant="ghost"
               size="sm"
               disabled={!canEdit || pending}
-              onClick={() => run(() => clearLinearTokenSetting({ account: a.name }))}
+              onClick={() => run(() => clear({ account: a.name }))}
               className="h-7 px-2 text-[13px] text-muted-foreground"
             >
-              {t("settings.linear.remove")}
+              {t(k("remove"))}
             </Button>
           </span>
         </>
@@ -190,7 +207,7 @@ function LinearToken({ a, canEdit }: { a: AccountSettings; canEdit: boolean }) {
             const token = String(new FormData(e.currentTarget).get("token") ?? "");
             e.currentTarget.reset();
             run(async () => {
-              const r = await saveLinearTokenSetting({ account: a.name, token });
+              const r = await save({ account: a.name, token });
               if ("ok" in r) setEditing(false);
               return r;
             });
@@ -201,25 +218,25 @@ function LinearToken({ a, canEdit }: { a: AccountSettings; canEdit: boolean }) {
             type="password"
             autoComplete="off"
             spellCheck={false}
-            placeholder={t("settings.linear.placeholder")}
-            aria-label={t("settings.linear.label")}
+            placeholder={t(k("placeholder"))}
+            aria-label={t(k("label"))}
             disabled={!canEdit || pending}
             className="h-8 min-w-0 rounded-md font-mono text-[13px] md:max-w-[280px] md:text-[13px]"
           />
           <Button type="submit" disabled={!canEdit || pending} className="h-8 rounded-md px-3 text-[13px]">
-            {t("settings.linear.save")}
+            {t(k("save"))}
           </Button>
           {set && (
             <Button type="button" variant="ghost" disabled={pending} onClick={() => setEditing(false)} className="h-8 px-2 text-[13px]">
-              {t("settings.linear.cancel")}
+              {t(k("cancel"))}
             </Button>
           )}
         </form>
       )}
-      {problem && <span className="basis-full text-xs leading-4 text-[#B45309]">{t(`settings.linear.${problem}`)}</span>}
+      {problem && <span className="basis-full text-xs leading-4 text-[#B45309]">{t(k(problem))}</span>}
       {result && (
         <span className="basis-full">
-          <Outcome result={result} scope="linear" ok={okText} />
+          <Outcome result={result} scope={tracker} ok={okText} />
         </span>
       )}
     </Row>
@@ -230,8 +247,8 @@ function AutoIntake({ a, canEdit }: { a: AccountSettings; canEdit: boolean }) {
   const { t } = useI18n();
   const { pending, result, run } = useSave();
   const [on, setOn] = useOptimistic(a.autoIntake);
-  // The watch needs a token and a repo of the account's own settings; turning it off is always allowed.
-  const blocked = !on && (!a.linear.set || !a.saved.length);
+  // The watch needs a Linear or Shortcut token and a repo of the account's own settings; turning it off is always allowed.
+  const blocked = !on && !canAutoIntake(a);
   return (
     <Row label={t("settings.autoIntake.label")} hint={t("settings.autoIntake.hint")} className="md:min-h-16">
       <Switch

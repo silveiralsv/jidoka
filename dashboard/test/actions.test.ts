@@ -223,3 +223,55 @@ describe("AC23: what the actions log", () => {
     });
   });
 });
+
+// ---------- SHORTCUT: the Shortcut token actions, on the path of the Linear ones ----------
+
+describe("SHORTCUT: saveShortcutTokenSetting and clearShortcutTokenSetting", () => {
+  const windows = (s: string) => Array.from({ length: s.length - 4 }, (_, i) => s.slice(i, i + 5)).filter((_, i) => i + 5 > "test-token-".length);
+  const memberReply = () =>
+    new Response(JSON.stringify({ id: "00000000-0000-4000-8000-000000000101", name: "Alex", mention_name: "alex", role: "member", is_owner: false, workspace2: { name: "Acme", url_slug: "acme" }, organization2: { id: "o1" } }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+
+  it("app/actions.ts exports both, each taking one object", async () => {
+    const m = await actions();
+    for (const name of ["saveShortcutTokenSetting", "clearShortcutTokenSetting"]) expect(typeof m[name], name).toBe("function");
+  });
+
+  it("the owner saves a token: validated with Shortcut (Shortcut-Token header, no Authorization), one log line, no part of the token", async () => {
+    fetchSpy.mockImplementation(async () => memberReply());
+    const m = await actions();
+    const { result, lines } = await logged(() => m.saveShortcutTokenSetting({ account: "claude-acme", token: TOKEN }));
+
+    expect(result).toEqual({ ok: true, workspace: "Acme", last4: "WXYZ" });
+    expect(lines).toHaveLength(1);
+    for (const w of windows(TOKEN)) expect(lines.join("\n")).not.toContain(w);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
+    expect(String(url)).toBe("https://api.app.shortcut.com/api/v3/member");
+    const h = new Headers(init.headers);
+    expect(h.get("shortcut-token")).toBe(TOKEN);
+    expect(h.has("authorization")).toBe(false);
+  });
+
+  it("a token Shortcut rejects (401): shortcut_auth, one line, nothing stored", async () => {
+    fetchSpy.mockImplementation(async () => new Response(JSON.stringify({ message: "Unauthorized" }), { status: 401 }));
+    const m = await actions();
+    const { result, lines } = await logged(() => m.saveShortcutTokenSetting({ account: "claude-acme", token: TOKEN }));
+    expect(result).toEqual({ error: "shortcut_auth" });
+    expect(lines).toHaveLength(1);
+    for (const w of windows(TOKEN)) expect(lines.join("\n")).not.toContain(w);
+    expect(existsSync(join(root, "secrets", "secrets.json"))).toBe(false);
+  });
+
+  it("clearShortcutTokenSetting logs one line and no token", async () => {
+    fetchSpy.mockImplementation(async () => memberReply());
+    const m = await actions();
+    await logged(() => m.saveShortcutTokenSetting({ account: "claude-acme", token: TOKEN }));
+    const { result, lines } = await logged(() => m.clearShortcutTokenSetting({ account: "claude-acme" }));
+    expect(result).toEqual({ ok: true });
+    expect(lines).toHaveLength(1);
+    for (const w of windows(TOKEN)) expect(lines.join("\n")).not.toContain(w);
+  });
+});

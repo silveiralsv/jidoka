@@ -399,6 +399,31 @@ describe("clearLinearToken", () => {
   });
 });
 
+// ---------- SHORTCUT safety net: the Linear token actions leave the Shortcut entries alone ----------
+
+describe("SHORTCUT safety net: Linear token actions and the Shortcut entries", () => {
+  const SC = "test-token-ccccccccMNOP";
+  const SC_MAPS = { shortcut: { "claude-acme": SC, "claude-beta": SC }, shortcutWorkspace: { "claude-acme": { name: "Acme", urlKey: "acme" } } };
+  const VIEWER = { id: "u1", name: "Alex", email: "dev@example.com", workspace: { name: "Acme", urlKey: "acme" } };
+  const createLinear = vi.fn((o: { token: string }) => (void o, { viewer: vi.fn(async () => VIEWER), notifications: vi.fn(), myTodo: vi.fn(), resolveUrl: vi.fn() }));
+  const disk = () => JSON.parse(readFileSync(secretsFile, "utf8"));
+
+  it("saveLinearToken keeps the shortcut and shortcutWorkspace maps exactly", async () => {
+    writeSecrets({ linear: {}, ...SC_MAPS });
+    const out = await (await cs()).saveLinearToken({ account: "claude-acme", token: TOKEN, headers: LOCAL }, { createLinear } as never);
+    expect(out).toEqual({ ok: true, workspace: "Acme", last4: "WXYZ" });
+    expect(disk().shortcut).toEqual(SC_MAPS.shortcut);
+    expect(disk().shortcutWorkspace).toEqual(SC_MAPS.shortcutWorkspace);
+  });
+
+  it("clearLinearToken keeps the account's own Shortcut token and workspace", async () => {
+    writeSecrets({ linear: { "claude-acme": TOKEN }, ...SC_MAPS });
+    expect(await (await cs()).clearLinearToken({ account: "claude-acme", headers: LOCAL })).toEqual({ ok: true });
+    expect(disk().shortcut).toEqual(SC_MAPS.shortcut);
+    expect(disk().shortcutWorkspace).toEqual(SC_MAPS.shortcutWorkspace);
+  });
+});
+
 // ---------- getClientSettings ----------
 
 describe("getClientSettings", () => {

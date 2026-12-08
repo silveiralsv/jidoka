@@ -1,6 +1,7 @@
 // Notificações: each account's Linear notifications, through its own token (AC24), unread ones marked. An issue with no
 // work order can be planned (the link fills the Planejar bar of Work orders, on that account); one with a work order
-// opens it (Planejar only for a visitor who may write). An account without a usable token, or that Linear refuses or does not answer, says so.
+// opens it (Planejar only for a visitor who may write). An account without a usable token, or that Linear refuses or does not answer, says so;
+// one with only a Shortcut token says Shortcut has no notifications, and asks for no Linear token.
 // The client filter (?client) keeps the account's group; the unread badge of the nav stays global.
 import { headers } from "next/headers";
 import Link from "next/link";
@@ -32,7 +33,8 @@ export default async function NotificationsPage({ searchParams }: { searchParams
   const summary = t(`notifications.summary.${unread === 0 ? "none" : unread === 1 ? "one" : "other"}`, { n: unread });
 
   const state = (g: NotificationGroup) => {
-    const text = g.state === "ok" ? t("notifications.empty") : t(`notifications.${g.state === "no_token" ? "noToken" : g.state}`);
+    const key = { ok: "empty", no_token: "noToken", shortcut_only: "shortcutOnly", auth: "auth", unavailable: "unavailable" }[g.state];
+    const text = t(`notifications.${key}`);
     return (
       <p className="flex flex-wrap gap-x-2 border-t py-3.5 text-[13px] leading-5 text-muted-foreground">
         <span className={cn(g.state === "auth" && "text-destructive")}>{text}</span>

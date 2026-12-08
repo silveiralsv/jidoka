@@ -19,7 +19,8 @@ import { closeTab, findSession, listSpaces, openSession, openSpace, type Role } 
 import { intakeDeps, planWorkOrder } from "../lib/intake";
 import { createLinear } from "../lib/linear";
 import { workflowsRoot } from "../lib/paths";
-import { linearToken, sessionEnvFrom } from "../lib/secrets";
+import { linearToken, sessionEnvFrom, shortcutToken } from "../lib/secrets";
+import { createShortcut } from "../lib/shortcut";
 import { hc, isLocal } from "../lib/sources/herdr";
 import { execRun, runFor, type Run } from "../lib/sources/run";
 import { readStates } from "../lib/sources/states";
@@ -181,6 +182,8 @@ async function main(args: string[]) {
         readClientSettings,
         linearToken,
         createLinear,
+        shortcutToken,
+        createShortcut,
         readStates,
         planWorkOrder: (input) => planWorkOrder(input, intakeDeps()),
       }).catch((e) => ({ planned: [], errors: [firstLine(e)] }));

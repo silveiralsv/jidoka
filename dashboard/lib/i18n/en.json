@@ -316,11 +316,28 @@
         "bad_input": "The token cannot be empty, have spaces or be longer than 512 characters."
       }
     },
+    "shortcut": {
+      "label": "Shortcut API token",
+      "hint": "Auto intake and the agents use this token",
+      "placeholder": "Paste the API token (v3)",
+      "save": "Save",
+      "change": "Change",
+      "remove": "Remove",
+      "cancel": "Cancel",
+      "noWorkspace": "unknown workspace",
+      "saved": "Saved · workspace {workspace}",
+      "removed": "Token removed",
+      "permissions": "Other users can read the secrets file, so it was ignored. Run chmod 600 on it.",
+      "broken": "The secrets file is broken, so it was ignored. Fix or delete the file.",
+      "error": {
+        "bad_input": "The token cannot be empty, have spaces or be longer than 512 characters."
+      }
+    },
     "autoIntake": {
       "label": "Auto intake",
       "hint": "Takes the Todo tickets assigned to you",
       "on": "Plans on its own. A plan scored 8 or more runs without you.",
-      "needs": "Needs a Linear token and a repository."
+      "needs": "Needs a Linear or Shortcut token and a repository."
     },
     "maxParallel": {
       "label": "Chats in parallel",
@@ -336,6 +353,9 @@
       "unknown_repo": "This repository belongs to no client. Reload the page.",
       "linear_auth": "Linear refused this token.",
       "linear_unavailable": "Linear did not answer. Try again in a minute.",
+      "shortcut_auth": "Shortcut refused this token.",
+      "shortcut_v4_token": "Shortcut refused this token. It starts with sct_, so it looks like a v4 token: use a v3 (legacy) API token.",
+      "shortcut_unavailable": "Shortcut did not answer. Try again in a minute.",
       "secrets_file": "Could not write the secrets file. Check the file and its permissions.",
       "invalid_settings": "settings.json is not valid JSON. Fix the file and save again.",
       "network": "Could not reach the dashboard. Try again."
@@ -379,15 +399,22 @@
       "other": "Linear project · {title} · {n} tickets"
     },
     "issue": "Linear ticket · {ticket} · {title}",
+    "story": "Shortcut story · {ticket} · {title}",
+    "epic": {
+      "one": "Shortcut epic · {title} · 1 story",
+      "other": "Shortcut epic · {title} · {n} stories"
+    },
     "otherWorkspace": "The link is from the {workspace} workspace, of {suggested}. You chose to run on {account}.",
     "otherAccount": "The link is from {suggested}. You chose to run on {account}.",
     "noRepo": "{account} has no repository.",
     "addRepo": "Add one in Settings",
     "error": {
       "bad_url": "This is not a valid http(s) link.",
-      "not_found": "Linear found no ticket or project for this link with this account's token.",
+      "not_found": "Found no ticket or project for this link with this account's token.",
       "linear_auth": "Linear refused the token of this workspace's account. Change the token in Settings.",
       "linear_unavailable": "Linear did not answer. Try again in a minute.",
+      "shortcut_auth": "Shortcut refused the token of this workspace's account. Change the token in Settings.",
+      "shortcut_unavailable": "Shortcut did not answer. Try again in a minute.",
       "bad_input": "The link gives no valid ticket and title.",
       "unknown_account": "This account does not exist on this Mac. Reload the page.",
       "unknown_repo": "This repository belongs to no client. Add it in Settings.",
@@ -406,6 +433,7 @@
     },
     "workspace": "Linear · {name}",
     "noToken": "This account has no Linear token.",
+    "shortcutOnly": "Shortcut has no notifications. This account only has a Shortcut token.",
     "auth": "Linear refused this account's token.",
     "unavailable": "Linear did not answer now. The page tries again in a minute.",
     "toSettings": "Open Settings",

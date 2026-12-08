@@ -1,6 +1,6 @@
 // The one reader and writer of settings.json for the client model: `clients.<account>.{repos[], maxParallel,
 // autoIntake}` and each repo's post-PR skill, `repos.<basename>.onPrOpen.skill`; and the Settings page's view of each
-// account, with its Linear token (lib/secrets.ts). A read never throws: a missing or broken file, or a value of the
+// account, with its Linear and Shortcut tokens (lib/secrets.ts). A read never throws: a missing or broken file, or a value of the
 // wrong type, gives the defaults. A write is refused on a broken file, which is never overwritten. No write tells any
 // session: the scheduler and the Leads read the file.
 import { statSync } from "node:fs";
@@ -11,7 +11,18 @@ import { listAccounts, repoAccounts } from "./accounts";
 import { canSend } from "./auth";
 import { createLinear, LinearError } from "./linear";
 import { expandHome, skillsRoot, workflowsRoot } from "./paths";
-import { linearTokenStatus, removeLinearToken, setLinearToken, type TokenStatus } from "./secrets";
+import {
+  linearTokenStatus,
+  removeLinearToken,
+  removeShortcutToken,
+  setLinearToken,
+  setShortcutToken,
+  shortcutTokenStatus,
+  type TokenStatus,
+  type Tracker,
+  type Workspace,
+} from "./secrets";
+import { createShortcut, ShortcutError } from "./shortcut";
 import { readStates } from "./sources/states";
 
 export type Client = { repos: string[]; maxParallel: number; autoIntake: boolean };
@@ -233,42 +244,76 @@ export async function saveRepoSkill(input: { repo: string; skill: string | null;
   });
 }
 
-export type TokenError = "forbidden" | "unknown_account" | "bad_input" | "linear_auth" | "linear_unavailable" | "secrets_file";
+export type TokenError =
+  | "forbidden"
+  | "unknown_account"
+  | "bad_input"
+  | "linear_auth"
+  | "linear_unavailable"
+  | "shortcut_auth"
+  | "shortcut_v4_token"
+  | "shortcut_unavailable"
+  | "secrets_file";
+type TokenInput = { account: string; token: string; headers: RequestHeaders };
+type Saved = { ok: true; workspace: string; last4: string | null } | { error: TokenError };
 
-// Checks the token with Linear (viewer) before it is stored with its workspace. The result carries the workspace's name
-// and the last 4 characters, never the token.
-export async function saveLinearToken(
-  input: { account: string; token: string; headers: RequestHeaders },
-  deps: { createLinear: typeof createLinear } = { createLinear },
-): Promise<{ ok: true; workspace: string; last4: string | null } | { error: TokenError }> {
+const STORE = {
+  linear: { set: setLinearToken, remove: removeLinearToken, status: linearTokenStatus },
+  shortcut: { set: setShortcutToken, remove: removeShortcutToken, status: shortcutTokenStatus },
+};
+
+// The owner, the account and the token's shape first; then `check` asks the tracker for the token's workspace, and only
+// a token it accepts is stored with it. The result carries the workspace's name and the last 4 characters, never the token.
+async function saveToken(tracker: Tracker, input: TokenInput, check: (token: string) => Promise<Workspace | { error: TokenError }>): Promise<Saved> {
   if (!canSend(input.headers)) return { error: "forbidden" };
   if (!(await isAccount(input.account))) return { error: "unknown_account" };
   const token = typeof input.token === "string" ? input.token.trim() : "";
   if (!token || token.length > 512 || /[\s\u0000-\u001f\u007f]/.test(token)) return { error: "bad_input" };
-  let workspace;
+  const workspace = await check(token);
+  if ("error" in workspace) return workspace;
   try {
-    ({ workspace } = await deps.createLinear({ token }).viewer());
-  } catch (e) {
-    return { error: e instanceof LinearError && e.kind === "auth" ? "linear_auth" : "linear_unavailable" };
-  }
-  try {
-    await setLinearToken(input.account, token, workspace);
+    await STORE[tracker].set(input.account, token, workspace);
   } catch {
     return { error: "secrets_file" };
   }
-  return { ok: true, workspace: workspace.name, last4: (await linearTokenStatus(input.account)).last4 };
+  return { ok: true, workspace: workspace.name, last4: (await STORE[tracker].status(input.account)).last4 };
 }
 
-export async function clearLinearToken(input: { account: string; headers: RequestHeaders }): Promise<{ ok: true } | { error: TokenError }> {
+async function clearToken(tracker: Tracker, input: { account: string; headers: RequestHeaders }): Promise<{ ok: true } | { error: TokenError }> {
   if (!canSend(input.headers)) return { error: "forbidden" };
   if (!(await isAccount(input.account))) return { error: "unknown_account" };
   try {
-    await removeLinearToken(input.account);
+    await STORE[tracker].remove(input.account);
   } catch {
     return { error: "secrets_file" };
   }
   return { ok: true };
 }
+
+// Checks the token with Linear (viewer) before it is stored with its workspace.
+export const saveLinearToken = (input: TokenInput, deps: { createLinear: typeof createLinear } = { createLinear }) =>
+  saveToken("linear", input, async (token) => {
+    try {
+      return (await deps.createLinear({ token }).viewer()).workspace;
+    } catch (e) {
+      return { error: e instanceof LinearError && e.kind === "auth" ? "linear_auth" : "linear_unavailable" };
+    }
+  });
+
+// Checks the token with Shortcut (member) before it is stored with its workspace. The token's shape is never checked:
+// only a 401 for a token that starts with `sct_` says it is a v4 token, which the v3 API this uses does not take.
+export const saveShortcutToken = (input: TokenInput, deps: { createShortcut: typeof createShortcut } = { createShortcut }) =>
+  saveToken("shortcut", input, async (token) => {
+    try {
+      return (await deps.createShortcut({ token }).member()).workspace;
+    } catch (e) {
+      if (!(e instanceof ShortcutError && e.kind === "auth")) return { error: "shortcut_unavailable" };
+      return { error: token.startsWith("sct_") ? "shortcut_v4_token" : "shortcut_auth" };
+    }
+  });
+
+export const clearLinearToken = (input: { account: string; headers: RequestHeaders }) => clearToken("linear", input);
+export const clearShortcutToken = (input: { account: string; headers: RequestHeaders }) => clearToken("shortcut", input);
 
 // ---------- the Settings page ----------
 
@@ -279,10 +324,11 @@ export type AccountSettings = {
   repos: { path: string; name: string; skill: string | null }[];
   saved: string[]; // the repos of its settings entry: the ones a save can remove; the first gets the auto intake
   linear: TokenStatus;
+  shortcut: TokenStatus;
 };
 
 // Per account of this machine (listAccounts order): its settings, the repos it runs (its settings repos, then the state
-// files' repos repoAccounts gives it) with each one's post-PR skill, and its token's status; and the installed skills.
+// files' repos repoAccounts gives it) with each one's post-PR skill, and its tokens' status; and the installed skills.
 // Reads only.
 export async function getClientSettings(): Promise<{ accounts: AccountSettings[]; skills: Skill[] }> {
   const [accounts, settings, clientOf, states, skills] = await Promise.all([listAccounts(), readClientSettings(), repoAccounts(), readStates(), readSkills()]);
@@ -300,6 +346,7 @@ export async function getClientSettings(): Promise<{ accounts: AccountSettings[]
           repos: paths.map((path) => ({ path, name: basename(path), skill: settings.onPrOpen(path) })),
           saved,
           linear: await linearTokenStatus(name),
+          shortcut: await shortcutTokenStatus(name),
         };
       }),
     ),

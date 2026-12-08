@@ -64,6 +64,9 @@ function deps(todo: Todo, o: Record<string, unknown> = {}) {
       });
       return { myTodo: myTodo[token], viewer: vi.fn(), notifications: vi.fn(), resolveUrl: vi.fn() };
     }),
+    // SHORTCUT: no account has a Shortcut token in these tests; the Linear path alone is under test.
+    shortcutToken: vi.fn(async (a: string) => (void a, null as string | null)),
+    createShortcut: vi.fn((o: { token: string }) => (void o, { myTodo: vi.fn(async () => []), member: vi.fn(), resolveUrl: vi.fn() })),
     readStates: vi.fn(() => readStates()),
     // as the real one: the state folder exists after a plan
     planWorkOrder: vi.fn(async (i: { ticket: string }) => {
@@ -211,6 +214,35 @@ describe("watchIntake", () => {
     expect(await watch(d)).toEqual({ planned: [], errors: [] });
     expect(d.createLinear).not.toHaveBeenCalled();
     expect(d.linearToken).not.toHaveBeenCalled();
+    expect(d.shortcutToken).not.toHaveBeenCalled();
+    expect(d.createShortcut).not.toHaveBeenCalled();
+  });
+
+  // ---------- SHORTCUT safety net: the Linear-only path keeps its behavior ----------
+
+  it("SHORTCUT safety net: an account with neither token is one error line that names it and says it has no usable token", async () => {
+    const d = deps({ [TOKEN_ACME]: [issue("ACM-7120")] });
+    d.tokens["claude-acme"] = null;
+    const out = await watch(d);
+    expect(out.errors).toHaveLength(1);
+    expect(out.errors[0]).toContain("claude-acme");
+    expect(out.errors[0]).toMatch(/no usable .*token/);
+    expect(d.createShortcut).not.toHaveBeenCalled();
+  });
+
+  it("SHORTCUT safety net: a Linear error line names the tracker Linear", async () => {
+    const d = deps({ [TOKEN_ACME]: new LinearError("rate_limited", "Linear: Rate limit exceeded", 30) });
+    const out = await watch(d);
+    expect(out.errors).toHaveLength(1);
+    expect(out.errors[0]).toContain("claude-acme");
+    expect(out.errors[0]).toContain("Linear");
+    expect(out.errors[0]).not.toContain(TOKEN_ACME.slice(-8));
+  });
+
+  it("SHORTCUT safety net: a Linear-only account never makes a Shortcut client, and keeps the cap of 3", async () => {
+    const d = deps({ [TOKEN_ACME]: ["ACM-1", "ACM-2", "ACM-3", "ACM-4"].map((t) => issue(t)) });
+    expect(await watch(d)).toEqual({ planned: ["ACM-1", "ACM-2", "ACM-3"], errors: [] });
+    expect(d.createShortcut).not.toHaveBeenCalled();
   });
 });
 
