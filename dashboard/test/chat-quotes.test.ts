@@ -19,8 +19,28 @@ describe("splitQuotes: the quotes of a sent message", () => {
     expect(splitQuotes(formatMessage("", [PLAN]))).toEqual({ quotes: [PLAN], text: "" });
   });
 
-  it("AC11: a message without quotes, or a quote of another file, is all text", () => {
-    for (const m of ["Retry through SendHub.", "> state.md · Log\n> ok\n\nWhy?", "> plan.md · T3\nnot a quote line"])
-      expect(splitQuotes(m)).toEqual({ quotes: [], text: m });
+  it("AC11: a message without quotes, or a `>` run that a text line follows without a blank line, is all text", () => {
+    for (const m of ["Retry through SendHub.", "> plan.md · T3\nnot a quote line"]) expect(splitQuotes(m)).toEqual({ quotes: [], text: m });
+  });
+
+  // Changed on purpose (CHAT-QUOTE): a leading `>` block whose first line is not a goal.md/plan.md header is now a
+  // chat quote. Before, this message was all text.
+  it("AC8: a leading block that names another file is a chat quote, not text", () => {
+    expect(splitQuotes("> state.md · Log\n> ok\n\nWhy?")).toEqual({
+      quotes: [{ file: "chat", section: "", text: "state.md · Log\nok" }],
+      text: "Why?",
+    });
+  });
+
+  it("AC9: an excerpt line that starts with `>` reads back as it was", () => {
+    const q = { file: "plan.md", section: "T3 · Contracts", text: "> nested quote\nplain line" };
+    expect(splitQuotes(formatMessage("ok", [q]))).toEqual({ quotes: [q], text: "ok" });
+  });
+
+  it("AC9: a blockquote the user typed after the first paragraph stays in the text", () => {
+    expect(splitQuotes(formatMessage("Look at this:\n\n> a typed blockquote", [PLAN]))).toEqual({
+      quotes: [PLAN],
+      text: "Look at this:\n\n> a typed blockquote",
+    });
   });
 });

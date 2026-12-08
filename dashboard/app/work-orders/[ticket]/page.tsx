@@ -1,9 +1,9 @@
 // One work order: breadcrumb, title and status, then the tabs (?tab): goal.md, plan.md, the Paper draft (a link out),
 // for a project its tickets, and its chats. A child without its own goal and plan shows its parent's. From xl, a
 // document tab has the chat panel on the right; below xl its composer stays at the bottom. Selecting text in the
-// document quotes it to the chat (?chat picks one when the work order has several). Above the tabs: what the user can
-// do (approve the plan, stop its veto window, pause or resume a parent) and the open asks ("Precisa de você"). On the
-// phone the approve button sits under the composer.
+// document or in a chat message quotes it to the chat (?chat picks one when the work order has several). Above the
+// tabs: what the user can do (approve the plan, stop its veto window, pause or resume a parent) and the open asks
+// ("Precisa de você"). On the phone the approve button sits under the composer.
 import { PauseIcon } from "lucide-react";
 import { headers } from "next/headers";
 import Link from "next/link";
@@ -190,10 +190,7 @@ export default async function WorkOrderPage({ params, searchParams }: { params: 
           ) : tab === "chat" ? (
             (thread(false) ?? noChat)
           ) : doc ? (
-            <>
-              <MarkdownDoc name={file} doc={doc} />
-              <CitationLayer sections={sectionsOf(doc.markdown).map(({ slug, title }) => ({ slug, title }))} />
-            </>
+            <MarkdownDoc name={file} doc={doc} />
           ) : (
             <p className="text-sm text-muted-foreground">{t("workOrders.detail.noDoc", { file })}</p>
           )}
@@ -214,6 +211,7 @@ export default async function WorkOrderPage({ params, searchParams }: { params: 
           </aside>
         )}
       </div>
+      <CitationLayer sections={docTab && doc ? sectionsOf(doc.markdown).map(({ slug, title }) => ({ slug, title })) : []} />
     </CitationProvider>
   );
 }

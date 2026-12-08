@@ -55,15 +55,20 @@ export const accountBars = (limits: readonly AccountLimits[]): AccountBar[] =>
 // The level of a chat's context use: warn from 80%, full from 95%.
 export const contextLevel = (pct: number | null): Level => usageLevel(pct, 95);
 
-// The quotes at the start of a sent message, in the format of lib/chats.ts formatMessage (`> <file> · <section>`, then
-// the excerpt's lines prefixed with `> `, blocks apart by a blank line), and the text after them.
-const QUOTE = /^> ((?:goal|plan)\.md)(?: · ([^\n]*))?\n((?:>[^\n]*(?:\n|$))+)\n*/;
+// The quotes at the start of a sent message, in the format of lib/chats.ts formatMessage, and the text after them. A
+// quote is a leading run of `>` lines that a blank line or the end of the message ends (a run that a text line follows
+// is all text). A run whose first line is `> goal.md` or `> plan.md · <section>` and that has an excerpt line under it
+// is a document quote; any other run is a chat quote. Each excerpt line loses its `> ` (or `>`).
+const BLOCK = /^((?:>[^\n]*\n)*>[^\n]*)(?:\n\n+|\n?$)/;
+const HEADER = /^> ((?:goal|plan)\.md)(?: · (.*))?$/;
+const strip = (lines: string[]) => lines.map((l) => l.replace(/^> ?/, "")).join("\n");
 export function splitQuotes(message: string): { quotes: Quote[]; text: string } {
   const quotes: Quote[] = [];
   let rest = message;
-  for (let m = QUOTE.exec(rest); m; m = QUOTE.exec(rest)) {
-    const text = m[3].replace(/\n$/, "").split("\n").map((l) => l.replace(/^> ?/, ""));
-    quotes.push({ file: m[1], section: m[2] ?? "", text: text.join("\n") });
+  for (let m = BLOCK.exec(rest); m; m = BLOCK.exec(rest)) {
+    const lines = m[1].split("\n");
+    const head = lines.length > 1 ? HEADER.exec(lines[0]) : null;
+    quotes.push(head ? { file: head[1], section: head[2] ?? "", text: strip(lines.slice(1)) } : { file: "chat", section: "", text: strip(lines) });
     rest = rest.slice(m[0].length);
   }
   return { quotes, text: rest };

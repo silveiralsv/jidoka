@@ -200,6 +200,7 @@
     "reply": "Responder ao {agent}",
     "add": "Levar para a caixa do chat",
     "remove": "Tirar citação",
+    "fromChat": "do chat",
     "noSession": "Nenhuma sessão aberta para responder."
   },
   "usage": {

@@ -1,9 +1,10 @@
 "use client";
 // The client parts of the chats: the composer (its text and quotes live in CitationProvider, so the work order page's
-// two composers, the side panel's and the phone's, are one), the citation of goal.md / plan.md, the scroll to the last
-// message and the "New chat" form. Desktop (md+): selecting text in `article[data-doc]` opens a popover near it. Phone: the selection becomes
-// the composer's quote chip by itself, replacing the previous one that was not sent. `canEdit` false (a visitor who may
-// not write): the composer is read only, the popover shows the excerpt and the "only the owner" line, Novo chat is disabled.
+// two composers, the side panel's and the phone's, are one), the citation of goal.md / plan.md and of chat messages,
+// the scroll to the last message and the "New chat" form. Desktop (md+): selecting text inside one `article[data-doc]`
+// or one `[data-chat-message]` opens a popover near it. Phone: the selection becomes the composer's quote chip by
+// itself, replacing the previous one that was not sent. `canEdit` false (a visitor who may not write): the composer is
+// read only, the popover shows the excerpt and the "only the owner" line, Novo chat is disabled.
 import { MessageCirclePlusIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
@@ -81,7 +82,7 @@ export function Composer({ className }: { className?: string }) {
       }}
     >
       {chips.map(({ q, remove }, i) => (
-        <QuoteChip key={i} q={q} onRemove={remove} removeLabel={t("citation.remove")} />
+        <QuoteChip key={i} q={q} t={t} onRemove={remove} />
       ))}
       <div className="flex flex-wrap items-end gap-x-3 gap-y-2.5">
         <textarea
@@ -117,25 +118,33 @@ export function Composer({ className }: { className?: string }) {
   );
 }
 
-// The quote of the current selection, when it is inside one `article[data-doc]`, and its range.
+// The quote of the current selection, when it is inside one `article[data-doc]` or one `[data-chat-message]` (and
+// touches none of its quote chips), and its range. A selection across two of them, or out of one, quotes nothing.
 function readSelection(sections: { slug: string; title: string }[]) {
   const sel = document.getSelection();
   if (!sel || sel.isCollapsed || !sel.rangeCount) return null;
   const range = sel.getRangeAt(0);
   const common = range.commonAncestorContainer;
-  const article = (common instanceof Element ? common : common.parentElement)?.closest("article[data-doc]");
-  if (!article) return null;
-  const start = range.startContainer;
-  const before = [...article.querySelectorAll("h1[id],h2[id],h3[id],h4[id],h5[id],h6[id]")]
-    .filter((h) => h.contains(start) || h.compareDocumentPosition(start) & Node.DOCUMENT_POSITION_FOLLOWING)
-    .map((h) => h.id);
-  const quote = quoteOf({ file: article.getAttribute("data-doc") ?? "", text: sel.toString(), sections, before });
+  const el = (common instanceof Element ? common : common.parentElement)?.closest("article[data-doc],[data-chat-message]");
+  if (!el) return null;
+  let quote: Quote | null;
+  if (el.hasAttribute("data-chat-message")) {
+    if ([...el.querySelectorAll("[data-quote-chip]")].some((c) => range.intersectsNode(c))) return null;
+    quote = quoteOf({ file: "chat", text: sel.toString(), sections: [], before: [] });
+  } else {
+    const start = range.startContainer;
+    const before = [...el.querySelectorAll("h1[id],h2[id],h3[id],h4[id],h5[id],h6[id]")]
+      .filter((h) => h.contains(start) || h.compareDocumentPosition(start) & Node.DOCUMENT_POSITION_FOLLOWING)
+      .map((h) => h.id);
+    quote = quoteOf({ file: el.getAttribute("data-doc") ?? "", text: sel.toString(), sections, before });
+  }
   return quote && { quote, range: range.cloneRange() };
 }
 
 const HIGHLIGHT = "citation";
 
-// The citation of the document on the page. `sections`: the slug and the title of each heading of that document.
+// The citation of the document and of the chat messages on the page; one per page. `sections`: the slug and the title
+// of each heading of the document ([] without one).
 export function CitationLayer({ sections }: { sections: { slug: string; title: string }[] }) {
   const { t } = useI18n();
   const router = useRouter();

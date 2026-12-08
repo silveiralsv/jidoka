@@ -200,6 +200,7 @@
     "reply": "Reply to {agent}",
     "add": "Add to the chat box",
     "remove": "Remove quote",
+    "fromChat": "from the chat",
     "noSession": "No open session to answer."
   },
   "usage": {

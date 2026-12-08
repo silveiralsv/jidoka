@@ -1,9 +1,10 @@
-// The citation of a work order's goal.md or plan.md, the pure part. The browser reads the selection, the file of its
-// `article[data-doc]` and the heading ids at or before the selection start; these build the quote and keep the
-// composer's list. lib/chats.ts formats the quotes into the sent message.
+// The citation of a work order's goal.md or plan.md, or of a chat message, the pure part. The browser reads the
+// selection, the file of its `article[data-doc]` (or "chat" for a `[data-chat-message]`) and the heading ids at or
+// before the selection start; these build the quote and keep the composer's list. lib/chats.ts formats the quotes
+// into the sent message.
 import type { Quote } from "./chats";
 
-const FILES = ["goal.md", "plan.md"];
+const FILES = ["goal.md", "plan.md", "chat"];
 const MAX_TEXT = 2000;
 const MAX_QUOTES = 10;
 
@@ -16,14 +17,14 @@ function clip(text: string, max: number): string {
   return `${kept || text.slice(0, max - 1)}…`;
 }
 
-// The quote of a selection: the section is the title of the last heading of `before` that is a section of the file.
-// null for an empty selection or a file other than goal.md or plan.md.
+// The quote of a selection: the section is the title of the last heading of `before` that is a section of the file
+// ("" for a chat quote). null for an empty selection or a file other than goal.md, plan.md or chat.
 export function quoteOf(input: { file: string; text: string; sections: { slug: string; title: string }[]; before: string[] }): Quote | null {
   if (!FILES.includes(input.file)) return null;
   const text = input.text.trim().replace(/\n{3,}/g, "\n\n");
   if (!text) return null;
   const titles = new Map(input.sections.map((s) => [s.slug, s.title]));
-  const slug = input.before.findLast((s) => titles.has(s));
+  const slug = input.file === "chat" ? undefined : input.before.findLast((s) => titles.has(s));
   return { file: input.file, section: slug ? titles.get(slug)! : "", text: clip(text, MAX_TEXT) };
 }
 

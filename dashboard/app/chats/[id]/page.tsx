@@ -1,8 +1,9 @@
-// One chat: its messages from the transcript and the composer. An id that is not a live local Claude terminal is a 404.
+// One chat: its messages from the transcript and the composer; a passage of a message can be quoted. An id that is not
+// a live local Claude terminal is a 404.
 import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CitationProvider } from "@/components/chat-client";
+import { CitationLayer, CitationProvider } from "@/components/chat-client";
 import { agentOf, ChatThread } from "@/components/chat-thread";
 import { mayWrite } from "@/lib/auth";
 import { accountBars } from "@/lib/chat-view";
@@ -39,6 +40,7 @@ export default async function ChatPage({ params }: { params: Promise<{ id: strin
             </Link>
           }
         />
+        <CitationLayer sections={[]} />
       </CitationProvider>
     </div>
   );

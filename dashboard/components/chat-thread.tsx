@@ -1,8 +1,10 @@
 // One chat: its header (title, account, context, and the 5h window and week of its account), its text messages (the
-// user's on the right in a bubble, the agent's as plain text) and the composer. `panel`: the work order's side panel
-// (full height, the messages scroll inside it); else the messages flow in the page and the composer stays at the
-// bottom, above the phone's tab bar. Rendered on the server: every date is formatted here.
+// user's on the right in a bubble as plain text, the agent's as markdown; each in one `[data-chat-message]` element,
+// for the page's CitationLayer) and the composer. `panel`: the work order's side panel (full height, the messages
+// scroll inside it); else the messages flow in the page and the composer stays at the bottom, above the phone's tab
+// bar. Rendered on the server: every date is formatted here.
 import { Composer, ScrollToEnd } from "@/components/chat-client";
+import { ChatMarkdown } from "@/components/markdown-doc";
 import { QuoteChip } from "@/components/quote-chip";
 import { Bar, pct } from "@/components/usage-bars";
 import type { T } from "@/components/work-order-row";
@@ -78,14 +80,18 @@ export function ChatThread({
               return (
                 <div key={m.id} className="flex min-w-0 flex-col gap-1.5">
                   <span className="text-xs leading-4 font-medium text-muted-foreground">{agent}</span>
-                  <p className="text-sm leading-[22px] break-words whitespace-pre-wrap text-neutral-800">{m.text}</p>
+                  <ChatMarkdown text={m.text} />
                 </div>
               );
             const { quotes, text } = splitQuotes(m.text);
             return (
-              <div key={m.id} className={cn("flex max-w-[85%] min-w-0 flex-col gap-2 self-end rounded-xl bg-muted px-3.5 py-3", panel ? "md:max-w-[320px]" : "md:max-w-[560px]")}>
+              <div
+                key={m.id}
+                data-chat-message="user"
+                className={cn("flex max-w-[85%] min-w-0 flex-col gap-2 self-end rounded-xl bg-muted px-3.5 py-3", panel ? "md:max-w-[320px]" : "md:max-w-[560px]")}
+              >
                 {quotes.map((q, i) => (
-                  <QuoteChip key={i} q={q} />
+                  <QuoteChip key={i} q={q} t={t} />
                 ))}
                 {text && <p className="text-sm leading-5 break-words whitespace-pre-wrap text-foreground">{text}</p>}
               </div>

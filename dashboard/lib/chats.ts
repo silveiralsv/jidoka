@@ -33,7 +33,8 @@ export type Chat = {
   session: string | null;
 };
 
-// An excerpt of a work order's goal.md or plan.md, under one of its sections.
+// An excerpt of a work order's goal.md or plan.md, under one of its sections; or of a chat message (`file` "chat",
+// `section` always "").
 export type Quote = { file: string; section: string; text: string };
 
 export type SendError = "forbidden" | "empty" | "too_long" | "bad_quote" | "not_found" | "hc_failed";
@@ -43,7 +44,7 @@ type RequestHeaders = Headers | Record<string, string>;
 const MAX_MESSAGE = 8000; // the formatted message, quotes included
 const MAX_QUOTES = 10;
 const MAX_TITLE = 80;
-const QUOTE_FILES = ["goal.md", "plan.md"];
+const QUOTE_FILES = ["goal.md", "plan.md", "chat"];
 const STATUS_ORDER: Chat["status"][] = ["waiting", "working", "idle"];
 
 // A terminal of `hc ls --json`, and what `hc get <address> --json` adds.
@@ -152,15 +153,17 @@ export async function getChat(id: string, { limit = 200 }: { limit?: number } = 
 }
 
 // Each quote as `> <file> · <section>` and its excerpt's lines prefixed with `> `, then the message; blocks apart by a
-// blank line. Throws on a quote of any file other than goal.md or plan.md.
+// blank line. A chat quote has no header line: only its excerpt's lines, as they are (no escape of a first line that
+// reads like a header). Throws on a quote of any file other than goal.md, plan.md or chat.
 export function formatMessage(text: string, quotes: Quote[]): string {
   const blocks = quotes.map((q) => {
-    if (!QUOTE_FILES.includes(q.file)) throw new Error("a quote must come from goal.md or plan.md");
+    if (!QUOTE_FILES.includes(q.file)) throw new Error("a quote must come from goal.md, plan.md or the chat");
     const section = q.section.replace(/\r\n|[\r\n]/g, " ").trim();
     const lines = q.text
       .trim()
       .split(/\r?\n/)
       .map((l) => (l.trimEnd() ? `> ${l.trimEnd()}` : ">"));
+    if (q.file === "chat") return lines.join("\n");
     return [section ? `> ${q.file} · ${section}` : `> ${q.file}`, ...lines].join("\n");
   });
   return [...blocks, text.trim()].filter(Boolean).join("\n\n");
