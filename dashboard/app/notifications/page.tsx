@@ -6,6 +6,7 @@
 // or "Entra em <parent>" when its parent already has a plan; a tracker that fails is one muted line.
 // The client filter (?client) keeps the account's groups; the unread badge of the nav stays global. Every row ends with
 // its date, the exact one on hover.
+import { ChevronRightIcon } from "lucide-react";
 import { headers } from "next/headers";
 import Link from "next/link";
 import { ClientChip, ClientPills } from "@/components/client-filter";
@@ -172,14 +173,19 @@ export default async function NotificationsPage({ searchParams }: { searchParams
       </div>
       {groups.length ? (
         groups.map((g) => (
-          <section key={g.account} className="flex min-w-0 flex-col">
-            <h2 className="flex min-w-0 items-center gap-2.5 pb-2">
-              <span className="shrink-0 font-mono text-sm leading-5 font-semibold">{g.account}</span>
+          // Native <details>: an account folds to its header line, with its counts; open by default.
+          <details key={g.account} open className="group flex min-w-0 flex-col">
+            <summary className="flex min-w-0 cursor-pointer list-none items-center gap-2.5 pb-2 [&::-webkit-details-marker]:hidden">
+              <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground transition-transform group-open:rotate-90" />
+              <h2 className="shrink-0 font-mono text-sm leading-5 font-semibold">{g.account}</h2>
               {g.workspace && <span className="truncate font-mono text-xs leading-4 text-muted-foreground">{t("notifications.workspace", { name: g.workspace })}</span>}
-            </h2>
+              <span className="ml-auto shrink-0 font-mono text-xs leading-4 text-muted-foreground">
+                {g.items.length + (assigned.find((a) => a.account === g.account)?.items.length ?? 0)}
+              </span>
+            </summary>
             <div className="flex flex-col border-b">{g.state === "ok" && g.items.length ? g.items.map((n) => row(g, n)) : state(g)}</div>
             {assignedBlock(assigned.find((a) => a.account === g.account))}
-          </section>
+          </details>
         ))
       ) : (
         <p className="text-sm text-muted-foreground">
