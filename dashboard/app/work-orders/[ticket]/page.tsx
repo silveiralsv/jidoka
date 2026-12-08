@@ -52,10 +52,10 @@ export default async function WorkOrderPage({ params, searchParams }: { params: 
               <span className="hidden md:inline">/</span>
             </span>
           ))}
-          <span className="font-mono">{w.id}</span>
+          <span className="font-mono">{w.ticket}</span>
         </nav>
         <div className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center md:gap-x-3">
-          <h1 className="text-2xl leading-[30px] font-semibold tracking-[-0.02em] break-words">{w.title ?? w.id}</h1>
+          <h1 className="text-2xl leading-[30px] font-semibold tracking-[-0.02em] break-words">{w.title ?? w.ticket}</h1>
           <div className="flex items-center gap-2.5">
             <StatusPill status={w.status} t={t} />
             {w.client && <span className="font-mono text-xs leading-4 text-muted-foreground md:hidden">{w.client}</span>}

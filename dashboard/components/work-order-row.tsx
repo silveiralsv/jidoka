@@ -58,7 +58,7 @@ export function WorkOrderRow({ w, t }: { w: WorkOrder; t: T }) {
           <StatusPill status={w.status} t={t} row />
         </div>
         <span className="min-w-0 truncate font-mono text-xs leading-4 text-muted-foreground md:w-[96px] md:shrink-0 md:pr-2 md:text-[13px]">
-          {w.kind === "project" ? kind : w.id}
+          {w.kind === "project" ? kind : w.ticket}
           <span className="md:hidden"> · {p ? `${p.done}/${p.total}` : kind}</span>
         </span>
       </div>
@@ -68,7 +68,7 @@ export function WorkOrderRow({ w, t }: { w: WorkOrder; t: T }) {
           prefetch={false}
           className={cn("text-[15px] leading-5 font-medium text-foreground md:truncate md:text-sm", w.status === "done" && "text-muted-foreground")}
         >
-          {w.title ?? w.id}
+          {w.title ?? w.ticket}
         </Link>
         {second && <span className="text-[13px] leading-[18px] text-muted-foreground md:truncate md:text-xs md:leading-4">{second}</span>}
       </div>

@@ -31,6 +31,7 @@ const readQuery = async (sp: Record<string, string | string[] | undefined>) =>
 
 const wo = (id: string, status: Status, client: string | null, updated: string | null, children: WorkOrder[] = []): WorkOrder => ({
   id,
+  ticket: id,
   title: `Title of ${id}`,
   url: null,
   status,

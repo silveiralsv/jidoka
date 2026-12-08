@@ -1,20 +1,26 @@
 "use client";
-// Refreshes the server data every 10 s while the page is open. The Log page's switch pauses it.
+// Refreshes the server data every 10 s while the page is open: a tick is skipped while the last refresh still runs or
+// the tab is hidden (lib/refresh.ts). The Log page's switch pauses it.
 import { useRouter } from "next/navigation";
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState, useTransition } from "react";
 import { useI18n } from "@/components/i18n-provider";
 import { Switch } from "@/components/ui/switch";
+import { nextRefresh } from "@/lib/refresh";
 
 const Live = createContext<{ live: boolean; setLive: (live: boolean) => void }>({ live: true, setLive: () => {} });
 
 export function AutoRefresh({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [live, setLive] = useState(true);
+  const [pending, startTransition] = useTransition();
+  // A change of `pending` restarts the interval: the next refresh comes 10 s after the last one finished.
   useEffect(() => {
     if (!live) return;
-    const id = setInterval(() => router.refresh(), 10_000);
+    const id = setInterval(() => {
+      if (nextRefresh({ pending, hidden: document.visibilityState === "hidden" })) startTransition(() => router.refresh());
+    }, 10_000);
     return () => clearInterval(id);
-  }, [live, router]);
+  }, [live, pending, router]);
   return <Live.Provider value={{ live, setLive }}>{children}</Live.Provider>;
 }
 

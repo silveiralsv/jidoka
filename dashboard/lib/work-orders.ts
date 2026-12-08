@@ -6,11 +6,12 @@ import { cache } from "react";
 import { repoAccounts } from "./accounts";
 import { workflowsRoot } from "./paths";
 import { readPlans } from "./sources/plans";
-import { readStates, type State } from "./sources/states";
+import { readStates, stateByTicket, type State } from "./sources/states";
 import { STATUSES, statusOf, type Status } from "./status";
 
 export type WorkOrder = {
-  id: string;
+  id: string; // the folder name under the workflows root: unique (two folders can hold one ticket)
+  ticket: string; // the frontmatter ticket, what a row shows
   title: string | null;
   url: string | null;
   status: Status;
@@ -33,13 +34,18 @@ const progressOf = (children: WorkOrder[]) => ({ done: children.filter((c) => c.
 export const listWorkOrders = cache(async (): Promise<WorkOrder[]> => {
   const [files, clientOf] = await Promise.all([readStates(), repoAccounts()]);
   const states = files.filter((s) => s.type !== "cto");
-  const byParent = Map.groupBy(states.filter((s) => s.parent), (s) => s.parent!);
+  // A child's `parent:` names the state whose folder it is, else the state of that ticket (stateByTicket); with
+  // neither, a parent made from its children, whose id and ticket are the `parent:` value.
+  const byFolder = new Map(states.map((s) => [s.folder, s]));
+  const byTicket = stateByTicket(states);
+  const byParent = Map.groupBy(states.filter((s) => s.parent), (s) => (byFolder.get(s.parent!) ?? byTicket.get(s.parent!))?.folder ?? s.parent!);
 
   const build = (s: State): WorkOrder => {
-    const children = (byParent.get(s.ticket) ?? []).map(build);
+    const children = (byParent.get(s.folder) ?? []).map(build);
     const project = s.shape === "parent" || children.length > 0;
     return {
-      id: s.ticket,
+      id: s.folder,
+      ticket: s.ticket,
       title: s.title,
       url: s.url,
       status: statusOf(s.status),
@@ -54,9 +60,8 @@ export const listWorkOrders = cache(async (): Promise<WorkOrder[]> => {
     };
   };
 
-  const ids = new Set(states.map((s) => s.ticket));
   const synthesized = [...byParent.keys()]
-    .filter((id) => !ids.has(id))
+    .filter((id) => !byFolder.has(id))
     .map((id): WorkOrder => {
       const children = byParent.get(id)!.map(build);
       const repos = new Set(children.map((c) => c.repo));
@@ -64,6 +69,7 @@ export const listWorkOrders = cache(async (): Promise<WorkOrder[]> => {
       const last = Math.max(0, ...children.map((c) => c.updatedAt?.getTime() ?? 0));
       return {
         id,
+        ticket: id,
         title: id,
         url: null,
         status: ACTIVE.find((st) => children.some((c) => c.status === st)) ?? "done",
@@ -129,14 +135,14 @@ const read = async (path: string) => {
   }
 };
 
-// goal.md and plan.md of <workflows root>/<id> (a file or a symlink into the vault); when that folder has neither,
-// the vault folder whose plan.md has `ticket: <id>`. The Paper link: the goal's frontmatter `url:`, else design.md.
-async function docsOf(id: string) {
+// goal.md and plan.md of <workflows root>/<folder> (a file or a symlink into the vault); when that folder has neither,
+// the vault folder whose plan.md has `ticket: <ticket>`. The Paper link: the goal's frontmatter `url:`, else design.md.
+async function docsOf({ id, ticket }: WorkOrder) {
   const dir = join(workflowsRoot(), id);
   let paths = { goal: join(dir, "goal.md"), plan: join(dir, "plan.md") };
   let [goal, plan] = await Promise.all([read(paths.goal), read(paths.plan)]);
   if (goal === null && plan === null) {
-    const hit = (await readPlans()).plans.find((p) => p.ticket === id);
+    const hit = (await readPlans()).plans.find((p) => p.ticket === ticket);
     if (hit) {
       paths = { goal: hit.goalPath, plan: hit.path };
       [goal, plan] = await Promise.all([read(paths.goal), read(paths.plan)]);
@@ -148,8 +154,8 @@ async function docsOf(id: string) {
   return { goal: doc(paths.goal, goal), plan: doc(paths.plan, plan), paperUrl };
 }
 
-// A work order at any depth, with its documents; a child without its own goal and plan shows its parent's. null for
-// an unknown id, and for an id that could leave the workflows root (nothing is read then).
+// A work order at any depth by its id (the folder name), with its documents; a child without its own goal and plan
+// shows its parent's. null for an unknown id, and for an id that could leave the workflows root (nothing is read then).
 export async function getWorkOrder(id: string): Promise<WorkOrderDetail | null> {
   if (!id || id === "." || id === ".." || /[/\\]/.test(id)) return null;
   type Hit = { workOrder: WorkOrder; parent: WorkOrder | null };
@@ -163,7 +169,7 @@ export async function getWorkOrder(id: string): Promise<WorkOrderDetail | null> 
   const hit = find(await listWorkOrders(), null);
   if (!hit) return null;
   const { workOrder, parent } = hit;
-  const own = await docsOf(id);
-  const docs = !own.goal && !own.plan && parent ? await docsOf(parent.id) : own;
+  const own = await docsOf(workOrder);
+  const docs = !own.goal && !own.plan && parent ? await docsOf(parent) : own;
   return { workOrder, parent: parent && { id: parent.id, title: parent.title }, ...docs };
 }

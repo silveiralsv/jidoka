@@ -29,6 +29,7 @@ const accounts = () => import("../lib/accounts");
 
 type WorkOrder = {
   id: string;
+  ticket: string;
   title: string | null;
   url: string | null;
   status: string;
@@ -135,6 +136,7 @@ describe("what is a work order", () => {
   it("T5: a v1 file (no kind) is a single ticket work order", async () => {
     expect(byId(await list())["ACM-9720"]).toEqual({
       id: "ACM-9720",
+      ticket: "ACM-9720", // review round: the frontmatter ticket; id is the folder name
       title: "Email: retry the failed sends",
       url: "https://linear.app/example/issue/ACM-9720/email-retry-the-failed-sends",
       status: "done", // "done (round 3)"

@@ -83,9 +83,12 @@ async function firstTimestamp(file: string): Promise<number | null> {
   return null;
 }
 
+// The folder Claude Code keeps the sessions of a launch cwd in, under <configDir>/projects: the cwd with every character
+// that is not a letter, digit or "-" turned into "-". The only place that knows the rule.
+export const projectSlug = (cwd: string) => cwd.replace(/[^A-Za-z0-9-]/g, "-");
+
 // The session file of a terminal started in `cwd` at `createdMs`: the one whose first timestamped line is the earliest
-// at or after created - 5 s. Claude Code names the project folder after the launch cwd, every character that is not a
-// letter, digit or "-" turned into "-". Subagent transcripts live in subfolders and are never picked.
+// at or after created - 5 s. Subagent transcripts live in subfolders and are never picked.
 // ponytail: a guess by time; after /clear or a resume it still returns the first session. P4 records the exact one.
 export async function findTranscript({
   configDir,
@@ -96,7 +99,7 @@ export async function findTranscript({
   cwd: string;
   createdMs: number;
 }): Promise<string | null> {
-  const dir = join(configDir, "projects", cwd.replace(/[^A-Za-z0-9-]/g, "-"));
+  const dir = join(configDir, "projects", projectSlug(cwd));
   let best: string | null = null;
   let bestAt = Infinity;
   for (const e of await subdirs(dir)) {

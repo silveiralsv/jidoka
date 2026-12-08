@@ -9,7 +9,7 @@ import type { Account } from "../lib/accounts";
 import { spaceName, tabName, terminalName, type closeTab, type findSession, type listSpaces, type openSession, type openSpace } from "../lib/herdr";
 import { hc } from "../lib/sources/herdr";
 import type { Run } from "../lib/sources/run";
-import type { State } from "../lib/sources/states";
+import { stateByTicket, type State } from "../lib/sources/states";
 import type { updateState } from "../lib/state-write";
 import type { Action } from "./decide";
 import { leadPrompt } from "./prompts";
@@ -77,7 +77,8 @@ async function startLead(ticket: string, ctx: ApplyCtx) {
   // hc down rejects here: it is never taken for "no session" (AC17).
   if (await ctx.findSession({ ticket, role: "lead" })) return;
   const states = await ctx.readStates();
-  const s = states.find((x) => x.ticket === ticket);
+  const byTicket = stateByTicket(states);
+  const s = byTicket.get(ticket);
   if (!s) throw new Error("no state file");
   if (s.status !== "ready") return; // changed since the decision (cancelled, or started by hand)
   const client = ctx.clientOf(s.repo);
@@ -90,8 +91,10 @@ async function startLead(ticket: string, ctx: ApplyCtx) {
   const name = terminalName("lead", ticket);
   const wt = `${repo}-${ticket.toLowerCase()}`;
   const root = s.shape === "child" && s.parent ? s.parent : ticket;
-  const rootTitle = states.find((x) => x.ticket === root)?.title ?? s.title ?? ticket;
-  const stateFile = join(ctx.workflows, ticket, "state.md");
+  // A child's plan is its parent's: the folder of that name, else the folder of that ticket.
+  const rootState = root === ticket ? s : (states.find((x) => x.folder === root) ?? byTicket.get(root));
+  const rootTitle = rootState?.title ?? s.title ?? ticket;
+  const stateFile = join(ctx.workflows, s.folder, "state.md");
 
   await worktree(ctx, repo, wt);
 
@@ -121,7 +124,7 @@ async function startLead(ticket: string, ctx: ApplyCtx) {
       prompt: leadPrompt({
         ticket,
         stateFile,
-        plan: join(ctx.workflows, root, "plan.md"),
+        plan: join(ctx.workflows, rootState?.folder ?? root, "plan.md"),
         title: s.title ?? ticket,
         url: s.url,
         type: s.type,
@@ -143,8 +146,10 @@ export async function apply(action: Action, ctx: ApplyCtx): Promise<void> {
   switch (action.type) {
     case "start_lead":
       return startLead(action.ticket, ctx);
-    case "set_status":
-      return ctx.updateState(join(ctx.workflows, action.ticket, "state.md"), { fields: { status: action.status }, log: action.log }, ctx.now);
+    case "set_status": {
+      const folder = stateByTicket(await ctx.readStates()).get(action.ticket)?.folder ?? action.ticket;
+      return ctx.updateState(join(ctx.workflows, folder, "state.md"), { fields: { status: action.status }, log: action.log }, ctx.now);
+    }
     case "close_session":
       // Never --force.
       await ctx.run(hc(), ["kill", action.address]);

@@ -20,6 +20,7 @@ export type Ask = {
 
 export type State = {
   ticket: string;
+  folder: string; // the folder under the workflows root; two folders can hold one ticket (a v1 next to a v2)
   type: string | null; // "cto" for a CTO asks file, which is not a ticket
   kind: string | null; // "work_order" for a jidoka v2 work order; null for a v1 state file
   shape: string | null; // a work order's single | parent | child
@@ -119,6 +120,7 @@ export function toState(text: string, folder: string): State {
   const score = Number(s.score);
   return {
     ticket: s.ticket ?? folder,
+    folder,
     type: s.type || null,
     kind: s.kind || null,
     shape: s.shape || null,
@@ -143,6 +145,15 @@ export function toState(text: string, folder: string): State {
     log: s.log,
     ...(s.type === "cto" || s.kind === "work_order" ? asksOf(text) : { asks: [], answered: [] }),
   };
+}
+
+// The state of each ticket. When two folders hold one ticket, the folder named like the ticket wins, else the first
+// folder by name.
+export function stateByTicket(states: State[]): Map<string, State> {
+  const out = new Map<string, State>();
+  for (const s of states.toSorted((a, b) => a.folder.localeCompare(b.folder)))
+    if (!out.has(s.ticket) || s.folder === s.ticket) out.set(s.ticket, s);
+  return out;
 }
 
 // Parsed files by path; a file is read again only when its mtime or size changes.
