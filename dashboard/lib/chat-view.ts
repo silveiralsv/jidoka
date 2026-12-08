@@ -1,5 +1,6 @@
 // Pure helpers of the chat screens: the Chats page, the chat panel of a work order and the sidebar's account bars.
 import type { Chat, Quote } from "./chats";
+import { matchesClient } from "./clients";
 import type { AccountLimits } from "./usage-limits";
 
 export type Level = "ok" | "warn" | "full";
@@ -24,6 +25,11 @@ export function groupChats(chats: readonly Chat[], accounts: readonly string[]):
   const rest = chats.filter((c) => c.account === null || !accounts.includes(c.account));
   return rest.length ? [...groups, { account: null, chats: rest }] : groups;
 }
+
+// The Chats page by client: the chats of the account ("all": every chat, null: the chats without an account) and the
+// account's column (none for null).
+export const filterChats = (chats: readonly Chat[], client: string | null) => chats.filter((c) => matchesClient(c.account, client));
+export const filterBars = (bars: readonly AccountBar[], client: string | null) => bars.filter((b) => matchesClient(b.account, client));
 
 const ROLE_ORDER: (Chat["role"] | "other")[] = ["planner", "lead", "chat", "other"];
 const rank = (c: Chat) => {

@@ -17,6 +17,7 @@
     "clients": "Clients",
     "allClients": "All",
     "noClient": "No client",
+    "clearClient": "Clear the client filter",
     "accountsWeek": "Accounts · weekly limit",
     "language": "Language",
     "lang": {
@@ -56,6 +57,7 @@
     "pr": "PR #{n}",
     "client": "Client",
     "empty": "No work orders here.",
+    "emptyClient": "{client}: no work orders here.",
     "detail": {
       "paper": "Paper draft",
       "paperShort": "Paper",
@@ -125,6 +127,7 @@
   },
   "chats": {
     "empty": "No open chats.",
+    "emptyClient": "{client}: no open chats.",
     "notFound": "This chat is not open in Herdr.",
     "noAccount": "No account",
     "noWorkOrder": "No work order",
@@ -216,6 +219,7 @@
     "noSpace": "no space",
     "tokens": "tokens",
     "usd": "US$",
+    "emptyClient": "{client}: no usage in {n} days.",
     "alert": {
       "title": "List-price estimate, not your bill",
       "description": "Read from the transcripts in ~/.claude*/projects ({homes} accounts). Each response carries its model, its tokens and the agent that made it. On a Max or Ultra plan the value shows usage, not what you pay."
@@ -406,6 +410,7 @@
     "unavailable": "Linear did not answer now. The page tries again in a minute.",
     "toSettings": "Open Settings",
     "empty": "No notifications.",
+    "emptyClient": "{client}: no notifications.",
     "noAccounts": "No Claude account on this Mac.",
     "workOrder": "work order {id}",
     "noWorkOrder": "not a work order yet",

@@ -1,6 +1,8 @@
 // The Costs page's numbers: what the transcripts of the period cost, by agent, space, skill, model, ticket and day.
-// Reads the state files and the transcripts only; no terminal is read.
+// Reads the state files and the transcripts only; no terminal is read. `client`: only the usage of that account ("all":
+// every account; null: nothing, as every usage row has an account).
 import { basename } from "node:path";
+import { matchesClient } from "./clients";
 import { dayKey, period, periodDays } from "./period";
 import { readStates, type State } from "./sources/states";
 import { readUsage, type UsageRow } from "./sources/usage";
@@ -39,7 +41,7 @@ function buckets<T extends Bucket>(make: (key: string) => T) {
   };
 }
 
-export async function getCosts({ days, now = new Date() }: { days: number; now?: Date }) {
+export async function getCosts({ days, now = new Date(), client = "all" }: { days: number; now?: Date; client?: string | null }) {
   const p = period(days, now);
   const [files, rows] = await Promise.all([readStates(), readUsage({ since: p.start })]);
   const states = files.filter(isTicket);
@@ -77,7 +79,7 @@ export async function getCosts({ days, now = new Date() }: { days: number; now?:
   const dayIndex = new Map(byDay.map((d, i) => [d.date, i]));
 
   for (const r of rows) {
-    if (!p.has(r.at)) continue;
+    if (!p.has(r.at) || !matchesClient(r.account, client)) continue;
     const name = rowSpace(r);
     total.cost += r.cost;
     total.tokens += tokensOf(r);

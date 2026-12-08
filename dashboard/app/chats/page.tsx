@@ -1,18 +1,20 @@
-// The Chats page: for each account its 5h window and its week, then the live chats grouped by account. Every row opens
-// its chat; "Novo chat" opens one.
+// The Chats page: for each account its 5h window and its week, then the live chats grouped by account, both for the
+// client filter (?client). Every row opens its chat; "Novo chat" opens one, on the filtered account first.
 import { headers } from "next/headers";
 import Link from "next/link";
 import { NewChat } from "@/components/chat-client";
 import { agentOf, chatHref } from "@/components/chat-thread";
+import { ClientChip, ClientPills } from "@/components/client-filter";
 import { RowLink } from "@/components/row-link";
 import { Bar, pct } from "@/components/usage-bars";
 import type { T } from "@/components/work-order-row";
 import { chatRepos } from "@/lib/accounts";
 import { mayWrite } from "@/lib/auth";
-import { accountBars, contextLevel, groupChats, usageLevel, type AccountBar } from "@/lib/chat-view";
+import { accountBars, contextLevel, filterBars, filterChats, groupChats, usageLevel, type AccountBar } from "@/lib/chat-view";
 import { listChats, type Chat } from "@/lib/chats";
 import type { Fmt } from "@/lib/i18n";
 import { getI18n } from "@/lib/i18n/server";
+import { clientHref, href, readQuery, type SearchParams } from "@/lib/query";
 import { readLimits } from "@/lib/usage-limits";
 import { cn } from "@/lib/utils";
 
@@ -27,16 +29,16 @@ function secondLine(c: Chat, t: T, fmt: Fmt, now: Date) {
     .join(" · ");
 }
 
-function ChatRow({ c, t, fmt, now }: { c: Chat; t: T; fmt: Fmt; now: Date }) {
+function ChatRow({ c, to, t, fmt, now }: { c: Chat; to: string; t: T; fmt: Fmt; now: Date }) {
   const idle = c.status === "idle";
   const context = c.context === null ? "—" : pct(c.context);
   return (
-    <RowLink href={chatHref(c.id)} className="flex items-center border-t py-3 md:h-14 md:py-0">
+    <RowLink href={to} className="flex items-center border-t py-3 md:h-14 md:py-0">
       <div className="flex min-w-0 flex-1 items-start gap-3 md:items-center md:pr-4">
         <span className={cn("mt-1.5 size-2 shrink-0 rounded-full md:mt-0", DOT[c.status])} />
         <div className="flex min-w-0 flex-1 flex-col gap-1 md:gap-0.5">
           <Link
-            href={chatHref(c.id)}
+            href={to}
             prefetch={false}
             className={cn("text-[15px] leading-5 font-medium break-words md:truncate md:text-sm", idle ? "text-muted-foreground" : "text-foreground")}
           >
@@ -65,23 +67,38 @@ function ChatRow({ c, t, fmt, now }: { c: Chat; t: T; fmt: Fmt; now: Date }) {
 const fiveHourText = (b: AccountBar, fmt: Fmt, now: Date) =>
   b.fiveHour === null ? "—" : b.fiveHourResetsAt ? `${pct(b.fiveHour)} · ${fmt.until(b.fiveHourResetsAt, now)}` : pct(b.fiveHour);
 
-export default async function ChatsPage() {
-  const [{ t, fmt }, chats, limits, repos, h] = await Promise.all([getI18n(), listChats(), readLimits(), chatRepos(), headers()]);
+export default async function ChatsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
+  const query = readQuery(await searchParams);
+  const [{ t, fmt }, all, limits, repos, h] = await Promise.all([getI18n(), listChats(), readLimits(), chatRepos(), headers()]);
   const owner = mayWrite(Object.fromEntries(h));
   const now = new Date();
-  const bars = accountBars(limits);
+  const every = accountBars(limits);
+  const bars = filterBars(every, query.client);
+  const chats = filterChats(all, query.client);
   const groups = groupChats(chats, bars.map((b) => b.account));
   const count = (account: string) => groups.find((g) => g.account === account)?.chats.length ?? 0;
 
   return (
     <>
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="text-[28px] leading-[34px] font-semibold tracking-[-0.02em] md:text-[30px] md:leading-9">{t("nav.chats")}</h1>
-        <NewChat accounts={bars.map((b) => b.account)} repos={repos} canEdit={owner} />
+      <div className="flex flex-col gap-3">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3.5">
+            <h1 className="text-[28px] leading-[34px] font-semibold tracking-[-0.02em] md:text-[30px] md:leading-9">{t("nav.chats")}</h1>
+            <ClientChip client={query.client} clearHref={clientHref("/chats", query, "all")} t={t} />
+          </div>
+          <NewChat
+            key={query.client ?? "none"}
+            accounts={every.map((b) => b.account)}
+            account={bars.length === 1 ? bars[0].account : undefined}
+            repos={repos}
+            canEdit={owner}
+          />
+        </div>
+        <ClientPills path="/chats" query={query} t={t} />
       </div>
 
       {/* From lg: a column per account (artboard 3); below: a row per account (artboard 7). */}
-      <div className="hidden gap-8 lg:flex">
+      <div className="hidden gap-8 empty:hidden lg:flex">
         {bars.map((b) => {
           const warn = usageLevel(b.fiveHour) !== "ok";
           const n = count(b.account);
@@ -89,7 +106,12 @@ export default async function ChatsPage() {
             <div
               key={b.account}
               title={b.stale ? t("usage.stale") : undefined}
-              className={cn("flex min-w-0 flex-1 basis-0 flex-col gap-3 border-l-2 pl-3.5", warn ? "border-warning" : "border-border", b.stale && "opacity-60")}
+              className={cn(
+                "flex min-w-0 flex-1 basis-0 flex-col gap-3 border-l-2 pl-3.5",
+                warn ? "border-warning" : "border-border",
+                b.stale && "opacity-60",
+                query.client !== "all" && "max-w-[360px]", // one filtered account: the column of artboard 9
+              )}
             >
               <div className="flex items-baseline justify-between gap-2">
                 <span className="truncate font-mono text-sm leading-5 font-medium">{b.account}</span>
@@ -112,7 +134,7 @@ export default async function ChatsPage() {
           );
         })}
       </div>
-      <div className="flex flex-col lg:hidden">
+      <div className="flex flex-col empty:hidden lg:hidden">
         {bars.map((b) => {
           const level = usageLevel(b.fiveHour);
           return (
@@ -140,13 +162,15 @@ export default async function ChatsPage() {
                   {g.account ?? t("chats.noAccount")} <span className="font-normal text-muted-foreground">· {g.chats.length}</span>
                 </h2>
                 {g.chats.map((c) => (
-                  <ChatRow key={c.id} c={c} t={t} fmt={fmt} now={now} />
+                  <ChatRow key={c.id} c={c} to={href(chatHref(c.id), query)} t={t} fmt={fmt} now={now} />
                 ))}
               </section>
             ))}
         </div>
       ) : (
-        <p className="text-sm text-muted-foreground">{t("chats.empty")}</p>
+        <p className="text-sm text-muted-foreground">
+          {query.client === "all" ? t("chats.empty") : t("chats.emptyClient", { client: query.client ?? t("nav.noClient") })}
+        </p>
       )}
     </>
   );

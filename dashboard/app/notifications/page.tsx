@@ -1,12 +1,15 @@
 // Notificações: each account's Linear notifications, through its own token (AC24), unread ones marked. An issue with no
 // work order can be planned (the link fills the Planejar bar of Work orders, on that account); one with a work order
 // opens it (Planejar only for a visitor who may write). An account without a usable token, or that Linear refuses or does not answer, says so.
+// The client filter (?client) keeps the account's group; the unread badge of the nav stays global.
 import { headers } from "next/headers";
 import Link from "next/link";
+import { ClientChip, ClientPills } from "@/components/client-filter";
 import { workOrderHref } from "@/components/work-order-row";
 import { mayWrite } from "@/lib/auth";
 import { getI18n } from "@/lib/i18n/server";
-import { getNotifications, unreadCount, type NotificationGroup, type NotificationItem } from "@/lib/notifications";
+import { filterNotifications, getNotifications, unreadCount, type NotificationGroup, type NotificationItem } from "@/lib/notifications";
+import { clientHref, href, readQuery, type SearchParams } from "@/lib/query";
 import { cn } from "@/lib/utils";
 
 type T = Awaited<ReturnType<typeof getI18n>>["t"];
@@ -19,8 +22,10 @@ const labelOf = (n: NotificationItem, t: T) => {
 
 const ACTION = "flex h-[30px] items-center rounded-md border px-3 text-[13px] leading-4 font-medium whitespace-nowrap hover:bg-muted";
 
-export default async function NotificationsPage() {
-  const [{ t, fmt }, groups, h] = await Promise.all([getI18n(), getNotifications(), headers()]);
+export default async function NotificationsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
+  const query = readQuery(await searchParams);
+  const [{ t, fmt }, all, h] = await Promise.all([getI18n(), getNotifications(), headers()]);
+  const groups = filterNotifications(all, query.client);
   const owner = mayWrite(Object.fromEntries(h));
   const unread = unreadCount(groups);
   const now = new Date();
@@ -78,12 +83,12 @@ export default async function NotificationsPage() {
         <span className="hidden w-[90px] shrink-0 text-xs leading-4 text-muted-foreground md:block">{ago}</span>
         <div className="flex pt-1 pl-6 empty:hidden md:w-[150px] md:shrink-0 md:justify-end md:pt-0 md:pl-0 md:empty:flex">
           {n.workOrder ? (
-            <Link href={workOrderHref(n.workOrder)} prefetch={false} className={cn(ACTION, "border-border")}>
+            <Link href={href(workOrderHref(n.workOrder), query)} prefetch={false} className={cn(ACTION, "border-border")}>
               {t("notifications.open")}
             </Link>
           ) : owner && issue && n.url ? (
             <Link
-              href={`/work-orders?plan=${encodeURIComponent(n.url)}&account=${encodeURIComponent(g.account)}`}
+              href={href("/work-orders", query, { plan: n.url, account: g.account })}
               prefetch={false}
               className={cn(ACTION, "border-foreground")}
             >
@@ -97,9 +102,15 @@ export default async function NotificationsPage() {
 
   return (
     <div className="flex min-w-0 flex-col gap-6">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <h1 className="text-[28px] leading-[34px] font-semibold tracking-[-0.02em] md:text-[30px] md:leading-9">{t("notifications.title")}</h1>
-        <p className="text-sm leading-5 text-muted-foreground">{summary}</p>
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          <div className="flex min-w-0 items-center gap-3.5">
+            <h1 className="text-[28px] leading-[34px] font-semibold tracking-[-0.02em] md:text-[30px] md:leading-9">{t("notifications.title")}</h1>
+            <ClientChip client={query.client} clearHref={clientHref("/notifications", query, "all")} t={t} />
+          </div>
+          <p className="text-sm leading-5 text-muted-foreground">{summary}</p>
+        </div>
+        <ClientPills path="/notifications" query={query} t={t} />
       </div>
       {groups.length ? (
         groups.map((g) => (
@@ -112,7 +123,9 @@ export default async function NotificationsPage() {
           </section>
         ))
       ) : (
-        <p className="text-sm text-muted-foreground">{t("notifications.noAccounts")}</p>
+        <p className="text-sm text-muted-foreground">
+          {query.client === "all" ? t("notifications.noAccounts") : t("notifications.emptyClient", { client: query.client ?? t("nav.noClient") })}
+        </p>
       )}
     </div>
   );

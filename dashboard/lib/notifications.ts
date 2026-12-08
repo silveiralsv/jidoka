@@ -1,6 +1,7 @@
 // The Notificações screen's data (AC24): per account, its Linear notifications through its own token, each issue's
 // work order, and the unread count for the sidebar badge. Reads only; nothing here holds or returns a token's text.
 import { listAccounts, type Account } from "./accounts";
+import { matchesClient } from "./clients";
 import { createLinear, LinearError, type Notification } from "./linear";
 import { linearToken, linearWorkspace } from "./secrets";
 import { readStates, stateByTicket, type State } from "./sources/states";
@@ -69,3 +70,6 @@ export async function getNotifications(deps: Deps = DEFAULTS): Promise<Notificat
 }
 
 export const unreadCount = (groups: NotificationGroup[]) => groups.reduce((n, g) => n + g.items.filter((i) => !i.read).length, 0);
+
+// The Notificações page by client: the account's group ("all": every group; null: none). The badge stays global.
+export const filterNotifications = (groups: NotificationGroup[], client: string | null) => groups.filter((g) => matchesClient(g.account, client));

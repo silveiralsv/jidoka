@@ -17,6 +17,7 @@
     "clients": "Clients",
     "allClients": "Todos",
     "noClient": "Sem client",
+    "clearClient": "Limpar o filtro de client",
     "accountsWeek": "Contas · limite da semana",
     "language": "Idioma",
     "lang": {
@@ -56,6 +57,7 @@
     "pr": "PR #{n}",
     "client": "Client",
     "empty": "Nenhum work order aqui.",
+    "emptyClient": "{client}: nenhum work order aqui.",
     "detail": {
       "paper": "Rascunho no Paper",
       "paperShort": "Paper",
@@ -125,6 +127,7 @@
   },
   "chats": {
     "empty": "Nenhum chat aberto.",
+    "emptyClient": "{client}: nenhum chat aberto.",
     "notFound": "Este chat não está aberto no Herdr.",
     "noAccount": "Sem conta",
     "noWorkOrder": "Sem work order",
@@ -216,6 +219,7 @@
     "noSpace": "sem space",
     "tokens": "tokens",
     "usd": "US$",
+    "emptyClient": "{client}: nenhum uso em {n} dias.",
     "alert": {
       "title": "Estimativa a preço de lista, não é a fatura",
       "description": "Lido dos transcripts em ~/.claude*/projects ({homes} contas). Cada resposta traz o modelo, os tokens e o agente que a gerou. Na assinatura Max ou Ultra, o valor mostra o uso, não o que você paga."
@@ -406,6 +410,7 @@
     "unavailable": "O Linear não respondeu agora. A página tenta de novo em um minuto.",
     "toSettings": "Abrir Configurações",
     "empty": "Nenhuma notificação.",
+    "emptyClient": "{client}: nenhuma notificação.",
     "noAccounts": "Nenhuma conta do Claude neste Mac.",
     "workOrder": "work order {id}",
     "noWorkOrder": "ainda não é um work order",

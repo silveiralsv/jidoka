@@ -9,10 +9,11 @@ import { mayWrite } from "@/lib/auth";
 import { accountBars } from "@/lib/chat-view";
 import { getChat } from "@/lib/chats";
 import { getI18n } from "@/lib/i18n/server";
+import { href, readQuery, type SearchParams } from "@/lib/query";
 import { readLimits } from "@/lib/usage-limits";
 
-export default async function ChatPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id: raw } = await params;
+export default async function ChatPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<SearchParams> }) {
+  const [{ id: raw }, sp] = await Promise.all([params, searchParams]);
   let id: string;
   try {
     id = decodeURIComponent(raw);
@@ -35,7 +36,7 @@ export default async function ChatPage({ params }: { params: Promise<{ id: strin
           t={t}
           fmt={fmt}
           head={
-            <Link href="/chats" prefetch={false} className="w-fit text-[13px] leading-4 text-muted-foreground hover:text-foreground">
+            <Link href={href("/chats", readQuery(sp))} prefetch={false} className="w-fit text-[13px] leading-4 text-muted-foreground hover:text-foreground">
               ‹ {t("nav.chats")}
             </Link>
           }

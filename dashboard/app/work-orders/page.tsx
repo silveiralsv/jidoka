@@ -1,20 +1,21 @@
 // The Work orders list: the "Planejar" bar (?plan=<url>&account=<name> fills it, from the Notificações page), the six
-// statuses as tabs (?status), the clients as filters (?client, in the sidebar; below md a select), and the top-level
+// statuses as tabs (?status), the client filter (?client, in the sidebar; below md a row of pills), and the top-level
 // work orders grouped by client. Every row opens its work order. Below md the week limit of each account sits under
 // the title (the sidebar shows it from md).
 import { headers } from "next/headers";
 import Link from "next/link";
+import { ClientChip, ClientPills } from "@/components/client-filter";
 import { PlanBar } from "@/components/plan-bar";
-import { QuerySelect } from "@/components/query-controls";
 import { WeekBars } from "@/components/usage-bars";
 import { WorkOrderRow } from "@/components/work-order-row";
 import { mayWrite } from "@/lib/auth";
 import { accountBars } from "@/lib/chat-view";
 import { getClientSettings } from "@/lib/client-settings";
+import { matchesClient } from "@/lib/clients";
 import { getI18n } from "@/lib/i18n/server";
 import { EFFORTS } from "@/lib/intake";
 import { readLimits } from "@/lib/usage-limits";
-import { href, readQuery, type SearchParams } from "@/lib/query";
+import { clientHref, href, readQuery, type SearchParams } from "@/lib/query";
 import { STATUSES } from "@/lib/status";
 import { cn } from "@/lib/utils";
 import { boardOf, listWorkOrders, needsYou, type WorkOrder } from "@/lib/work-orders";
@@ -34,9 +35,8 @@ export default async function WorkOrdersPage({ searchParams }: { searchParams: P
   const plan = query.get("plan");
   const b = boardOf(list, query);
   const c = b.counts;
-  const client = query.client === "all" ? null : (query.client ?? "none"); // the ?client of the links
   // "esperam você": the work orders of the client filter, children included, with an open ask, a plan to approve, or blocked.
-  const you = needsYou(query.client === "all" ? list : list.filter((w) => w.client === query.client));
+  const you = needsYou(list.filter((w) => matchesClient(w.client, query.client)));
   const summary = (
     [
       ["running", c.running],
@@ -52,7 +52,10 @@ export default async function WorkOrdersPage({ searchParams }: { searchParams: P
     <>
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 md:items-baseline">
-          <h1 className="text-[28px] leading-[34px] font-semibold tracking-[-0.02em] md:text-[30px] md:leading-9">{t("nav.workOrders")}</h1>
+          <div className="flex min-w-0 items-center gap-3.5">
+            <h1 className="text-[28px] leading-[34px] font-semibold tracking-[-0.02em] md:text-[30px] md:leading-9">{t("nav.workOrders")}</h1>
+            <ClientChip client={query.client} clearHref={clientHref("/work-orders", query, "all")} t={t} />
+          </div>
           {/* Below md it shows the Planejar bar: the checkbox right after this row is its switch. */}
           <label
             htmlFor="plan-open"
@@ -60,18 +63,9 @@ export default async function WorkOrdersPage({ searchParams }: { searchParams: P
           >
             {t("planLink.open")}
           </label>
-          <QuerySelect
-            param="client"
-            value={query.client === "all" ? "all" : (query.client ?? "none")}
-            fallback="all"
-            className="max-w-[55%] md:hidden"
-            options={[
-              { value: "all", label: `${t("nav.allClients")} ${b.clients.reduce((n, x) => n + x.count, 0)}` },
-              ...b.clients.map((x) => ({ value: x.name ?? "none", label: `${x.name ?? t("nav.noClient")} ${x.count}` })),
-            ]}
-          />
           {summary && <p className="basis-full text-sm leading-5 text-muted-foreground md:basis-auto">{summary}</p>}
         </div>
+        <ClientPills path="/work-orders" query={query} t={t} />
         <div className="md:hidden">
           <WeekBars bars={accountBars(limits)} t={t} compact />
         </div>
@@ -90,7 +84,7 @@ export default async function WorkOrdersPage({ searchParams }: { searchParams: P
             return (
               <Link
                 key={s}
-                href={href("/work-orders", query, { status: s === "all" ? null : s, client })}
+                href={href("/work-orders", query, { status: s === "all" ? null : s })}
                 prefetch={false}
                 aria-current={query.status === s ? "page" : undefined}
                 className={cn(
@@ -116,13 +110,15 @@ export default async function WorkOrdersPage({ searchParams }: { searchParams: P
                 <span className="hidden truncate font-mono text-xs leading-4 text-muted-foreground md:inline">{reposOf(g.rows)}</span>
               </h2>
               {g.rows.map((w) => (
-                <WorkOrderRow key={w.id} w={w} t={t} />
+                <WorkOrderRow key={w.id} w={w} t={t} query={query} />
               ))}
             </section>
           ))}
         </div>
       ) : (
-        <p className="text-sm text-muted-foreground">{t("workOrders.empty")}</p>
+        <p className="text-sm text-muted-foreground">
+          {query.client === "all" ? t("workOrders.empty") : t("workOrders.emptyClient", { client: query.client ?? t("nav.noClient") })}
+        </p>
       )}
     </>
   );

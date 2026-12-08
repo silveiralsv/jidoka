@@ -61,7 +61,7 @@ export default async function WorkOrderPage({ params, searchParams }: { params: 
   const crumbs = [
     { label: t("nav.workOrders"), to: href("/work-orders", query) },
     { label: w.client ?? t("nav.noClient"), to: href("/work-orders", query, { client: w.client ?? "none" }) },
-    ...(d.parent ? [{ label: d.parent.id, to: workOrderHref(d.parent.id) }] : []),
+    ...(d.parent ? [{ label: d.parent.id, to: href(workOrderHref(d.parent.id), query) }] : []),
   ];
   const noChat = <p className="text-sm leading-5 text-muted-foreground">{t("workOrders.detail.noChat")}</p>;
   // With several chats, a switcher above the open one.
@@ -96,7 +96,7 @@ export default async function WorkOrderPage({ params, searchParams }: { params: 
             <nav className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-[13px] leading-4 text-muted-foreground">
               <span className="md:hidden">‹</span>
               {crumbs.map((c) => (
-                <span key={c.to} className="flex items-center gap-x-1.5">
+                <span key={c.label} className="flex items-center gap-x-1.5">
                   <Link href={c.to} prefetch={false} className="hover:text-foreground">
                     {c.label}
                   </Link>
@@ -181,7 +181,7 @@ export default async function WorkOrderPage({ params, searchParams }: { params: 
             w.children.length ? (
               <div className="flex flex-col [&>*:first-child]:border-t-0">
                 {w.children.map((c) => (
-                  <WorkOrderRow key={c.id} w={c} t={t} hint={false} />
+                  <WorkOrderRow key={c.id} w={c} t={t} hint={false} query={query} />
                 ))}
               </div>
             ) : (

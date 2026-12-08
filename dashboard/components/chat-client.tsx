@@ -352,11 +352,22 @@ const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 const DEFAULT = "default";
 
 // "Novo chat": account, a repo of that account, title and first message; model and effort optional. Opens the chat.
-export function NewChat({ accounts, repos, canEdit }: { accounts: string[]; repos: { repo: string; account: string | null }[]; canEdit: boolean }) {
+// `account`: the one picked first (the Chats page's client filter), else the first.
+export function NewChat({
+  accounts,
+  account: initial,
+  repos,
+  canEdit,
+}: {
+  accounts: string[];
+  account?: string;
+  repos: { repo: string; account: string | null }[];
+  canEdit: boolean;
+}) {
   const { t } = useI18n();
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [account, setAccount] = useState(accounts[0] ?? "");
+  const [account, setAccount] = useState(initial ?? accounts[0] ?? "");
   const mine = repos.filter((r) => r.account === account || r.account === null).map((r) => r.repo);
   const [repo, setRepo] = useState(mine[0] ?? "");
   const [title, setTitle] = useState("");

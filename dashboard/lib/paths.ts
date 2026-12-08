@@ -1,7 +1,7 @@
 // Roots of every source, read from env at call time (tests change them between calls).
 import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 const home = () => homedir();
 
@@ -16,6 +16,9 @@ export const skillsRoot = () =>
 
 // The Obsidian vault, or null when unset.
 export const vaultRoot = () => (process.env.JIDOKA_VAULT ? expandHome(process.env.JIDOKA_VAULT) : null);
+
+// The account of a Claude home: ~/.claude is `claude`, ~/.claude-acme is `claude-acme`.
+export const accountName = (home: string) => basename(home).replace(/^\./, "");
 
 // Claude config dirs: JIDOKA_CLAUDE_HOMES (comma-separated), else every ~/.claude* dir with projects/.
 export function claudeHomes(): string[] {

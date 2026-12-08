@@ -1,6 +1,7 @@
 "use client";
 // Controls that read and write the page query (?days, ?status, ?client, ...). The server pages re-render from it.
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useRef } from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
@@ -59,6 +60,19 @@ export function QuerySelect({
         ))}
       </SelectContent>
     </Select>
+  );
+}
+
+// A row of links that scrolls sideways, its current link (aria-current) scrolled into view when it mounts.
+export function ScrollRow({ label, className, children }: { label: string; className?: string; children: React.ReactNode }) {
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    ref.current?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, []);
+  return (
+    <nav ref={ref} aria-label={label} className={cn("flex overflow-x-auto [scrollbar-width:none]", className)}>
+      {children}
+    </nav>
   );
 }
 

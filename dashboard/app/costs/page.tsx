@@ -1,5 +1,6 @@
 import { InfoIcon } from "lucide-react";
 import { DonutChart, type Series } from "@/components/charts";
+import { ClientChip, ClientPills } from "@/components/client-filter";
 import { KpiCard } from "@/components/kpi-card";
 import { QuerySegments } from "@/components/query-controls";
 import { TicketLink } from "@/components/ticket-link";
@@ -11,14 +12,14 @@ import { getI18n } from "@/lib/i18n/server";
 import { REST_COLOR, SERIES_COLORS, agentLabel, spaceLabel } from "@/lib/labels";
 import { claudeHomes } from "@/lib/paths";
 import { modelName } from "@/lib/pricing";
-import { PERIODS, readQuery, type SearchParams } from "@/lib/query";
+import { clientHref, PERIODS, readQuery, type SearchParams } from "@/lib/query";
 
 const ROLES = new Set(["lead", "cto", "other"]);
 
 export default async function CostsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const query = readQuery(await searchParams);
   const now = new Date();
-  const [{ t, fmt }, c] = await Promise.all([getI18n(), getCosts({ days: query.days, now })]);
+  const [{ t, fmt }, c] = await Promise.all([getI18n(), getCosts({ days: query.days, now, client: query.client })]);
   const total = c.total.cost;
   const share = (v: number) => fmt.percent(total ? v / total : 0);
 
@@ -56,9 +57,14 @@ export default async function CostsPage({ searchParams }: { searchParams: Promis
 
   return (
     <>
-      <div className="flex">
+      <ClientPills path="/costs" query={query} t={t} />
+      <div className="flex items-center gap-3.5">
         <QuerySegments param="days" value={String(query.days)} fallback="14" options={PERIODS.map((d) => ({ value: String(d), label: t("common.days", { n: d }) }))} />
+        <ClientChip client={query.client} clearHref={clientHref("/costs", query, "all")} t={t} />
       </div>
+      {query.client !== "all" && c.total.tokens === 0 && (
+        <p className="text-sm text-muted-foreground">{t("costs.emptyClient", { client: query.client ?? t("nav.noClient"), n: query.days })}</p>
+      )}
       <Alert className="px-4 py-3 md:px-6 md:py-4">
         <InfoIcon />
         <AlertTitle>{t("costs.alert.title")}</AlertTitle>

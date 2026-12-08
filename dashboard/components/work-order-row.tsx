@@ -5,6 +5,7 @@
 import Link from "next/link";
 import { RowLink } from "@/components/row-link";
 import type { Vars } from "@/lib/i18n";
+import { href as withQuery } from "@/lib/query";
 import type { Status } from "@/lib/status";
 import { cn } from "@/lib/utils";
 import type { WorkOrder } from "@/lib/work-orders";
@@ -40,9 +41,9 @@ export function StatusPill({ status, t, row = false }: { status: Status; t: T; r
 
 export const workOrderHref = (id: string) => `/work-orders/${encodeURIComponent(id)}`;
 
-// `hint`: the right column of the list; the narrow Tickets tab leaves it out.
-export function WorkOrderRow({ w, t, hint = true }: { w: WorkOrder; t: T; hint?: boolean }) {
-  const href = workOrderHref(w.id);
+// `hint`: the right column of the list; the narrow Tickets tab leaves it out. `query`: the link keeps its days and client.
+export function WorkOrderRow({ w, t, hint = true, query = { days: 14 } }: { w: WorkOrder; t: T; hint?: boolean; query?: { days: number; client?: string | null } }) {
+  const href = withQuery(workOrderHref(w.id), query);
   const p = w.progress;
   const kind = w.kind === "project" ? t("workOrders.project") : t("workOrders.ticket");
   const needs = [

@@ -1,7 +1,7 @@
 "use client";
-// The app shell: from md a left sidebar (logo, nav, the clients as filters of the Work orders list, the week limit of
-// each account, the language and this machine's tailnet); below md a tab bar fixed at the bottom (Costs and the language
-// are on the Settings page there).
+// The app shell: from md a left sidebar (logo, nav, the clients as the filter of every list, the week limit of each
+// account, the language and this machine's tailnet); below md a tab bar fixed at the bottom (Costs and the language are
+// on the Settings page there). The nav and the tab bar keep the query's client across screens.
 import { GlobeIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -12,7 +12,7 @@ import { WeekBars } from "@/components/usage-bars";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { AccountBar } from "@/lib/chat-view";
 import { LOCALES } from "@/lib/i18n";
-import { href, readQuery } from "@/lib/query";
+import { clientHref, href, readQuery } from "@/lib/query";
 import { cn } from "@/lib/utils";
 
 const NAV = [
@@ -53,18 +53,17 @@ export function Sidebar({
 }) {
   const { t } = useI18n();
   const active = useActive();
-  const onList = usePathname() === "/work-orders";
+  const pathname = usePathname();
   const query = readQuery(Object.fromEntries(useSearchParams()));
-  const status = query.status === "all" ? null : query.status;
   const filters = [
-    { key: "all", label: t("nav.allClients"), count: total, client: null, on: query.client === "all" },
-    ...clients.map((c) => ({ key: c.name ?? "none", label: c.name ?? t("nav.noClient"), count: c.count, client: c.name ?? "none", on: query.client === c.name })),
+    { key: "all", label: t("nav.allClients"), count: total, client: "all" as string | null },
+    ...clients.map((c) => ({ key: c.name ?? "none", label: c.name ?? t("nav.noClient"), count: c.count, client: c.name })),
   ];
 
   return (
     <aside className="sticky top-0 hidden h-svh w-[248px] shrink-0 flex-col justify-between overflow-y-auto border-r bg-primary-foreground px-3 pt-5 pb-4 md:flex">
       <div className="flex flex-col gap-6">
-        <Link href="/work-orders" prefetch={false} className="flex items-center gap-2 px-2">
+        <Link href={href("/work-orders", query)} prefetch={false} className="flex items-center gap-2 px-2">
           <span className="size-[18px] shrink-0 rounded-[5px] bg-primary" />
           <span className="text-base leading-5 font-semibold tracking-[-0.02em]">jidoka</span>
         </Link>
@@ -72,7 +71,7 @@ export function Sidebar({
           {NAV.map(([path, key]) => (
             <Link
               key={path}
-              href={path}
+              href={href(path, query)}
               prefetch={false}
               className={cn(
                 "flex h-8 shrink-0 items-center justify-between rounded-sm px-2 text-sm leading-5 text-neutral-700 hover:bg-muted",
@@ -91,11 +90,12 @@ export function Sidebar({
           {filters.map((f) => (
             <Link
               key={f.key}
-              href={href("/work-orders", query, { status, client: f.client })}
+              href={clientHref(pathname, query, f.client)}
               prefetch={false}
+              aria-current={query.client === f.client ? "true" : undefined}
               className={cn(
                 "flex h-[30px] shrink-0 items-center justify-between gap-2 rounded-sm px-2 text-sm leading-5 text-neutral-700 hover:bg-muted",
-                onList && f.on && "font-medium text-foreground",
+                query.client === f.client && "bg-[#EDEDED] font-medium text-foreground hover:bg-[#EDEDED]",
               )}
             >
               <span className="truncate">{f.label}</span>
@@ -125,12 +125,13 @@ export function Sidebar({
 export function TabBar({ chats, unread }: { chats: number; unread?: React.ReactNode }) {
   const { t } = useI18n();
   const active = useActive();
+  const query = readQuery(Object.fromEntries(useSearchParams()));
   return (
     <nav className="fixed inset-x-0 bottom-0 z-10 flex h-16 items-center gap-2 border-t bg-background px-5 pb-2.5 md:hidden">
       {TABS.map(([path, key]) => (
         <Link
           key={path}
-          href={path}
+          href={href(path, query)}
           prefetch={false}
           className={cn("flex h-full flex-1 items-center justify-center gap-1 text-center text-[13px] leading-4 whitespace-nowrap text-muted-foreground", active(path) && "font-semibold text-foreground")}
         >
