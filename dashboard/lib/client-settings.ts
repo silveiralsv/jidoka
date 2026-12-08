@@ -312,6 +312,17 @@ export const clearShortcutToken = (input: { account: string; headers: RequestHea
 
 // ---------- the Settings page ----------
 
+// The repo a ticket of the account is planned in when nobody picks one (the Planejar of an assigned ticket): its first
+// saved repo, else its only known repo (the repos of the state files that belong to the account). Null when it has
+// none, or several and none saved: the Settings page saves one.
+export async function intakeRepo(account: string): Promise<string | null> {
+  const [settings, clientOf, states] = await Promise.all([readClientSettings(), repoAccounts(), readStates()]);
+  const saved = settings.client(account).repos[0];
+  if (saved) return normRepo(saved);
+  const known = [...new Set(states.flatMap((s) => (s.repo ? [normRepo(s.repo)] : [])))].filter((r) => clientOf(r) === account);
+  return known.length === 1 ? known[0] : null;
+}
+
 export type AccountSettings = {
   name: string;
   maxParallel: number;

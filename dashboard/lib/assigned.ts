@@ -4,7 +4,7 @@
 // here holds or returns a token's text.
 import { listAccounts, type Account } from "./accounts";
 import { canSend } from "./auth";
-import { readClientSettings, type ClientSettings } from "./client-settings";
+import { intakeRepo, readClientSettings, type ClientSettings } from "./client-settings";
 import { joinParent, planWorkOrder, type IntakeInput, type IntakeResult, type JoinResult } from "./intake";
 import { createLinear, LinearError, type TodoIssue } from "./linear";
 import { findParent } from "./parent-match";
@@ -26,6 +26,7 @@ export type AssignedDeps = {
 };
 export type PlanDeps = AssignedDeps & {
   readClientSettings: () => Promise<ClientSettings>;
+  intakeRepo?: (account: string) => Promise<string | null>; // default: the account's first saved repo
   planWorkOrder: (input: IntakeInput) => Promise<IntakeResult>;
   joinParent: (input: IntakeInput, parent: State) => Promise<JoinResult>;
 };
@@ -39,6 +40,7 @@ const DEFAULTS: PlanDeps = {
   readStates,
   now: Date.now,
   readClientSettings,
+  intakeRepo,
   planWorkOrder: (input) => planWorkOrder(input),
   joinParent: (input, parent) => joinParent(input, parent),
 };
@@ -109,7 +111,7 @@ export async function planAssignedTicket(
 ): Promise<IntakeResult | JoinResult | { error: "forbidden" | "not_found" | "unknown_account" | "unknown_repo" }> {
   if (!canSend(input.headers)) return { error: "forbidden" };
   if (!(await deps.listAccounts()).some((a) => a.name === input.account)) return { error: "unknown_account" };
-  const repo = (await deps.readClientSettings()).client(input.account).repos[0];
+  const repo = deps.intakeRepo ? await deps.intakeRepo(input.account) : (await deps.readClientSettings()).client(input.account).repos[0];
   if (!repo) return { error: "unknown_repo" };
   const [of, states] = await Promise.all([todoOf(input.account, deps), deps.readStates()]);
   const hit = of?.todo.find(({ tracker, t }) => tracker === input.tracker && t.identifier === input.identifier);
