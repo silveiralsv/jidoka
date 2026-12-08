@@ -148,6 +148,7 @@ const wo = (id: string, status: Status, client: string | null): WorkOrder => ({
   updatedAt: null,
   asks: 0,
   waitsApproval: false,
+  waits: null,
 });
 const LIST = [
   wo("ACM-9901", "blocked", "claude-acme"),

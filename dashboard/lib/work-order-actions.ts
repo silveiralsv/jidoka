@@ -84,7 +84,7 @@ export async function resumeParent({ id, headers }: Input): Result<"not_paused" 
   if (!canResume(s)) return { error: "not_paused" };
   const all = (l: WorkOrder[]): WorkOrder[] => l.flatMap((w) => [w, ...all(w.children)]);
   const children = all(await listWorkOrders()).find((w) => w.id === s.folder)?.children ?? [];
-  const started = children.some((c) => c.status !== "todo" && c.status !== "planned");
+  const started = children.some((c) => c.status !== "todo" && c.status !== "planning" && c.status !== "planned");
   return write(s, started ? "running" : "ready", "resumed by the user (dashboard)");
 }
 

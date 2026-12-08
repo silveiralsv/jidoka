@@ -162,12 +162,12 @@ describe("AC32: no real-looking token prefix in the repository", () => {
 
 // ---------- AC33: one translation of the raw status ----------
 
-// The raw `status:` values of a state.md (the table of status.test.ts) that are not also one of the six screen
-// statuses. Left out on purpose: todo, running, pr_open, blocked and done (screen statuses too, see STATUSES), the
-// empty value, `idle` (also the terminal status of hc, which the chats show) and `new` (an everyday word in code).
+// The raw `status:` values of a state.md (the table of status.test.ts) that are not also one of the seven screen
+// statuses. Left out on purpose: todo, planning, running, pr_open, blocked and done (screen statuses too, see
+// STATUSES; JIDOKA-FLUXO F1 made `planning` one), the empty value, `idle` (also the terminal status of hc, which the
+// chats show) and `new` (an everyday word in code).
 const RAW_ONLY = new Set([
   "queued",
-  "planning",
   "designing",
   "design_ready",
   "plan_ready",
@@ -216,7 +216,7 @@ const rawHits = (dirs: string[]) =>
 
 // The modules that read raw statuses on purpose, each with its reason.
 const AC33_ALLOW: Allow[] = [
-  { file: "dashboard/lib/status.ts", line: /./, reason: "the one translation: statusOf() maps every raw value to one of the six statuses" },
+  { file: "dashboard/lib/status.ts", line: /./, reason: "the one translation: statusOf() maps every raw value to one of the seven statuses" },
   {
     file: "dashboard/lib/work-orders.ts",
     line: /./,
@@ -228,8 +228,6 @@ const AC33_ALLOW: Allow[] = [
   { file: "dashboard/runner/apply.ts", line: /./, reason: "the scheduler writes the raw status back (ready after a failed start) and skips a work order that left ready" },
   // Not a status: the same word in another sense.
   { file: "dashboard/lib/herdr.ts", line: /^\/Command failed:/, reason: "the error text of a failed `hc run` (the regex strips the command line from it), not a status" },
-  { file: "dashboard/lib/i18n/en.json", key: "planLink.planning", reason: "the label of the Plan button while it works (\"Planning…\"), not a status" },
-  { file: "dashboard/lib/i18n/pt-BR.json", key: "planLink.planning", reason: "the label of the Plan button while it works, not a status" },
 ];
 
 describe("AC33: the raw status words live in lib/status.ts and the protocol modules only", () => {

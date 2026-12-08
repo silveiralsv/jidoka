@@ -25,6 +25,24 @@ export type Input = {
 const PLANNING = new Set(["planning", "designing", "waiting_approval"]);
 const FINISHED = new Set(["done", "cancelled"]);
 
+export type Wait = { reason: "dependency"; ids: string[] } | { reason: "parent_on_hold" } | { reason: "parent_not_approved" };
+
+// Why a ready single or child waits, from the state files only (no sessions, limits or accounts): its `depends_on`
+// tickets that are not finished (no state file: not finished), else a parent on hold, else a parent whose plan is not
+// approved yet (a child joined after the plan is written ready at once). Null for any other state, and for a child of a
+// finished parent (decide skips it; it gets a plan of its own). `byTicket`: stateByTicket of the states. Pure; the
+// Work orders list shows the same reason (lib/work-orders.ts).
+export function waitOf(s: State, byTicket: Map<string, State>): Wait | null {
+  if (s.kind !== "work_order" || (s.shape !== "single" && s.shape !== "child") || s.status !== "ready") return null;
+  const parent = s.shape === "child" && s.parent ? byTicket.get(s.parent) : undefined;
+  if (parent && FINISHED.has(parent.status)) return null;
+  const ids = s.dependsOn.filter((d) => !FINISHED.has(byTicket.get(d)?.status ?? ""));
+  if (ids.length) return { reason: "dependency", ids };
+  if (parent?.status === "on_hold") return { reason: "parent_on_hold" };
+  if (parent && PLANNING.has(parent.status)) return { reason: "parent_not_approved" };
+  return null;
+}
+
 const byAge = (a: State, b: State) =>
   (a.updatedAt?.getTime() ?? Infinity) - (b.updatedAt?.getTime() ?? Infinity) ||
   a.ticket.localeCompare(b.ticket, "en", { numeric: true });
@@ -78,18 +96,9 @@ export function decide(input: Input): { actions: Action[]; waiting: Waiting[] } 
     const parent = s.shape === "child" && s.parent ? byTicket.get(s.parent) : undefined;
     if (parent && FINISHED.has(parent.status)) continue;
     const hold = (reason: Reason, ids?: string[]) => waiting.push({ ticket: s.ticket, reason, ...(ids ? { ids } : {}) });
-    const deps = s.dependsOn.filter((d) => !FINISHED.has(byTicket.get(d)?.status ?? ""));
-    if (deps.length) {
-      hold("dependency", deps);
-      continue;
-    }
-    if (parent?.status === "on_hold") {
-      hold("parent_on_hold");
-      continue;
-    }
-    // A child joined after its parent's plan is written ready at once: it waits for the parent's approval.
-    if (parent && PLANNING.has(parent.status)) {
-      hold("parent_not_approved");
+    const wait = waitOf(s, byTicket);
+    if (wait) {
+      hold(wait.reason, "ids" in wait ? wait.ids : undefined);
       continue;
     }
     const client = clientOf(s.repo);

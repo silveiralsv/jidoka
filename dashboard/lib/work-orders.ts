@@ -3,6 +3,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { cache } from "react";
+import { waitOf, type Wait } from "../runner/decide";
 import { repoAccounts } from "./accounts";
 import { workflowsRoot } from "./paths";
 import { readPlans } from "./sources/plans";
@@ -25,10 +26,11 @@ export type WorkOrder = {
   updatedAt: Date | null;
   asks: number; // the open asks of its own state file (a child's asks are the child's); 0 for a v1 file
   waitsApproval: boolean; // its raw status is waiting_approval (a v1 file too)
+  waits: Wait | null; // why a ready single or child waits, as the scheduler decides it (runner/decide.ts waitOf)
 };
 
 // A parent without a state file is as active as its most active child, in this order; done when every child is.
-const ACTIVE: Status[] = ["blocked", "running", "pr_open", "planned", "todo"];
+const ACTIVE: Status[] = ["blocked", "running", "pr_open", "planning", "planned", "todo"];
 
 const progressOf = (children: WorkOrder[]) => ({ done: children.filter((c) => c.status === "done").length, total: children.length });
 
@@ -65,6 +67,7 @@ export const listWorkOrders = cache(async (): Promise<WorkOrder[]> => {
       updatedAt: s.updatedAt,
       asks: s.asks.length,
       waitsApproval: s.status === "waiting_approval",
+      waits: waitOf(s, byTicket),
     };
   };
 
@@ -91,16 +94,29 @@ export const listWorkOrders = cache(async (): Promise<WorkOrder[]> => {
         updatedAt: last ? new Date(last) : null,
         asks: 0,
         waitsApproval: false,
+        waits: null,
       };
     });
 
   return [...states.filter((s) => !s.parent).map(build), ...synthesized];
 });
 
-// How many work orders, top level and children, need the user: an open ask, a plan that waits for the approval, or
-// blocked. Each counts once. A parent without a state file (rawStatus "") is blocked only through a child: not counted.
-export const needsYou = (list: WorkOrder[]): number =>
-  list.reduce((n, w) => n + Number(w.asks > 0 || w.waitsApproval || (w.status === "blocked" && w.rawStatus !== "")) + needsYou(w.children), 0);
+export type Need = { reason: "approve" } | { reason: "answer"; count: number } | { reason: "blocked" };
+
+// What one work order needs from the user, from its own state (a child's need is the child's), the first that holds: a
+// plan to approve, its open asks, blocked. A parent without a state file (rawStatus "") is blocked only through a
+// child: no need of its own. A row that only waits (`waits`) needs nobody.
+export function needOf(w: WorkOrder): Need | null {
+  if (w.waitsApproval) return { reason: "approve" };
+  if (w.asks > 0) return { reason: "answer", count: w.asks };
+  if (w.status === "blocked" && w.rawStatus !== "") return { reason: "blocked" };
+  return null;
+}
+
+// How many work orders, top level and children, need the user. Each counts once.
+export const needsYou = (list: WorkOrder[]): number => list.reduce((n, w) => n + Number(needOf(w) !== null) + needsYou(w.children), 0);
+// A top-level row that needs the user, or has a child at any depth that does.
+const needsYouIn = (w: WorkOrder): boolean => needOf(w) !== null || w.children.some(needsYouIn);
 
 // What the user may do on a work order, from its state file. The work order page shows these buttons and
 // lib/work-order-actions.ts refuses anything else. A v1 file (no `kind: work_order`) is read-only.
@@ -117,30 +133,38 @@ export const canPause = (s: State) => isParent(s) && (s.status === "ready" || s.
 export const askRole = (status: string): "planner" | "lead" => (["planning", "designing", "waiting_approval"].includes(status) ? "planner" : "lead");
 
 export type Board = {
-  counts: Record<Status | "all", number>; // after the client filter, before the status filter
+  counts: Record<Status | "all" | "needs_you", number>; // after the client filter, before the status filter; all: the seven statuses
   clients: { name: string | null; count: number }[]; // every row, before any filter
   groups: { client: string | null; rows: WorkOrder[] }[];
 };
 
 // The board order of the statuses in a group.
-const ORDER: Status[] = ["blocked", "running", "pr_open", "planned", "todo", "done"];
+const ORDER: Status[] = ["blocked", "running", "pr_open", "planning", "planned", "todo", "done"];
 // By name, null (no client) last.
 const byClient = (a: string | null, b: string | null) => (a === b ? 0 : a === null ? 1 : b === null ? -1 : a.localeCompare(b));
 const newest = (w: WorkOrder) => w.updatedAt?.getTime() ?? -Infinity;
 
-// The list of top-level work orders filtered by client (null: the ones without a client) and status, grouped by
-// client; in a group by status, then newest first.
-export function boardOf(list: WorkOrder[], { status = "all", client = "all" }: { status?: Status | "all"; client?: string | null } = {}): Board {
+// The list of top-level work orders filtered by client (null: the ones without a client) and status ("needs_you": the
+// rows that need the user, or have a child that does), grouped by client; in a group the rows that need the user
+// first, then by status, then newest first.
+export function boardOf(
+  list: WorkOrder[],
+  { status = "all", client = "all" }: { status?: Status | "all" | "needs_you"; client?: string | null } = {},
+): Board {
   const clients = [...Map.groupBy(list, (w) => w.client)]
     .map(([name, rows]) => ({ name, count: rows.length }))
     .sort((a, b) => byClient(a.name, b.name));
   const mine = client === "all" ? list : list.filter((w) => w.client === client);
-  const counts = { all: mine.length } as Board["counts"];
+  const counts = { all: mine.length, needs_you: mine.filter(needsYouIn).length } as Board["counts"];
   for (const s of STATUSES) counts[s] = mine.filter((w) => w.status === s).length;
-  const rows = status === "all" ? mine : mine.filter((w) => w.status === status);
+  const rows = status === "all" ? mine : mine.filter((w) => (status === "needs_you" ? needsYouIn(w) : w.status === status));
+  const needFirst = (w: WorkOrder) => (needOf(w) ? 0 : 1);
   const groups = [...Map.groupBy(rows, (w) => w.client)]
     .sort(([a], [b]) => byClient(a, b))
-    .map(([c, rs]) => ({ client: c, rows: rs.toSorted((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || newest(b) - newest(a)) }));
+    .map(([c, rs]) => ({
+      client: c,
+      rows: rs.toSorted((a, b) => needFirst(a) - needFirst(b) || ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || newest(b) - newest(a)),
+    }));
   return { counts, clients, groups };
 }
 

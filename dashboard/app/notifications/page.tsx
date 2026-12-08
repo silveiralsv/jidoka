@@ -2,15 +2,19 @@
 // work order can be planned (the link fills the Planejar bar of Work orders, on that account); one with a work order
 // opens it (Planejar only for a visitor who may write). An account without a usable token, or that Linear refuses or does not answer, says so;
 // one with only a Shortcut token says Shortcut has no notifications, and asks for no Linear token.
-// The client filter (?client) keeps the account's group; the unread badge of the nav stays global.
+// Under each account, its Linear and Shortcut Todo tickets without a work order (lib/assigned.ts), each with Planejar,
+// or "Entra em <parent>" when its parent already has a plan; a tracker that fails is one muted line.
+// The client filter (?client) keeps the account's groups; the unread badge of the nav stays global. Every row ends with
+// its date, the exact one on hover.
 import { headers } from "next/headers";
 import Link from "next/link";
 import { ClientChip, ClientPills } from "@/components/client-filter";
-import { workOrderHref } from "@/components/work-order-row";
+import { PlanAssignedButton } from "@/components/work-order-actions";
+import { listAssigned, type AssignedGroup } from "@/lib/assigned";
 import { mayWrite } from "@/lib/auth";
 import { getI18n } from "@/lib/i18n/server";
 import { filterNotifications, getNotifications, unreadCount, type NotificationGroup, type NotificationItem } from "@/lib/notifications";
-import { clientHref, href, readQuery, type SearchParams } from "@/lib/query";
+import { clientHref, href, readQuery, workOrderHref, type SearchParams } from "@/lib/query";
 import { cn } from "@/lib/utils";
 
 type T = Awaited<ReturnType<typeof getI18n>>["t"];
@@ -25,8 +29,9 @@ const ACTION = "flex h-[30px] items-center rounded-md border px-3 text-[13px] le
 
 export default async function NotificationsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const query = readQuery(await searchParams);
-  const [{ t, fmt }, all, h] = await Promise.all([getI18n(), getNotifications(), headers()]);
+  const [{ t, fmt }, all, assignedAll, h] = await Promise.all([getI18n(), getNotifications(), listAssigned(), headers()]);
   const groups = filterNotifications(all, query.client);
+  const assigned = filterNotifications(assignedAll, query.client);
   const owner = mayWrite(Object.fromEntries(h));
   const unread = unreadCount(groups);
   const now = new Date();
@@ -58,7 +63,6 @@ export default async function NotificationsPage({ searchParams }: { searchParams
     ]
       .filter(Boolean)
       .join(" · ");
-    const ago = fmt.ago(n.createdAt, now);
     return (
       <div key={n.id} className="flex flex-col gap-1 border-t py-3 md:h-[60px] md:flex-row md:items-center md:gap-0 md:py-0">
         <div className="flex items-center md:contents">
@@ -74,7 +78,14 @@ export default async function NotificationsPage({ searchParams }: { searchParams
               issue
             )}
           </span>
-          <span className="ml-auto text-xs leading-4 text-muted-foreground md:hidden">{ago}</span>
+          {/* Below md at the right of the first line; from md the last column. */}
+          <time
+            dateTime={n.createdAt.toISOString()}
+            title={fmt.exact(n.createdAt)}
+            className="ml-auto shrink-0 text-xs leading-4 whitespace-nowrap text-muted-foreground md:order-last md:ml-0 md:w-24 md:text-right"
+          >
+            {fmt.ago(n.createdAt, now)}
+          </time>
         </div>
         <div className="flex min-w-0 grow flex-col gap-0.5 pl-6 md:pr-4 md:pl-0">
           <p className={cn("text-sm leading-5 wrap-anywhere max-md:line-clamp-2 md:truncate", n.read ? "text-muted-foreground" : "font-medium")}>
@@ -82,7 +93,6 @@ export default async function NotificationsPage({ searchParams }: { searchParams
           </p>
           {second && <p className="truncate text-xs leading-4 text-muted-foreground">{second}</p>}
         </div>
-        <span className="hidden w-[90px] shrink-0 text-xs leading-4 text-muted-foreground md:block">{ago}</span>
         <div className="flex pt-1 pl-6 empty:hidden md:w-[150px] md:shrink-0 md:justify-end md:pt-0 md:pl-0 md:empty:flex">
           {n.workOrder ? (
             <Link href={href(workOrderHref(n.workOrder), query)} prefetch={false} className={cn(ACTION, "border-border")}>
@@ -101,6 +111,52 @@ export default async function NotificationsPage({ searchParams }: { searchParams
       </div>
     );
   };
+
+  // "Atribuídos a você, sem work order": the account's assigned tickets, then a line per tracker that failed.
+  const assignedBlock = (a: AssignedGroup | undefined) =>
+    a &&
+    (a.items.length > 0 || a.errors.length > 0) && (
+      <div className="flex flex-col border-b pt-4">
+        <h3 className="flex h-8 items-center gap-2 border-t text-xs leading-4 font-medium">
+          {t("notifications.assigned.title")}
+          <span className="font-mono font-normal text-muted-foreground">{a.items.length}</span>
+        </h3>
+        {a.items.map((i) => (
+          <div key={`${i.tracker}:${i.identifier}`} className="flex flex-col gap-1 border-t py-3 md:h-[60px] md:flex-row md:items-center md:gap-0 md:py-0">
+            <div className="flex items-center md:contents">
+              <span className="w-6 shrink-0" />
+              <a href={i.url} target="_blank" rel="noreferrer" className="w-[96px] shrink-0 truncate font-mono text-[13px] leading-4 text-muted-foreground hover:text-foreground">
+                {i.identifier}
+              </a>
+              <time
+                dateTime={i.updatedAt?.toISOString()}
+                title={i.updatedAt ? fmt.exact(i.updatedAt) : undefined}
+                className="ml-auto shrink-0 text-xs leading-4 whitespace-nowrap text-muted-foreground md:order-last md:ml-0 md:w-24 md:text-right"
+              >
+                {fmt.ago(i.updatedAt, now)}
+              </time>
+            </div>
+            <div className="flex min-w-0 grow flex-col gap-0.5 pl-6 md:pr-4 md:pl-0">
+              <p className="text-sm leading-5 font-medium wrap-anywhere max-md:line-clamp-2 md:truncate">{i.title}</p>
+              <p className="truncate text-xs leading-4 text-muted-foreground">
+                {i.joins ? t("notifications.assigned.childOf", { parent: i.joins }) : t("notifications.assigned.todoIn", { tracker: i.tracker === "linear" ? "Linear" : "Shortcut" })}
+              </p>
+            </div>
+            <div className="flex pt-1 pl-6 md:w-[150px] md:shrink-0 md:justify-end md:pt-0 md:pl-0">
+              <PlanAssignedButton account={a.account} tracker={i.tracker} identifier={i.identifier} joins={i.joins} canEdit={owner} />
+            </div>
+          </div>
+        ))}
+        {a.errors.map((e) => {
+          const [tracker, reason] = e.split(" ");
+          return (
+            <p key={e} className="border-t py-3 text-[13px] leading-5 text-muted-foreground">
+              {t("notifications.assigned.unavailable", { tracker, reason })}
+            </p>
+          );
+        })}
+      </div>
+    );
 
   return (
     <div className="flex min-w-0 flex-col gap-6">
@@ -122,6 +178,7 @@ export default async function NotificationsPage({ searchParams }: { searchParams
               {g.workspace && <span className="truncate font-mono text-xs leading-4 text-muted-foreground">{t("notifications.workspace", { name: g.workspace })}</span>}
             </h2>
             <div className="flex flex-col border-b">{g.state === "ok" && g.items.length ? g.items.map((n) => row(g, n)) : state(g)}</div>
+            {assignedBlock(assigned.find((a) => a.account === g.account))}
           </section>
         ))
       ) : (

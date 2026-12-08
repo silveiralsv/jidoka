@@ -32,12 +32,13 @@ Each work order has one `goal.md` (the finish line) and one `plan.md`. The child
 
 Each work order has a state file, `<workflows>/<TICKET>/state.md` (`<workflows>` is `~/claude-workflows` by default). The state file is the only signal: the sessions write it, and the dashboard and the scheduler read it.
 
-The dashboard shows six statuses:
+The dashboard shows seven statuses:
 
 | Status | What it means |
 | --- | --- |
 | **Todo** | Nothing started yet. |
-| **Planned** | The Planner works on the plan, the plan waits for your approval, or the work is ready to run. |
+| **Planning** | The Planner works on the plan. |
+| **Planned** | The plan waits for your approval, or the work is ready to run. |
 | **Running** | A Lead works on it. |
 | **PR open** | The pull request is open and waits for review. |
 | **Blocked** | A session needs you, or the work failed. |
@@ -85,7 +86,7 @@ With `JIDOKA_VAULT` set to an Obsidian vault, the Planner writes `goal.md` and `
 
 ### Auto-intake
 
-Turn on auto intake for a client in Configurações. Every 15 minutes, the scheduler takes the Todo tickets assigned to the user of that client's Linear token and opens a Planner for each (at most 3 per pass).
+Turn on auto intake for a client in Configurações. Every 15 minutes, the scheduler takes the Todo tickets assigned to the user of that client's Linear token and opens a Planner for each (at most 3 per pass). A ticket whose parent (a parent ticket, a Linear project or a Shortcut epic) already has a plan opens no Planner: it joins that work order as a child, and runs when the parent's plan is approved.
 
 The Planner checks the [`auto-intake`](./skills/auto-intake/SKILL.md) gates and scores the plan. A plan with a score of 8 or more and no criterion at 0 runs without your approval, after a 10-minute veto window. A lower score waits for you. A plan that you start with "Planejar" always waits for you. You still approve every pull request.
 
@@ -95,11 +96,11 @@ The Planner checks the [`auto-intake`](./skills/auto-intake/SKILL.md) gates and 
 
 | Page | What it shows |
 | --- | --- |
-| **Work orders** | The work orders by client, with the six statuses, the filters, and "Planejar". A work order page shows `goal.md`, `plan.md`, the Paper link, the child tickets and the chats, with the controls to approve, stop, pause and answer. |
+| **Work orders** | The work orders by client, with the seven statuses, what needs you, the filters, and "Planejar". A work order page shows `goal.md`, `plan.md`, the Paper link, the child tickets and the chats, with the controls to approve, stop, pause and answer. |
 | **Chats** | The Claude sessions in Herdr, by account: the messages (from the transcript), the context use, a box to send a message, and a new chat. Select text in a goal or a plan to quote it in a message. |
 | **Custos** | The list-price cost of the transcripts, by agent, space, skill, model and ticket. It is an estimate, not your bill. |
 | **Configurações** | Per client: the repositories, the Linear token, auto intake, the chats in parallel, and the skill a Lead runs when its pull request opens. Also the owner's tailnet devices. |
-| **Notificações** | The Linear notifications of each client. |
+| **Notificações** | The Linear notifications of each client, and its Todo tickets that have no work order yet, with "Planejar". |
 
 The sidebar shows the week limit of each account. These numbers come from the status line tap, `bin/jidoka-statusline.mjs`.
 

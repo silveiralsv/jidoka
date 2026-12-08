@@ -1,6 +1,7 @@
 "use server";
 import { cookies, headers } from "next/headers";
 import { toLocale } from "@/lib/i18n";
+import { planAssignedTicket } from "@/lib/assigned";
 import { canSend } from "@/lib/auth";
 import { openChat, sendToChat, type Quote } from "@/lib/chats";
 import { clearLinearToken, clearShortcutToken, saveClient, saveLinearToken, saveRepoSkill, saveShortcutToken } from "@/lib/client-settings";
@@ -80,6 +81,17 @@ export async function planLink(input: { url: string; account: string; repo: stri
   const account = str(input?.account);
   const result = await planFromLink({ url, account, repo: str(input?.repo), model: opt(input?.model), effort: opt(input?.effort), headers: h });
   logSend(h, { action: "planLink", host: hostOf(url), account, ...("id" in result ? { ticket: result.id } : {}) }, asResult(result));
+  return result;
+}
+
+// Plans a ticket assigned to the user that has no work order yet (Notificações), or joins it to the parent that already
+// has a plan. The ticket's title and link come from the tracker again, never from the browser.
+export async function planAssigned(input: { account: string; tracker: string; identifier: string }) {
+  const h = Object.fromEntries(await headers());
+  const i = fields(input);
+  const [account, tracker, identifier] = [str(i.account), str(i.tracker), str(i.identifier)];
+  const result = await planAssignedTicket({ account, tracker, identifier, headers: h });
+  logSend(h, { action: "planAssigned", account, tracker, ticket: identifier, ...("joined" in result ? { joined: result.joined } : {}) }, asResult(result));
   return result;
 }
 

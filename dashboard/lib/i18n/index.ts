@@ -28,6 +28,35 @@ export function translator(dict: Dict) {
   };
 }
 
+// "Nov 25" in en, "25 nov" in pt-BR.
+function shortDate(locale: Locale) {
+  const day = new Intl.DateTimeFormat(locale, { month: "short", day: "numeric" });
+  return (d: Date) => {
+    const parts = day.formatToParts(d);
+    const month = parts.find((p) => p.type === "month")?.value.replace(/\.$/, "") ?? "";
+    const dayNum = parts.find((p) => p.type === "day")?.value ?? "";
+    return locale === "en" ? `${month} ${dayNum}` : `${dayNum} ${month}`;
+  };
+}
+const shortDates = new Map<Locale, (d: Date) => string>();
+
+// The date of a list row: "now" under a minute (or a date after `now`), whole minutes under an hour, whole hours the
+// same local day, "yesterday" the local day before, else the short date ("Dec 3"; "Dec 3, 2025" in another year).
+// "—" without a date. Pure: `now` comes in.
+export function relTime(date: Date | null, now: Date, locale: Locale): string {
+  if (!date) return "—";
+  const t = translator(dictOf(locale));
+  const min = Math.floor((now.getTime() - date.getTime()) / 60000);
+  if (min < 1) return t("time.now");
+  if (min < 60) return t("time.minutes", { n: min });
+  if (date.toDateString() === now.toDateString()) return t("time.hours", { n: Math.floor(min / 60) });
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  if (date.toDateString() === yesterday.toDateString()) return t("time.yesterday");
+  if (!shortDates.has(locale)) shortDates.set(locale, shortDate(locale));
+  const day = shortDates.get(locale)!(date);
+  return date.getFullYear() === now.getFullYear() ? day : t("time.otherYear", { date: day, year: date.getFullYear() });
+}
+
 export function formatters(locale: Locale) {
   const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 });
   const decimal = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
@@ -35,18 +64,10 @@ export function formatters(locale: Locale) {
   const usdCents = new Intl.NumberFormat(locale, { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const compact = new Intl.NumberFormat(locale, { notation: "compact", maximumFractionDigits: 1 });
   const percent = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 0 });
-  const day = new Intl.DateTimeFormat(locale, { month: "short", day: "numeric" });
   const time = new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-  const relative = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
+  const exact = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short", hourCycle: "h23" });
   const big = (v: number) => Math.abs(v) >= 10 || v === 0;
-
-  // "Nov 25" in en, "25 nov" in pt-BR.
-  const date = (d: Date) => {
-    const parts = day.formatToParts(d);
-    const month = parts.find((p) => p.type === "month")?.value.replace(/\.$/, "") ?? "";
-    const dayNum = parts.find((p) => p.type === "day")?.value ?? "";
-    return locale === "en" ? `${month} ${dayNum}` : `${dayNum} ${month}`;
-  };
+  const date = shortDate(locale);
   const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
 
   return {
@@ -72,12 +93,9 @@ export function formatters(locale: Locale) {
       if (min < 1440) return `${Math.floor(min / 60)}h${String(min % 60).padStart(2, "0")}`;
       return `${Math.floor(min / 1440)}d ${Math.floor((min % 1440) / 60)}h`;
     },
-    ago: (d: Date, now = new Date()) => {
-      const min = Math.round((d.getTime() - now.getTime()) / 60000);
-      if (Math.abs(min) < 60) return relative.format(min, "minute");
-      if (Math.abs(min) < 1440) return relative.format(Math.round(min / 60), "hour");
-      return relative.format(Math.round(min / 1440), "day");
-    },
+    // The date of a list row (relTime), and its exact date for the hover.
+    ago: (d: Date | null, now = new Date()) => relTime(d, now, locale),
+    exact: (d: Date) => exact.format(d),
   };
 }
 export type Fmt = ReturnType<typeof formatters>;

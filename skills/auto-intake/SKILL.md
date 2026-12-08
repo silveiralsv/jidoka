@@ -1,6 +1,6 @@
 ---
 name: auto-intake
-description: The score rubric and the veto window of the jidoka line (v2). The opus-high-planner agent loads it to check the auto-intake gates, score each plan from 0 to 10, and decide whether the work order runs without the user's approval (only with `Auto-intake: on` in the Planner's brief: score 8 or more, no criterion at 0, after a 10-minute veto window). The user still approves the pull request. The watch is not a session command: the jidoka scheduler runs it for each client whose `autoIntake` setting is on, and opens a Planner for each TODO ticket assigned to the user. Use when the Planner scores a plan, or when the user says "/auto-intake", "auto intake", or "auto mode nesse ticket".
+description: The score rubric and the veto window of the jidoka line (v2). The opus-high-planner agent loads it to check the auto-intake gates, score each plan from 0 to 10, and decide whether the work order runs without the user's approval (only with `Auto-intake: on` in the Planner's brief: score 8 or more, no criterion at 0, after a 10-minute veto window). The user still approves the pull request. The watch is not a session command: the jidoka scheduler runs it for each client whose `autoIntake` setting is on, and opens a Planner for each TODO ticket assigned to the user; a ticket whose parent already has a plan joins that work order as a child instead, with no Planner. Use when the Planner scores a plan, or when the user says "/auto-intake", "auto intake", or "auto mode nesse ticket".
 ---
 
 # Auto-intake

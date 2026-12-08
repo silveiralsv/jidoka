@@ -12,13 +12,13 @@ import { CitationLayer, CitationProvider, Composer } from "@/components/chat-cli
 import { agentOf, ChatThread } from "@/components/chat-thread";
 import { MarkdownDoc } from "@/components/markdown-doc";
 import { AsksBlock, ParentButton, PlanButtons, VetoLine } from "@/components/work-order-actions";
-import { StatusPill, WorkOrderRow, workOrderHref } from "@/components/work-order-row";
+import { StatusPill, WorkOrderRow } from "@/components/work-order-row";
 import { mayWrite } from "@/lib/auth";
 import { accountBars, chatsOfWorkOrder } from "@/lib/chat-view";
 import { getChat, listChats } from "@/lib/chats";
 import { getI18n } from "@/lib/i18n/server";
 import { sectionsOf } from "@/lib/markdown";
-import { href, readQuery, readTab, type SearchParams, type Tab } from "@/lib/query";
+import { href, readQuery, readTab, workOrderHref, type SearchParams, type Tab } from "@/lib/query";
 import { readLimits } from "@/lib/usage-limits";
 import { cn } from "@/lib/utils";
 import { askRole, getWorkOrder, type WorkOrder } from "@/lib/work-orders";
@@ -181,7 +181,7 @@ export default async function WorkOrderPage({ params, searchParams }: { params: 
             w.children.length ? (
               <div className="flex flex-col [&>*:first-child]:border-t-0">
                 {w.children.map((c) => (
-                  <WorkOrderRow key={c.id} w={c} t={t} hint={false} query={query} />
+                  <WorkOrderRow key={c.id} w={c} t={t} fmt={fmt} hint={false} query={query} />
                 ))}
               </div>
             ) : (

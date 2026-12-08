@@ -74,5 +74,6 @@ export async function getNotifications(deps: Deps = DEFAULTS): Promise<Notificat
 
 export const unreadCount = (groups: NotificationGroup[]) => groups.reduce((n, g) => n + g.items.filter((i) => !i.read).length, 0);
 
-// The Notificações page by client: the account's group ("all": every group; null: none). The badge stays global.
-export const filterNotifications = (groups: NotificationGroup[], client: string | null) => groups.filter((g) => matchesClient(g.account, client));
+// The Notificações page by client: the account's group ("all": every group; null: none), for the notifications and the
+// assigned tickets (lib/assigned.ts). The badge stays global.
+export const filterNotifications = <G extends { account: string }>(groups: G[], client: string | null) => groups.filter((g) => matchesClient(g.account, client));

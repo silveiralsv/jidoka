@@ -29,7 +29,9 @@
   },
   "status": {
     "all": "All",
+    "needs_you": "Needs you",
     "todo": "Todo",
+    "planning": "Planning",
     "planned": "Planned",
     "running": "Running",
     "pr_open": "PR open",
@@ -47,8 +49,8 @@
         "other": "{n} PRs open"
       },
       "you": {
-        "one": "{n} waits for you",
-        "other": "{n} wait for you"
+        "one": "{n} needs you",
+        "other": "{n} need you"
       }
     },
     "project": "Project",
@@ -68,15 +70,6 @@
       "chat": "Chat",
       "chats": "Chats",
       "noChat": "No session is open for this work order."
-    },
-    "row": {
-      "waitsApproval": "The plan waits for your approval",
-      "asks": {
-        "one": "1 question for you",
-        "other": "{n} questions for you"
-      },
-      "review": "Review plan",
-      "answer": "Answer"
     },
     "actions": {
       "approve": "Approve and run",
@@ -123,6 +116,31 @@
       "accept": "Accept the recommendation",
       "label": "Answer to {id}",
       "placeholder": "Answer the {agent}"
+    },
+    "need": {
+      "approve": "Approve the plan",
+      "answer": {
+        "one": "1 question for you",
+        "other": "{n} questions for you"
+      },
+      "blocked": "Blocked, waits for you"
+    },
+    "needAction": {
+      "approve": "Review plan",
+      "answer": "Answer",
+      "blocked": "See the blocker"
+    },
+    "columns": {
+      "needsYou": "Needs you",
+      "updated": "Updated"
+    },
+    "waits": {
+      "dependency": {
+        "one": "waits for {ids} to finish",
+        "other": "waits for {ids} to finish"
+      },
+      "parent_on_hold": "waits: the parent is paused",
+      "parent_not_approved": "waits for the parent's plan approval"
     }
   },
   "chats": {
@@ -146,7 +164,8 @@
     "columns": {
       "chat": "Chat",
       "context": "Context",
-      "tokens": "Tokens today"
+      "tokens": "Tokens today",
+      "updated": "Updated"
     },
     "status": {
       "waiting": "waiting for your answer",
@@ -474,6 +493,28 @@
       "system": "System",
       "triage": "Triage"
     },
-    "generic": "Notification"
+    "generic": "Notification",
+    "assigned": {
+      "title": "Assigned to you, no work order",
+      "joins": "Joins {parent}",
+      "todoIn": "Todo in {tracker}",
+      "childOf": "Child of {parent} · the parent has a plan",
+      "unavailable": "Could not read the {tracker} tickets now ({reason}).",
+      "error": {
+        "forbidden": "Only the owner of this Mac can plan.",
+        "not_found": "This ticket is no longer assigned to you without a work order.",
+        "unknown_repo": "This account has no repo. Add one in Settings.",
+        "exists": "This ticket already has a work order.",
+        "hc_failed": "Could not open the Planner in Herdr.",
+        "other": "Could not plan this ticket."
+      }
+    }
+  },
+  "time": {
+    "now": "now",
+    "minutes": "{n} min ago",
+    "hours": "{n} h ago",
+    "yesterday": "yesterday",
+    "otherYear": "{date}, {year}"
   }
 }

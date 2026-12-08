@@ -13,7 +13,8 @@ request of each finished Lead (`gh pr view`). Then it:
   inside;
 - at most every 15 minutes (never in a dry run), for each client with auto intake on, opens a Planner for up to 3 of the
   Todo tickets assigned to its Linear token's user that have no work order yet, on the client's first repo
-  (`runner/intake.ts`).
+  (`runner/intake.ts`); a ticket whose parent already has a plan opens no Planner and joins that parent as a `ready`
+  child, held until the parent's plan is approved.
 
 A Lead starts with `hc run` in a new tab of its space, on its client's account (`CLAUDE_CONFIG_DIR`, except for the
 default account `~/.claude`, which runs without it). Then the scheduler finds that tab in `herdr-app ls` and renames it

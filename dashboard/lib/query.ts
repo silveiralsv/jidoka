@@ -1,5 +1,5 @@
 // The query every page shares: ?days=14|30|90 and the client filter ?client=<account> (?client=none: no client) of
-// every list; the Work orders filter ?status=<status>.
+// every list; the Work orders filter ?status=<status> (or needs_you).
 import { STATUSES, type Status } from "./status";
 
 export const PERIODS = [14, 30, 90] as const;
@@ -14,7 +14,7 @@ export function readQuery(sp: SearchParams) {
   const client = one(sp.client);
   return {
     days: (PERIODS as readonly number[]).includes(days) ? days : 14,
-    status: (STATUSES as readonly string[]).includes(status) ? (status as Status) : ("all" as const),
+    status: (STATUSES as readonly string[]).includes(status) || status === "needs_you" ? (status as Status | "needs_you") : ("all" as const),
     client: client === "none" ? null : client || "all", // "all", null (none) or an account
     q: one(sp.q),
     get: (key: string) => one(sp[key]),
@@ -43,12 +43,15 @@ export function href(path: string, query: { days: number; client?: string | null
   return s ? `${path}?${s}` : path;
 }
 
+// The page of a work order, by its id (the folder name).
+export const workOrderHref = (id: string) => `/work-orders/${encodeURIComponent(id)}`;
+
 const LISTS = ["/work-orders", "/chats", "/notifications", "/costs"];
 const under = (pathname: string, path: string) => pathname === path || pathname.startsWith(`${path}/`);
 
 // Where a pick of `client` goes from `pathname`: a list page stays (its status on /work-orders only), a detail page goes
 // to its list, Settings opens the account's tab, any other page goes to Work orders.
-export function clientHref(pathname: string, query: { days: number; status?: Status | "all"; client?: string | null }, client: string | null) {
+export function clientHref(pathname: string, query: { days: number; status?: Status | "all" | "needs_you"; client?: string | null }, client: string | null) {
   if (under(pathname, "/settings")) return client === null || client === "all" ? "/settings" : `/settings?account=${encodeURIComponent(client)}`;
   const list = LISTS.find((l) => under(pathname, l)) ?? "/work-orders";
   const status = pathname === "/work-orders" && query.status !== "all" ? query.status : null;

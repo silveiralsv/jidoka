@@ -21,12 +21,10 @@ import { cn } from "@/lib/utils";
 const DOT: Record<Chat["status"], string> = { waiting: "bg-warning", working: "bg-auto", idle: "bg-[#D4D4D4]" };
 const WARN = "text-[#B45309]";
 
-// "Lead · ACM-398 · running the tests · 2 min ago"; a chat opened from this page has no work order.
-function secondLine(c: Chat, t: T, fmt: Fmt, now: Date) {
+// "Lead · ACM-398 · running the tests"; a chat opened from this page has no work order. The date has its own column.
+function secondLine(c: Chat, t: T) {
   const workOrder = c.role === "chat" || !c.ticket ? t("chats.noWorkOrder") : c.ticket;
-  return [c.role ? agentOf(c, t) : null, workOrder, c.statusText || t(`chats.status.${c.status}`), c.lastAt && fmt.ago(c.lastAt, now)]
-    .filter(Boolean)
-    .join(" · ");
+  return [c.role ? agentOf(c, t) : null, workOrder, c.statusText || t(`chats.status.${c.status}`)].filter(Boolean).join(" · ");
 }
 
 function ChatRow({ c, to, t, fmt, now }: { c: Chat; to: string; t: T; fmt: Fmt; now: Date }) {
@@ -45,7 +43,7 @@ function ChatRow({ c, to, t, fmt, now }: { c: Chat; to: string; t: T; fmt: Fmt; 
             {c.title}
           </Link>
           <span className={cn("text-[13px] leading-[18px] md:truncate md:text-xs md:leading-4", c.status === "waiting" ? WARN : "text-muted-foreground")}>
-            {secondLine(c, t, fmt, now)}
+            {secondLine(c, t)}
           </span>
           <span className="truncate font-mono text-xs leading-4 text-muted-foreground md:hidden">
             {[c.account, t("chats.contextOf", { pct: context })].filter(Boolean).join(" · ")}
@@ -59,6 +57,14 @@ function ChatRow({ c, to, t, fmt, now }: { c: Chat; to: string; t: T; fmt: Fmt; 
       <span className={cn("hidden w-[90px] shrink-0 text-right font-mono text-[13px] leading-4 md:block", idle ? "text-muted-foreground" : "text-neutral-700")}>
         {fmt.tokens(c.tokensToday)}
       </span>
+      {/* Below md at the right of the title line; from md the last column. */}
+      <time
+        dateTime={c.lastAt?.toISOString()}
+        title={c.lastAt ? fmt.exact(c.lastAt) : undefined}
+        className="mt-0.5 shrink-0 self-start pl-3 text-xs leading-4 whitespace-nowrap text-muted-foreground md:mt-0 md:w-24 md:self-auto md:text-right"
+      >
+        {fmt.ago(c.lastAt, now)}
+      </time>
     </RowLink>
   );
 }
@@ -153,6 +159,7 @@ export default async function ChatsPage({ searchParams }: { searchParams: Promis
             <span className="flex-1">{t("chats.columns.chat")}</span>
             <span className="w-[150px] shrink-0">{t("chats.columns.context")}</span>
             <span className="w-[90px] shrink-0 text-right">{t("chats.columns.tokens")}</span>
+            <span className="w-24 shrink-0 text-right">{t("chats.columns.updated")}</span>
           </div>
           {groups
             .filter((g) => g.chats.length)

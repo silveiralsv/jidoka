@@ -1,6 +1,6 @@
-// The six statuses of a work order, in board order, and the raw `status:` values of a state.md that give each.
+// The seven statuses of a work order, in board order, and the raw `status:` values of a state.md that give each.
 // The only place that knows the raw values: everything else calls statusOf().
-export const STATUSES = ["todo", "planned", "running", "pr_open", "blocked", "done"] as const;
+export const STATUSES = ["todo", "planning", "planned", "running", "pr_open", "blocked", "done"] as const;
 export type Status = (typeof STATUSES)[number];
 
 // A Map, so a raw value like "constructor" is not read from Object.prototype.
@@ -11,8 +11,8 @@ const RAW = new Map<string, Status>(
     queued: "todo",
     new: "todo",
     todo: "todo",
-    planning: "planned",
-    designing: "planned",
+    planning: "planning", // the Planner works
+    designing: "planning",
     design_ready: "planned", // v1 design gate
     plan_ready: "planned", // v1 plan gate
     waiting_approval: "planned",

@@ -4,7 +4,9 @@
 //   Board = { counts: Record<Status | "all", number>; clients: { name: string | null; count: number }[];
 //   groups: { client: string | null; rows: WorkOrder[] }[] }.
 // - Rows are the top-level work orders only; children stay inside their parent.
-// - counts: after the client filter, before the status filter; counts.all = the sum of the six.
+// - counts: after the client filter, before the status filter; counts.all = the sum of the seven statuses.
+//   JIDOKA-FLUXO F1 (AC6, AC7): counts gain `planning` and `needs_you` (top-level rows that need the user, or whose
+//   child does: ACM-9901 blocked and ACM-9906 through its blocked child ACM-9962). needs_you is not in the sum.
 // - clients: over every row, before any filter; by name, the null client ("sem client") last.
 // - groups: by client name, null last; a client without rows is left out. In a group: blocked, running, pr_open,
 //   planned, todo, done, then the newest updatedAt first (no updatedAt last).
@@ -15,7 +17,7 @@ import { STATUSES, type Status } from "../lib/status";
 import type { WorkOrder } from "../lib/work-orders";
 
 type Board = {
-  counts: Record<Status | "all", number>;
+  counts: Record<Status | "all" | "needs_you", number>;
   clients: { name: string | null; count: number }[];
   groups: { client: string | null; rows: WorkOrder[] }[];
 };
@@ -45,6 +47,7 @@ const wo = (id: string, status: Status, client: string | null, updated: string |
   updatedAt: updated ? new Date(`2026-12-${updated}T12:00:00-03:00`) : null,
   asks: 0, // P8b: the two new WorkOrder fields; boardOf's grouping ignores them
   waitsApproval: false,
+  waits: null, // JIDOKA-FLUXO F1: why a ready row waits; boardOf ignores it
 });
 
 // 13 top-level work orders of four clients; ACM-9906 is a project with three children of other statuses.
@@ -107,7 +110,7 @@ describe("AC2: boardOf, the rows", () => {
 
   it("AC2: an empty list gives zero counts, no clients and no groups", async () => {
     expect(await boardOf([], {})).toEqual({
-      counts: { all: 0, todo: 0, planned: 0, running: 0, pr_open: 0, blocked: 0, done: 0 },
+      counts: { all: 0, todo: 0, planning: 0, planned: 0, running: 0, pr_open: 0, blocked: 0, done: 0, needs_you: 0 },
       clients: [],
       groups: [],
     });
@@ -116,18 +119,18 @@ describe("AC2: boardOf, the rows", () => {
 
 describe("AC2: boardOf, the counters", () => {
   it("AC2: counts of every status over the top-level rows (children not counted); all = their sum", async () => {
-    expect((await boardOf(LIST, {})).counts).toEqual({ all: 13, todo: 1, planned: 3, running: 4, pr_open: 1, blocked: 1, done: 3 });
+    expect((await boardOf(LIST, {})).counts).toEqual({ all: 13, todo: 1, planning: 0, planned: 3, running: 4, pr_open: 1, blocked: 1, done: 3, needs_you: 2 });
   });
 
   it("AC2: counts come after the client filter and before the status filter", async () => {
     const b = await boardOf(LIST, { client: "claude-beta", status: "done" });
-    expect(b.counts).toEqual({ all: 3, todo: 1, planned: 0, running: 0, pr_open: 1, blocked: 0, done: 1 });
+    expect(b.counts).toEqual({ all: 3, todo: 1, planning: 0, planned: 0, running: 0, pr_open: 1, blocked: 0, done: 1, needs_you: 0 });
     expect(ids(b)).toEqual([["claude-beta", ["ACM-9913"]]]);
   });
 
   it("AC2: client null filters the work orders without a client", async () => {
     const b = await boardOf(LIST, { client: null });
-    expect(b.counts).toEqual({ all: 2, todo: 0, planned: 0, running: 1, pr_open: 0, blocked: 0, done: 1 });
+    expect(b.counts).toEqual({ all: 2, todo: 0, planning: 0, planned: 0, running: 1, pr_open: 0, blocked: 0, done: 1, needs_you: 0 });
     expect(ids(b)).toEqual([[null, ["ACM-9941", "ACM-9942"]]]);
   });
 

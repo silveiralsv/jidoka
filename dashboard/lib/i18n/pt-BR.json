@@ -29,7 +29,9 @@
   },
   "status": {
     "all": "Todos",
+    "needs_you": "Precisa de você",
     "todo": "Todo",
+    "planning": "Planejando",
     "planned": "Planejado",
     "running": "Rodando",
     "pr_open": "PR aberta",
@@ -47,8 +49,8 @@
         "other": "{n} PRs abertas"
       },
       "you": {
-        "one": "{n} espera você",
-        "other": "{n} esperam você"
+        "one": "{n} precisa de você",
+        "other": "{n} precisam de você"
       }
     },
     "project": "Projeto",
@@ -68,15 +70,6 @@
       "chat": "Chat",
       "chats": "Chats",
       "noChat": "Nenhuma sessão aberta para este work order."
-    },
-    "row": {
-      "waitsApproval": "Plano espera a sua aprovação",
-      "asks": {
-        "one": "1 pergunta para você",
-        "other": "{n} perguntas para você"
-      },
-      "review": "Revisar plano",
-      "answer": "Responder"
     },
     "actions": {
       "approve": "Aprovar e executar",
@@ -123,6 +116,31 @@
       "accept": "Aceitar a recomendação",
       "label": "Resposta para {id}",
       "placeholder": "Responder ao {agent}"
+    },
+    "need": {
+      "approve": "Aprovar o plano",
+      "answer": {
+        "one": "1 pergunta para você",
+        "other": "{n} perguntas para você"
+      },
+      "blocked": "Bloqueado, espera você"
+    },
+    "needAction": {
+      "approve": "Revisar plano",
+      "answer": "Responder",
+      "blocked": "Ver bloqueio"
+    },
+    "columns": {
+      "needsYou": "Precisa de você",
+      "updated": "Atualizado"
+    },
+    "waits": {
+      "dependency": {
+        "one": "espera {ids} terminar",
+        "other": "espera {ids} terminar"
+      },
+      "parent_on_hold": "espera: o pai está pausado",
+      "parent_not_approved": "espera a aprovação do plano do pai"
     }
   },
   "chats": {
@@ -146,7 +164,8 @@
     "columns": {
       "chat": "Chat",
       "context": "Contexto",
-      "tokens": "Tokens hoje"
+      "tokens": "Tokens hoje",
+      "updated": "Atualizado"
     },
     "status": {
       "waiting": "espera a sua resposta",
@@ -474,6 +493,28 @@
       "system": "Sistema",
       "triage": "Triagem"
     },
-    "generic": "Notificação"
+    "generic": "Notificação",
+    "assigned": {
+      "title": "Atribuídos a você, sem work order",
+      "joins": "Entra em {parent}",
+      "todoIn": "Todo no {tracker}",
+      "childOf": "Filho de {parent} · o pai já tem plano",
+      "unavailable": "Não deu para ler os tickets do {tracker} agora ({reason}).",
+      "error": {
+        "forbidden": "Só o dono deste Mac pode planejar.",
+        "not_found": "Este ticket não está mais atribuído a você sem work order.",
+        "unknown_repo": "Esta conta não tem repo. Adicione um em Configurações.",
+        "exists": "Este ticket já tem um work order.",
+        "hc_failed": "Não deu para abrir o Planner no Herdr.",
+        "other": "Não deu para planejar este ticket."
+      }
+    }
+  },
+  "time": {
+    "now": "agora",
+    "minutes": "há {n} min",
+    "hours": "há {n} h",
+    "yesterday": "ontem",
+    "otherYear": "{date} {year}"
   }
 }

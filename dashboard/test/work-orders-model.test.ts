@@ -152,6 +152,7 @@ describe("what is a work order", () => {
       updatedAt: new Date("2026-11-29T10:00:00-03:00"),
       asks: 0, // P8b: a v1 file has no asks
       waitsApproval: false, // P8b
+      waits: null, // JIDOKA-FLUXO F1: a v1 file never waits on the list
     });
   });
 

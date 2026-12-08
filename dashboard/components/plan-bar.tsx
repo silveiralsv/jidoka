@@ -10,7 +10,7 @@ import { planLink, resolvePlanLink } from "@/app/actions";
 import { useI18n } from "@/components/i18n-provider";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { workOrderHref } from "@/components/work-order-row";
+import { workOrderHref } from "@/lib/query";
 import type { PlanLink } from "@/lib/plan-link";
 import { parseShortcutUrl } from "@/lib/shortcut";
 import { cn } from "@/lib/utils";

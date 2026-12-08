@@ -1,5 +1,7 @@
 // JIDOKA-ENXUTO P1 · lib/status.ts: the only place that knows the raw `status:` values of a state.md.
-// - `type Status = "todo" | "planned" | "running" | "pr_open" | "blocked" | "done"`, `STATUSES` in that order.
+// - `type Status = "todo" | "planning" | "planned" | "running" | "pr_open" | "blocked" | "done"`, `STATUSES` in that
+//   order. JIDOKA-FLUXO F1 (RF9, AC6) adds `planning` (the Planner works: raw planning, designing); `planned` is a plan
+//   that is ready (waits for approval, or ready to run).
 // - `statusOf(raw: string): Status`. Only the first word counts, in any case. An unknown non-empty value is "running".
 // The module is loaded per test, so each test fails on its own until the module exists.
 import { describe, expect, it } from "vitest";
@@ -14,8 +16,8 @@ const KNOWN: [raw: string, expected: string, source: string][] = [
   ["queued", "todo", "skills/jidoka (v1 queue), lib/data.ts IDLE, cto-board main.js NO_LEAD"],
   ["new", "todo", "the P1 contract"],
   ["todo", "todo", "the P1 contract"],
-  ["planning", "planned", "skills/jidoka, agents/opus-high-planner, orchestrated-development v1, lib/data.ts PLANNED"],
-  ["designing", "planned", "skills/jidoka, agents/opus-high-planner, orchestrated-development v1, lib/data.ts PLANNED"],
+  ["planning", "planning", "skills/jidoka, agents/opus-high-planner, orchestrated-development v1, lib/data.ts PLANNED"],
+  ["designing", "planning", "skills/jidoka, agents/opus-high-planner, orchestrated-development v1, lib/data.ts PLANNED"],
   ["design_ready", "planned", "orchestrated-development v1 design gate, cto-board parse.js STAGE, lib/data.ts WAITING"],
   ["plan_ready", "planned", "orchestrated-development v1 plan gate, cto-board parse.js STAGE, lib/data.ts WAITING"],
   ["waiting_approval", "planned", "skills/jidoka, agents/opus-high-planner, lib/data.ts PLANNED"],
@@ -37,16 +39,16 @@ const KNOWN: [raw: string, expected: string, source: string][] = [
   ["closed", "done", "lib/data.ts CLOSED and planState"],
 ];
 
-describe("AC1: the six statuses", () => {
-  it("AC1: STATUSES are the six statuses, in board order", async () => {
-    expect((await status()).STATUSES).toEqual(["todo", "planned", "running", "pr_open", "blocked", "done"]);
+describe("AC1, AC6: the seven statuses", () => {
+  it("AC6: STATUSES are the seven statuses, in board order (planning between todo and planned)", async () => {
+    expect((await status()).STATUSES).toEqual(["todo", "planning", "planned", "running", "pr_open", "blocked", "done"]);
   });
 
   it.each(KNOWN)("AC1: %j is %s (%s)", async (raw, expected) => {
     expect((await status()).statusOf(raw)).toBe(expected);
   });
 
-  it("AC1: every known raw status gives one of the six statuses", async () => {
+  it("AC1: every known raw status gives one of the seven statuses", async () => {
     const { STATUSES, statusOf } = await status();
     const untranslated = KNOWN.map(([raw]) => raw).filter((raw) => !(STATUSES as readonly string[]).includes(statusOf(raw)));
     expect(untranslated).toEqual([]);
