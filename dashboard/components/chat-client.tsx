@@ -19,7 +19,7 @@ import { addQuote, preview, quoteOf, removeQuote } from "@/lib/citation";
 import { cn } from "@/lib/utils";
 
 // A server action that could not be reached is the error "network".
-const call = <R,>(p: () => Promise<R>): Promise<R | { error: "network" }> => p().catch(() => ({ error: "network" as const }));
+export const call = <R,>(p: () => Promise<R>): Promise<R | { error: "network" }> => p().catch(() => ({ error: "network" as const }));
 
 // `chat`: the chat the composer sends to, and how its agent is called ("Planner"); null when the work order has none.
 type Citation = {

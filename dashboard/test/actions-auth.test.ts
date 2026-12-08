@@ -27,8 +27,18 @@ type Action = (input: unknown) => Promise<unknown>;
 
 // The one exported function that needs no identity check. Keep this list exactly as it is.
 const ALLOW = ["setLanguage"];
-// The writers this round adds: they must be exported, and they must be checked.
-const NEW = ["sendChatMessage", "startChat"];
+// The writers added by later rounds: they must be exported, and they must be checked. P8b (approve, answer and resume
+// from the work order page) adds the last six.
+const NEW = [
+  "sendChatMessage",
+  "startChat",
+  "approvePlanAction",
+  "stopPlanAction",
+  "requestChangesAction",
+  "answerAskAction",
+  "resumeParentAction",
+  "pauseParentAction",
+];
 const EXPORTED = Object.keys(actions).filter((k) => typeof actions[k] === "function");
 const CHECKED = [...new Set([...EXPORTED.filter((k) => !ALLOW.includes(k)), ...NEW])].sort();
 
@@ -47,6 +57,12 @@ const INPUTS: Record<string, unknown> = {
   saveSetting: { repo: "/Users/dev/www/app-alfa", skill: null },
   sendChatMessage: { id: "t148", text: "Please confirm.", quotes: [PLAN_QUOTE] },
   startChat: { account: "claude-acme", repo: "/Users/dev/www/app-alfa", title: "Review the retry", text: "Review the mail-service retry" },
+  approvePlanAction: { id: "ACM-399" },
+  stopPlanAction: { id: "ACM-399" },
+  requestChangesAction: { id: "ACM-399", text: "Split T3 in two." },
+  answerAskAction: { id: "ACM-399", ask: "a1", text: "SendHub" },
+  resumeParentAction: { id: "ACM-398" },
+  pauseParentAction: { id: "ACM-398" },
 };
 
 const LS = {

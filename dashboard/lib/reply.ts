@@ -5,12 +5,12 @@ import { canSend } from "./auth";
 import { PLANNED, findAsk, scoreOf, splitAsk } from "./data";
 import { findTerminal, listCtos, sendText } from "./sources/herdr";
 import { readStates } from "./sources/states";
+import { replyPrefix } from "./work-order-actions";
+
+// The one definition of replyPrefix is in lib/work-order-actions.ts; components/ask-panel.tsx still imports it here.
+export { replyPrefix };
 
 export const MAX_REPLY = 2000;
-
-// What a reply to an ask item starts with: `Re: <id> · <item without its trailing link>: `, or without `<id> · `
-// for an item without id.
-export const replyPrefix = (item: string, id: string | null = null) => `Re: ${id ? `${id} · ` : ""}${item.replace(/ · https?:\/\/\S+$/, "")}: `;
 export type ReplyError = "forbidden" | "empty" | "too_long" | "not_found" | "not_cto" | "hc_failed" | "no_terminal" | "not_allowed";
 type Result = Promise<{ ok: true } | { error: ReplyError }>;
 

@@ -43,6 +43,8 @@ const wo = (id: string, status: Status, client: string | null, updated: string |
   progress: children.length ? { done: children.filter((c) => c.status === "done").length, total: children.length } : null,
   pr: null,
   updatedAt: updated ? new Date(`2026-12-${updated}T12:00:00-03:00`) : null,
+  asks: 0, // P8b: the two new WorkOrder fields; boardOf's grouping ignores them
+  waitsApproval: false,
 });
 
 // 13 top-level work orders of four clients; ACM-9906 is a project with three children of other statuses.

@@ -1,6 +1,6 @@
 // The chats: every live local Claude terminal of Herdr, its messages (from the transcript, never from the screen),
 // sending to one and opening a new one. The only module the chat pages call: nobody else runs `hc` for a chat.
-// sendToChat and openChat check the identity and every input before any command; the rest only reads.
+// sendToChat, sendToSession and openChat check the identity and every input before any command; the rest only reads.
 import { cache } from "react";
 import { knownRepos, listAccounts, type Account } from "./accounts";
 import { canSend } from "./auth";
@@ -187,13 +187,40 @@ export async function sendToChat(input: { id: string; text: string; quotes?: Quo
     return { error: "hc_failed" }; // hc is down: not the same as "no such chat"
   }
   if (!t) return { error: "not_found" };
+  return send(t.address, message);
+}
+
+// The one `hc send` of this module. `--` first: hc takes a text that starts with a dash (a bullet list, `--force`) for
+// a flag otherwise.
+async function send(address: string, text: string): Promise<{ ok: true } | { error: "hc_failed" }> {
   try {
-    // `--` first: hc takes a text that starts with a dash (a bullet list, `--force`) for a flag otherwise.
-    await runCommand(hc(), ["send", "--", t.address, message]);
+    await runCommand(hc(), ["send", "--", address, text]);
     return { ok: true };
   } catch {
     return { error: "hc_failed" };
   }
+}
+
+// The work order page's send (lib/work-order-actions.ts): to the live local Claude terminal whose `hc get` labels are
+// `role=<role>` and `ticket=<ticket>`, never one found by its name alone. `text` is sent as it is: the caller checks it.
+export async function sendToSession(input: {
+  role: "planner" | "lead";
+  ticket: string;
+  text: string;
+  headers: RequestHeaders;
+}): Promise<{ ok: true } | { error: "forbidden" | "no_session" | "hc_failed" }> {
+  if (!canSend(input.headers)) return { error: "forbidden" };
+  let terminals: Listed[];
+  try {
+    terminals = await liveClaudes();
+  } catch {
+    return { error: "hc_failed" };
+  }
+  // A terminal whose `hc get` fails has no labels.
+  const labels = await Promise.all(terminals.map(async (t) => (await getTerminal(t.address))?.labels ?? {}));
+  const i = labels.findIndex((l) => l.role === input.role && l.ticket === input.ticket);
+  if (i < 0) return { error: "no_session" };
+  return send(terminals[i].address, input.text);
 }
 
 // Unique within the process even in one millisecond: the time is 8 base36 digits until the year 5188.

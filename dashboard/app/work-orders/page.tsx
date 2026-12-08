@@ -15,7 +15,7 @@ import { readLimits } from "@/lib/usage-limits";
 import { href, readQuery, type SearchParams } from "@/lib/query";
 import { STATUSES } from "@/lib/status";
 import { cn } from "@/lib/utils";
-import { boardOf, listWorkOrders, type WorkOrder } from "@/lib/work-orders";
+import { boardOf, listWorkOrders, needsYou, type WorkOrder } from "@/lib/work-orders";
 
 // The repos of a group's rows and their children, by name: "app-alfa, app-beta".
 const reposOf = (rows: WorkOrder[]): string => {
@@ -32,11 +32,13 @@ export default async function WorkOrdersPage({ searchParams }: { searchParams: P
   const b = boardOf(list, query);
   const c = b.counts;
   const client = query.client === "all" ? null : (query.client ?? "none"); // the ?client of the links
+  // "esperam você": the work orders of the client filter, children included, with an open ask, a plan to approve, or blocked.
+  const you = needsYou(query.client === "all" ? list : list.filter((w) => w.client === query.client));
   const summary = (
     [
       ["running", c.running],
       ["pr", c.pr_open],
-      ["you", c.planned + c.blocked],
+      ["you", you],
     ] as const
   )
     .filter(([, n]) => n > 0)

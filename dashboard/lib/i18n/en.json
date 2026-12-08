@@ -65,6 +65,61 @@
       "chat": "Chat",
       "chats": "Chats",
       "noChat": "No session is open for this work order."
+    },
+    "row": {
+      "waitsApproval": "The plan waits for your approval",
+      "asks": {
+        "one": "1 question for you",
+        "other": "{n} questions for you"
+      },
+      "review": "Review plan",
+      "answer": "Answer"
+    },
+    "actions": {
+      "approve": "Approve and run",
+      "changes": "Request changes",
+      "changesLabel": "What the Planner should change in the plan",
+      "changesPlaceholder": "What should change in the plan?",
+      "send": "Send",
+      "sending": "Sending…",
+      "cancel": "Cancel",
+      "vetoIn": "Runs on its own in {time}",
+      "vetoSoon": "Runs on its own when the veto window ends",
+      "stop": "Stop",
+      "pause": "Pause",
+      "resume": "Resume",
+      "paused": "paused",
+      "score": "score {value}/10",
+      "sent": {
+        "approve": "Approval sent to the Planner.",
+        "changes": "Changes sent to the Planner.",
+        "stop": "Stop sent to the Planner.",
+        "answer": "Answer sent to the {agent}."
+      },
+      "error": {
+        "forbidden": "Only the owner can do this from here.",
+        "not_found": "This work order is no longer in the workflows folder.",
+        "not_waiting": "The plan no longer waits for your approval.",
+        "veto_closed": "The veto window is already closed.",
+        "no_session": "The {agent} tab is not open in Herdr.",
+        "hc_failed": "Herdr did not answer. Try again.",
+        "empty": "Write something first.",
+        "too_long": "Too long: 2000 characters at most.",
+        "stale": "This question was already answered.",
+        "not_paused": "This project is no longer paused.",
+        "not_allowed": "This project cannot be paused now.",
+        "write_failed": "Could not write state.md. Try again.",
+        "network": "No connection to the dashboard. Try again."
+      }
+    },
+    "asks": {
+      "title": "Needs you",
+      "why": "Why",
+      "recommendation": "Recommendation",
+      "after": "After your answer",
+      "accept": "Accept the recommendation",
+      "label": "Answer to {id}",
+      "placeholder": "Answer the {agent}"
     }
   },
   "chats": {

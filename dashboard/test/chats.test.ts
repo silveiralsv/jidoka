@@ -1129,6 +1129,8 @@ describe("AC29: every write of lib/chats.ts checks the identity first", () => {
   const WRITERS: Record<string, (m: Awaited<ReturnType<typeof chats>>, headers: Headers | Record<string, string>) => Promise<unknown>> = {
     sendToChat: (m, headers) => m.sendToChat({ id: "t148", text: "hi", quotes: [PLAN_QUOTE], headers }),
     openChat: (m, headers) => m.openChat({ account: "claude-acme", repo: CWD_ALFA, title: "Review", text: "hi", headers }),
+    // P8b: the one send of the work order page (lib/work-order-actions.ts) goes through here.
+    sendToSession: (m, headers) => (m as unknown as SessionSender).sendToSession({ role: "planner", ticket: "ACM-399", text: "APPROVED", headers }),
   };
 
   for (const [writer, call] of Object.entries(WRITERS)) {
@@ -1142,7 +1144,7 @@ describe("AC29: every write of lib/chats.ts checks the identity first", () => {
     }
   }
 
-  it("AC29: the owner's login and a local request pass the check of both writers", async () => {
+  it("AC29: the owner's login and a local request pass the check of every writer", async () => {
     files();
     const m = await chats();
     for (const headers of [new Headers({ "Tailscale-User-Login": OWNER, host: "dashboard-host.tail00000.ts.net" }), LOCAL]) {
@@ -1153,9 +1155,59 @@ describe("AC29: every write of lib/chats.ts checks the identity first", () => {
     }
   });
 
-  it("AC29: the exported functions of lib/chats.ts are the three readers and the two checked writers", async () => {
+  it("AC29: the exported functions of lib/chats.ts are the three readers and the three checked writers", async () => {
     const m = (await chats()) as Record<string, unknown>;
     const fns = Object.keys(m).filter((k) => typeof m[k] === "function").sort();
-    expect(fns).toEqual(["formatMessage", "getChat", "listChats", "openChat", "sendToChat"]);
+    // P8b adds sendToSession: the work order page's one lookup and one send, checked like the other writers.
+    expect(fns).toEqual(["formatMessage", "getChat", "listChats", "openChat", "sendToChat", "sendToSession"]);
+  });
+});
+
+// ---------- sendToSession (JIDOKA-ENXUTO P8b) ----------
+// sendToSession({ role, ticket, text, headers }): the live LOCAL Claude terminal whose `hc get` labels are
+// `role=<role>` and `ticket=<ticket>`, then exactly one `hc send -- <address> <text>`. Never a terminal found by its
+// name alone, never one of another machine. { ok: true } | { error: "forbidden" | "no_session" | "hc_failed" }.
+
+type SessionSender = {
+  sendToSession(i: { role: "planner" | "lead"; ticket: string; text: string; headers: Headers | Record<string, string> }): Promise<{ ok: true } | { error: string }>;
+};
+const session = async () => (await chats()) as unknown as SessionSender;
+
+describe("sendToSession: one lookup by labels, one send", () => {
+  it("RF11: the Planner of ACM-399 (labels role=planner, ticket=ACM-399) gets exactly `hc send -- t310 APPROVED`", async () => {
+    files();
+    const calls = fake();
+    expect(await (await session()).sendToSession({ role: "planner", ticket: "ACM-399", text: "APPROVED", headers: LOCAL })).toEqual({ ok: true });
+    expect(calls.filter((c) => c.args[0] === "send").map((c) => [c.cmd, ...c.args])).toEqual([["hc", "send", "--", "t310", "APPROVED"]]);
+    expect(calls.flatMap((c) => c.args)).not.toContain("--force");
+    // Another machine's terminal is never named.
+    expect(calls.filter((c) => c.args.some((a) => a.includes("mac-two/")))).toEqual([]);
+  });
+
+  it("RF11: the Lead of ACM-398 is found by its labels, not by its name", async () => {
+    files();
+    const calls = fake();
+    expect(await (await session()).sendToSession({ role: "lead", ticket: "ACM-398", text: "Re: a1 · decision · x: y", headers: LOCAL })).toEqual({ ok: true });
+    expect(calls.filter((c) => c.args[0] === "send").map((c) => c.args[2])).toEqual(["t148"]);
+  });
+
+  it("RF11: a role or a ticket without a live labeled terminal is no_session, without a send", async () => {
+    files();
+    const calls = fake();
+    const m = await session();
+    expect(await m.sendToSession({ role: "lead", ticket: "ACM-399", text: "STOP", headers: LOCAL })).toEqual({ error: "no_session" });
+    // t320 is named lead-acm-400, but its `hc get` fails: no labels, so no session.
+    expect(await m.sendToSession({ role: "lead", ticket: "ACM-400", text: "STOP", headers: LOCAL })).toEqual({ error: "no_session" });
+    expect(calls.filter((c) => c.args[0] === "send")).toEqual([]);
+  });
+
+  it("RF11: hc ls or hc send failing is hc_failed", async () => {
+    files();
+    const m = await session();
+    fake(terminals(), { ls: "fail" });
+    expect(await m.sendToSession({ role: "planner", ticket: "ACM-399", text: "STOP", headers: LOCAL })).toEqual({ error: "hc_failed" });
+    const calls = fake(terminals(), { send: "fail" });
+    expect(await m.sendToSession({ role: "planner", ticket: "ACM-399", text: "STOP", headers: LOCAL })).toEqual({ error: "hc_failed" });
+    expect(calls.filter((c) => c.args[0] === "send")).toHaveLength(1);
   });
 });

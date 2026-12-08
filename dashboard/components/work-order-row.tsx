@@ -1,5 +1,7 @@
 // A work order's status pill and its row on the Work orders list and in a project's Tickets tab. The whole row opens
-// the work order; the title is its link for the keyboard, and the PR link keeps its own target.
+// the work order; the title is its link for the keyboard, and the PR link keeps its own target. A row that waits for the
+// user says so in its second line and, on the list from md, with a hint at the right ("Revisar plano", "Responder")
+// that is one more link to the work order: the action itself is on the work order page.
 import Link from "next/link";
 import { RowLink } from "@/components/row-link";
 import type { Vars } from "@/lib/i18n";
@@ -38,17 +40,30 @@ export function StatusPill({ status, t, row = false }: { status: Status; t: T; r
 
 export const workOrderHref = (id: string) => `/work-orders/${encodeURIComponent(id)}`;
 
-export function WorkOrderRow({ w, t }: { w: WorkOrder; t: T }) {
+// `hint`: the right column of the list; the narrow Tickets tab leaves it out.
+export function WorkOrderRow({ w, t, hint = true }: { w: WorkOrder; t: T; hint?: boolean }) {
   const href = workOrderHref(w.id);
   const p = w.progress;
   const kind = w.kind === "project" ? t("workOrders.project") : t("workOrders.ticket");
-  const second = p ? (
+  const needs = [
+    w.waitsApproval && t("workOrders.row.waitsApproval"),
+    w.asks > 0 && t(`workOrders.row.asks.${w.asks === 1 ? "one" : "other"}`, { n: w.asks }),
+  ].filter(Boolean);
+  const more = p ? (
     t("workOrders.ticketsOf", { done: p.done, total: p.total })
   ) : w.pr ? (
     <a href={w.pr} target="_blank" rel="noreferrer" className="underline-offset-2 hover:underline">
       {t("workOrders.pr", { n: w.pr.split("/").at(-1) ?? "" })}
     </a>
   ) : null;
+  const second = (needs.length > 0 || more) && (
+    <>
+      {needs.join(" · ")}
+      {needs.length > 0 && more && " · "}
+      {more}
+    </>
+  );
+  const action = w.waitsApproval ? "review" : w.asks > 0 ? "answer" : null;
 
   // Below md: status and "id · kind" on one line, then the title and the second line. From md: one line of columns.
   return (
@@ -86,6 +101,22 @@ export function WorkOrderRow({ w, t }: { w: WorkOrder; t: T }) {
           kind
         )}
       </div>
+      {hint && (
+        <div className="hidden w-[170px] shrink-0 justify-end md:flex">
+          {action && (
+            <Link
+              href={href}
+              prefetch={false}
+              className={cn(
+                "text-[13px] leading-4 font-medium text-foreground",
+                action === "review" ? "flex h-[30px] items-center rounded-sm border border-foreground px-3 hover:bg-muted" : "hover:underline",
+              )}
+            >
+              {t(`workOrders.row.${action}`)}
+            </Link>
+          )}
+        </div>
+      )}
     </RowLink>
   );
 }

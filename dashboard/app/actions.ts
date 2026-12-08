@@ -8,6 +8,7 @@ import { saveRepoSetting } from "@/lib/settings";
 import { clearLinearToken, saveClient, saveLinearToken, saveRepoSkill } from "@/lib/client-settings";
 import { intakeDeps, planFromLink } from "@/lib/intake";
 import { resolveLink } from "@/lib/plan-link";
+import { answerAsk, approvePlan, pauseParent, requestChanges, resumeParent, stopPlan } from "@/lib/work-order-actions";
 
 // The input of a client: an object or nothing, each field a string or "".
 const fields = (input: unknown) => (input && typeof input === "object" ? (input as Record<string, unknown>) : {});
@@ -138,5 +139,59 @@ export async function clearLinearTokenSetting(input: { account: string }) {
   const account = str(input?.account);
   const result = await clearLinearToken({ account, headers: h });
   logSend(h, { setting: "linearToken", account, cleared: true }, result);
+  return result;
+}
+
+// ---------- The work order page (JIDOKA-ENXUTO P8b) ----------
+// Each takes one object; lib/work-order-actions.ts checks the identity first and finds the session or the state file on
+// the server from the work order's folder name. One log line per call: the result and, with a text, its length.
+
+export async function approvePlanAction(input: { id: string }) {
+  const h = Object.fromEntries(await headers());
+  const id = str(fields(input).id);
+  const result = await approvePlan({ id, headers: h });
+  logSend(h, { action: "approvePlan", workOrder: id }, result);
+  return result;
+}
+
+export async function stopPlanAction(input: { id: string }) {
+  const h = Object.fromEntries(await headers());
+  const id = str(fields(input).id);
+  const result = await stopPlan({ id, headers: h });
+  logSend(h, { action: "stopPlan", workOrder: id }, result);
+  return result;
+}
+
+export async function requestChangesAction(input: { id: string; text: string }) {
+  const h = Object.fromEntries(await headers());
+  const i = fields(input);
+  const [id, text] = [str(i.id), str(i.text)];
+  const result = await requestChanges({ id, text, headers: h });
+  logSend(h, { action: "requestChanges", workOrder: id, chars: text.trim().length }, result);
+  return result;
+}
+
+export async function answerAskAction(input: { id: string; ask: string; text: string }) {
+  const h = Object.fromEntries(await headers());
+  const i = fields(input);
+  const [id, ask, text] = [str(i.id), str(i.ask), str(i.text)];
+  const result = await answerAsk({ id, ask, text, headers: h });
+  logSend(h, { action: "answerAsk", workOrder: id, ask, chars: text.trim().length }, result);
+  return result;
+}
+
+export async function resumeParentAction(input: { id: string }) {
+  const h = Object.fromEntries(await headers());
+  const id = str(fields(input).id);
+  const result = await resumeParent({ id, headers: h });
+  logSend(h, { action: "resumeParent", workOrder: id }, result);
+  return result;
+}
+
+export async function pauseParentAction(input: { id: string }) {
+  const h = Object.fromEntries(await headers());
+  const id = str(fields(input).id);
+  const result = await pauseParent({ id, headers: h });
+  logSend(h, { action: "pauseParent", workOrder: id }, result);
   return result;
 }

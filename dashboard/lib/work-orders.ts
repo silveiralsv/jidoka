@@ -23,6 +23,8 @@ export type WorkOrder = {
   progress: { done: number; total: number } | null; // a project's children done of children total
   pr: string | null;
   updatedAt: Date | null;
+  asks: number; // the open asks of its own state file (a child's asks are the child's); 0 for a v1 file
+  waitsApproval: boolean; // its raw status is waiting_approval (a v1 file too)
 };
 
 // A parent without a state file is as active as its most active child, in this order; done when every child is.
@@ -57,6 +59,8 @@ export const listWorkOrders = cache(async (): Promise<WorkOrder[]> => {
       progress: project ? progressOf(children) : null,
       pr: s.pr,
       updatedAt: s.updatedAt,
+      asks: s.asks.length,
+      waitsApproval: s.status === "waiting_approval",
     };
   };
 
@@ -81,11 +85,32 @@ export const listWorkOrders = cache(async (): Promise<WorkOrder[]> => {
         progress: progressOf(children),
         pr: null,
         updatedAt: last ? new Date(last) : null,
+        asks: 0,
+        waitsApproval: false,
       };
     });
 
   return [...states.filter((s) => !s.parent).map(build), ...synthesized];
 });
+
+// How many work orders, top level and children, need the user: an open ask, a plan that waits for the approval, or
+// blocked. Each counts once. A parent without a state file (rawStatus "") is blocked only through a child: not counted.
+export const needsYou = (list: WorkOrder[]): number =>
+  list.reduce((n, w) => n + Number(w.asks > 0 || w.waitsApproval || (w.status === "blocked" && w.rawStatus !== "")) + needsYou(w.children), 0);
+
+// What the user may do on a work order, from its state file. The work order page shows these buttons and
+// lib/work-order-actions.ts refuses anything else. A v1 file (no `kind: work_order`) is read-only.
+const v2 = (s: State) => s.kind === "work_order";
+const isParent = (s: State) => v2(s) && s.shape === "parent";
+// Approve, or ask for changes: a plan that waits for the user (a plan the user stopped waits again).
+export const canApprove = (s: State) => v2(s) && s.status === "waiting_approval";
+// Stop: an auto plan in its veto window, `planning` with a `veto window open` Log line. The line, else null.
+export const vetoLine = (s: State) => (v2(s) && s.status === "planning" ? (s.log.findLast((l) => /\bveto window open\b/.test(l.text)) ?? null) : null);
+// Resume: a parent on hold. Pause: a parent ready or running.
+export const canResume = (s: State) => isParent(s) && s.status === "on_hold";
+export const canPause = (s: State) => isParent(s) && (s.status === "ready" || s.status === "running");
+// Who answers the asks of a work order in this raw status: its Planner while it plans, else its Lead.
+export const askRole = (status: string): "planner" | "lead" => (["planning", "designing", "waiting_approval"].includes(status) ? "planner" : "lead");
 
 export type Board = {
   counts: Record<Status | "all", number>; // after the client filter, before the status filter
@@ -116,12 +141,22 @@ export function boardOf(list: WorkOrder[], { status = "all", client = "all" }: {
 }
 
 export type Doc = { path: string; markdown: string }; // markdown: the file without its frontmatter
+// An open ask of the work order's own state: "<kind> · <text>" when its item starts with one word and ` · `, else the
+// whole item is the text (kind null). The text keeps a trailing link; only the answer sent drops it.
+export type OpenAsk = { id: string; kind: string | null; text: string; why: string | null; recommendation: string | null; after: string | null; at: Date | null };
 export type WorkOrderDetail = {
   workOrder: WorkOrder;
   parent: { id: string; title: string | null } | null;
   goal: Doc | null;
   plan: Doc | null;
   paperUrl: string | null;
+  asks: OpenAsk[]; // in file order; an item without id cannot be answered here and is left out
+  score: { value: number; lines: string[] } | null; // the Planner's score and the bullets of "## Score"
+  rawStatus: string; // "" for a parent without a state file
+  paused: boolean; // a parent on hold: Retomar
+  approvable: boolean; // Aprovar e executar, Pedir mudanças
+  veto: { until: Date | null } | null; // an auto plan in its veto window: Parar
+  pausable: boolean; // Pausar
 };
 
 const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/;
@@ -169,7 +204,31 @@ export async function getWorkOrder(id: string): Promise<WorkOrderDetail | null> 
   const hit = find(await listWorkOrders(), null);
   if (!hit) return null;
   const { workOrder, parent } = hit;
-  const own = await docsOf(workOrder);
+  const [own, states] = await Promise.all([docsOf(workOrder), readStates()]);
   const docs = !own.goal && !own.plan && parent ? await docsOf(parent) : own;
-  return { workOrder, parent: parent && { id: parent.id, title: parent.title }, ...docs };
+  // A parent without a state file has none here.
+  const s = states.find((x) => x.folder === workOrder.id && x.type !== "cto");
+  const veto = s && vetoLine(s);
+  return {
+    workOrder,
+    parent: parent && { id: parent.id, title: parent.title },
+    ...docs,
+    asks: (s?.asks ?? []).flatMap(({ id, text, why, recommendation, after, at }) => {
+      if (!id) return [];
+      const k = /^([\w-]+) · (.*)$/.exec(text);
+      return [{ id, kind: k?.[1] ?? null, text: k?.[2] ?? text, why, recommendation, after, at }];
+    }),
+    score: s?.score != null ? { value: s.score, lines: s.scoreLines } : null,
+    rawStatus: workOrder.rawStatus,
+    paused: !!s && canResume(s),
+    approvable: !!s && canApprove(s),
+    veto: veto ? { until: parseUntil(veto.text) } : null,
+    pausable: !!s && canPause(s),
+  };
+}
+
+// "veto window open until 2026-12-01T18:00:00-0300" -> that time; null without one.
+function parseUntil(text: string) {
+  const d = new Date(/\buntil\s+(\S+)/.exec(text)?.[1] ?? "");
+  return Number.isNaN(d.getTime()) ? null : d;
 }

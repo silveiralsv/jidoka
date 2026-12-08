@@ -65,6 +65,61 @@
       "chat": "Chat",
       "chats": "Chats",
       "noChat": "Nenhuma sessão aberta para este work order."
+    },
+    "row": {
+      "waitsApproval": "Plano espera a sua aprovação",
+      "asks": {
+        "one": "1 pergunta para você",
+        "other": "{n} perguntas para você"
+      },
+      "review": "Revisar plano",
+      "answer": "Responder"
+    },
+    "actions": {
+      "approve": "Aprovar e executar",
+      "changes": "Pedir mudanças",
+      "changesLabel": "O que o Planner deve mudar no plano",
+      "changesPlaceholder": "O que mudar no plano?",
+      "send": "Enviar",
+      "sending": "Enviando…",
+      "cancel": "Cancelar",
+      "vetoIn": "Roda sozinho em {time}",
+      "vetoSoon": "Roda sozinho quando a janela de veto fechar",
+      "stop": "Parar",
+      "pause": "Pausar",
+      "resume": "Retomar",
+      "paused": "em pausa",
+      "score": "nota {value}/10",
+      "sent": {
+        "approve": "Aprovação enviada ao Planner.",
+        "changes": "Pedido de mudanças enviado ao Planner.",
+        "stop": "Parar enviado ao Planner.",
+        "answer": "Resposta enviada ao {agent}."
+      },
+      "error": {
+        "forbidden": "Só o dono pode fazer isso daqui.",
+        "not_found": "Este work order não está mais na pasta de workflows.",
+        "not_waiting": "O plano não espera mais a sua aprovação.",
+        "veto_closed": "A janela de veto já fechou.",
+        "no_session": "A aba do {agent} não está aberta no Herdr.",
+        "hc_failed": "O Herdr não respondeu. Tente de novo.",
+        "empty": "Escreva algo antes.",
+        "too_long": "Longo demais: no máximo 2000 caracteres.",
+        "stale": "Esta pergunta já foi respondida.",
+        "not_paused": "Este projeto não está mais em pausa.",
+        "not_allowed": "Este projeto não pode ser pausado agora.",
+        "write_failed": "Não deu para gravar o state.md. Tente de novo.",
+        "network": "Sem conexão com o dashboard. Tente de novo."
+      }
+    },
+    "asks": {
+      "title": "Precisa de você",
+      "why": "Por quê",
+      "recommendation": "Recomendação",
+      "after": "Depois da resposta",
+      "accept": "Aceitar a recomendação",
+      "label": "Resposta para {id}",
+      "placeholder": "Responder ao {agent}"
     }
   },
   "chats": {

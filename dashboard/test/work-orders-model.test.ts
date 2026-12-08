@@ -41,6 +41,8 @@ type WorkOrder = {
   progress: { done: number; total: number } | null;
   pr: string | null;
   updatedAt: Date | null;
+  asks: number; // P8b: open asks of its own state
+  waitsApproval: boolean; // P8b: raw status waiting_approval
 };
 
 const FX = `${FIXTURES}enxuto`;
@@ -148,6 +150,8 @@ describe("what is a work order", () => {
       progress: null,
       pr: "https://github.com/example-org/mail-service/pull/9720",
       updatedAt: new Date("2026-11-29T10:00:00-03:00"),
+      asks: 0, // P8b: a v1 file has no asks
+      waitsApproval: false, // P8b
     });
   });
 
