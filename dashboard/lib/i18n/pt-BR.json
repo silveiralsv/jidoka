@@ -463,6 +463,7 @@
     "read": "lida",
     "unread": "não lida",
     "plan": "Planejar",
+    "planning": "Planejando…",
     "open": "Abrir",
     "type": {
       "issueAssignedToYou": "Atribuído a você",
@@ -505,7 +506,44 @@
         "unknown_repo": "Esta conta não tem repo. Adicione um em Configurações.",
         "exists": "Este ticket já tem um work order.",
         "hc_failed": "Não deu para abrir o Planner no Herdr.",
+        "unknown_account": "Esta conta não existe mais neste Mac.",
+        "linear_auth": "O Linear recusou o token desta conta.",
+        "linear_unavailable": "O Linear não respondeu agora.",
         "other": "Não deu para planejar este ticket."
+      }
+    },
+    "many": {
+      "selected": {
+        "one": "1 selecionado",
+        "other": "{n} selecionados"
+      },
+      "plans": {
+        "one": "1 ganha plano",
+        "other": "{n} ganham plano"
+      },
+      "joins": {
+        "one": "1 entra em {parent}",
+        "other": "{n} entram em {parent}"
+      },
+      "joinsMany": {
+        "one": "1 entra em um pai já planejado",
+        "other": "{n} entram em pais já planejados"
+      },
+      "account": "na conta {account}",
+      "accounts": "em {n} contas",
+      "clear": "Limpar",
+      "plan": "Planejar {n}",
+      "running": "Planejando {i} de {n}",
+      "counts": "{running} planejando · {failed} falhou · {queued} na fila",
+      "failed": {
+        "one": "1 falhou",
+        "other": "{n} falharam"
+      },
+      "retry": "Tentar de novo {n}",
+      "row": {
+        "queued": "Na fila",
+        "done": "Work order criado agora",
+        "failed": "{error} Continua marcado: tente de novo."
       }
     }
   },

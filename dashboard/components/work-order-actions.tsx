@@ -159,6 +159,12 @@ export function ParentButton({ id, paused, canEdit }: { id: string; paused: bool
   );
 }
 
+// The words of a Planejar error code: its own notifications.assigned.error line, else the "other" one.
+export function planErrorText(t: (key: string) => string, code: string) {
+  const key = `notifications.assigned.error.${code}`;
+  return t(t(key) === key ? "notifications.assigned.error.other" : key);
+}
+
 // Notificações: "Planejar" an assigned ticket (a Planner), or "Entra em <parent>" when its parent already has a plan (a
 // ready child, no Planner). The server takes the ticket again from the tracker; a success refreshes the list.
 export function PlanAssignedButton({
@@ -176,7 +182,6 @@ export function PlanAssignedButton({
 }) {
   const { t } = useI18n();
   const s = useSend();
-  const error = (code: string) => (t(`notifications.assigned.error.${code}`) === `notifications.assigned.error.${code}` ? "other" : code);
   const [before, after] = t("notifications.assigned.joins").split("{parent}");
   return (
     <div className="flex flex-col gap-1 md:items-end">
@@ -201,7 +206,7 @@ export function PlanAssignedButton({
       </Button>
       {s.error && (
         <p role="alert" className="text-xs leading-4 text-destructive">
-          {t(`notifications.assigned.error.${error(s.error)}`)}
+          {planErrorText(t, s.error)}
         </p>
       )}
     </div>

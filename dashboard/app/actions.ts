@@ -6,6 +6,7 @@ import { canSend } from "@/lib/auth";
 import { openChat, sendToChat, type Quote } from "@/lib/chats";
 import { clearLinearToken, clearShortcutToken, saveClient, saveLinearToken, saveShortcutToken } from "@/lib/client-settings";
 import { intakeDeps, planFromLink } from "@/lib/intake";
+import { planNotificationItem } from "@/lib/notifications";
 import { resolveLink } from "@/lib/plan-link";
 import { answerAsk, approvePlan, pauseParent, requestChanges, resumeParent, stopPlan } from "@/lib/work-order-actions";
 
@@ -92,6 +93,17 @@ export async function planAssigned(input: { account: string; tracker: string; id
   const [account, tracker, identifier] = [str(i.account), str(i.tracker), str(i.identifier)];
   const result = await planAssignedTicket({ account, tracker, identifier, headers: h });
   logSend(h, { action: "planAssigned", account, tracker, ticket: identifier, ...("joined" in result ? { joined: result.joined } : {}) }, asResult(result));
+  return result;
+}
+
+// Plans the issue of a notification row (Notificações), or joins it to the parent that already has a plan. The server
+// finds the notification again by its id: no title or link from the browser.
+export async function planNotification(input: { account: string; id: string }) {
+  const h = Object.fromEntries(await headers());
+  const i = fields(input);
+  const [account, id] = [str(i.account), str(i.id)];
+  const result = await planNotificationItem({ account, id, headers: h });
+  logSend(h, { action: "planNotification", account, notification: id, ...("id" in result ? { ticket: result.id } : {}), ...("joined" in result ? { joined: result.joined } : {}) }, asResult(result));
   return result;
 }
 

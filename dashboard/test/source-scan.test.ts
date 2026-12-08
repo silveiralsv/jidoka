@@ -228,11 +228,20 @@ const AC33_ALLOW: Allow[] = [
   { file: "dashboard/runner/apply.ts", line: /./, reason: "the scheduler writes the raw status back (ready after a failed start) and skips a work order that left ready" },
   // Not a status: the same word in another sense.
   { file: "dashboard/lib/herdr.ts", line: /^\/Command failed:/, reason: "the error text of a failed `hc run` (the regex strips the command line from it), not a status" },
+  { file: "dashboard/lib/plan-many.ts", line: /./, reason: "a step of the Notificações batch plan (a row that failed, a row waiting its turn), not a work-order status" },
+  { file: "dashboard/lib/i18n/en.json", key: "notifications.many.failed", reason: "a step of the Notificações batch plan (a row that failed, a row waiting its turn), not a work-order status" },
+  { file: "dashboard/lib/i18n/en.json", key: "notifications.many.row.queued", reason: "a step of the Notificações batch plan (a row that failed, a row waiting its turn), not a work-order status" },
+  { file: "dashboard/lib/i18n/en.json", key: "notifications.many.row.failed", reason: "a step of the Notificações batch plan (a row that failed, a row waiting its turn), not a work-order status" },
+  { file: "dashboard/lib/i18n/pt-BR.json", key: "notifications.many.failed", reason: "a step of the Notificações batch plan (a row that failed, a row waiting its turn), not a work-order status" },
+  { file: "dashboard/lib/i18n/pt-BR.json", key: "notifications.many.row.queued", reason: "a step of the Notificações batch plan (a row that failed, a row waiting its turn), not a work-order status" },
+  { file: "dashboard/lib/i18n/pt-BR.json", key: "notifications.many.row.failed", reason: "a step of the Notificações batch plan (a row that failed, a row waiting its turn), not a work-order status" },
 ];
 
 describe("AC33: the raw status words live in lib/status.ts and the protocol modules only", () => {
   it("AC33: app/ and components/ hold no raw status word: the screens call statusOf()", () => {
-    expect(show(rawHits(["dashboard/app", "dashboard/components"]))).toEqual([]);
+    // The batch plan's own step words (failed, queued), read from lib/plan-many.ts: not a work-order status.
+    const ui: Allow[] = [{ file: "dashboard/components/plan-many.tsx", line: /./, reason: "the batch plan's step words, not a status" }];
+    expect(show(rawHits(["dashboard/app", "dashboard/components"]).filter((h) => !allowed(ui, h)))).toEqual([]);
   });
 
   it("AC33: in lib/ and runner/, raw status words only in the listed modules", () => {

@@ -312,6 +312,29 @@ describe("AC8: planAssignedTicket, the Planejar of an assigned ticket", () => {
   });
 });
 
+// Safety net of JIDOKA-FLUXO "planejar vários": the batch (lib/plan-many.ts runMany) reads a `{ error }` result as a
+// failure with that code and anything else as done, so the result of planWorkOrder / joinParent comes back as it is.
+describe("planAssignedTicket returns the plan's or the join's own result (the batch reads it)", () => {
+  it.each([["exists"], ["hc_failed"], ["unknown_repo"]] as const)("a planWorkOrder error %s comes back as { error }", async (code) => {
+    const { d } = deps();
+    d.planWorkOrder.mockResolvedValueOnce({ error: code } as never);
+    expect(await (await mod()).planAssignedTicket({ account: "claude-acme", tracker: "linear", identifier: "ACM-452", headers: LOCAL }, d)).toEqual({ error: code });
+  });
+
+  it("a joinParent error comes back as { error }", async () => {
+    const { d } = deps();
+    d.joinParent.mockResolvedValueOnce({ error: "exists" } as never);
+    expect(await (await mod()).planAssignedTicket({ account: "claude-acme", tracker: "linear", identifier: "ACM-453", headers: LOCAL }, d)).toEqual({ error: "exists" });
+  });
+
+  it("a plan's ok result is returned as the same object", async () => {
+    const { d } = deps();
+    const ok = { ok: true, id: "ACM-452", address: "t77" };
+    d.planWorkOrder.mockResolvedValueOnce(ok as never);
+    expect(await (await mod()).planAssignedTicket({ account: "claude-acme", tracker: "linear", identifier: "ACM-452", headers: LOCAL }, d)).toBe(ok);
+  });
+});
+
 // ---------- the client filter ----------
 
 describe("AC8: the client filter applies to the assigned groups", () => {

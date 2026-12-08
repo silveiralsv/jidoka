@@ -463,6 +463,7 @@
     "read": "read",
     "unread": "unread",
     "plan": "Plan",
+    "planning": "Planning…",
     "open": "Open",
     "type": {
       "issueAssignedToYou": "Assigned to you",
@@ -505,7 +506,44 @@
         "unknown_repo": "This account has no repo. Add one in Settings.",
         "exists": "This ticket already has a work order.",
         "hc_failed": "Could not open the Planner in Herdr.",
+        "unknown_account": "This account is no longer on this Mac.",
+        "linear_auth": "Linear refused this account's token.",
+        "linear_unavailable": "Linear did not answer now.",
         "other": "Could not plan this ticket."
+      }
+    },
+    "many": {
+      "selected": {
+        "one": "1 selected",
+        "other": "{n} selected"
+      },
+      "plans": {
+        "one": "1 gets a plan",
+        "other": "{n} get a plan"
+      },
+      "joins": {
+        "one": "1 joins {parent}",
+        "other": "{n} join {parent}"
+      },
+      "joinsMany": {
+        "one": "1 joins a parent that has a plan",
+        "other": "{n} join parents that have a plan"
+      },
+      "account": "on account {account}",
+      "accounts": "on {n} accounts",
+      "clear": "Clear",
+      "plan": "Plan {n}",
+      "running": "Planning {i} of {n}",
+      "counts": "{running} planning · {failed} failed · {queued} queued",
+      "failed": {
+        "one": "1 failed",
+        "other": "{n} failed"
+      },
+      "retry": "Try again {n}",
+      "row": {
+        "queued": "Queued",
+        "done": "Work order created just now",
+        "failed": "{error} Still checked: try again."
       }
     }
   },
