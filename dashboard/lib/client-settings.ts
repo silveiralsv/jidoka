@@ -10,6 +10,7 @@ import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { listAccounts, repoAccounts } from "./accounts";
 import { canSend } from "./auth";
+import { boardsFrom } from "./boards";
 import { createLinear, LinearError } from "./linear";
 import { expandHome, skillsRoot, workflowsRoot } from "./paths";
 import {
@@ -92,10 +93,12 @@ export function clientSettingsFrom(file: unknown): ClientSettings {
   };
 }
 
-// The repos a request may name: every client's and every state file's, normalized. A request never names another folder.
+// The repos a request may name: every client's, every state file's and every board's (its default and remembered
+// repos), normalized. A request never names another folder.
 export async function knownRepos(): Promise<string[]> {
-  const [settings, states] = await Promise.all([readClientSettings(), readStates()]);
-  return [...new Set([...settings.repoClient.keys(), ...states.flatMap((s) => (s.repo ? [normRepo(s.repo)] : []))])];
+  const [file, states] = await Promise.all([readSettings(), readStates()]);
+  const boards = boardsFrom(file).flatMap((b) => [...b.defaultRepos, ...Object.values(b.repos)].map(normRepo));
+  return [...new Set([...clientSettingsFrom(file).repoClient.keys(), ...states.flatMap((s) => (s.repo ? [normRepo(s.repo)] : [])), ...boards])];
 }
 
 function unquote(v: string): string {

@@ -101,6 +101,12 @@ export async function readLimits(now = new Date()): Promise<AccountLimits[]> {
   );
 }
 
+// The week use of each account in %, as a function: null for an account with no week window.
+export function weekUsedOf(limits: AccountLimits[]): (account: string) => number | null {
+  const week = new Map(limits.map((l) => [l.account, l.week?.used ?? null]));
+  return (account) => week.get(account) ?? null;
+}
+
 // The context of a session, from whichever account folder has its file.
 export async function sessionUsage(sessionId: string): Promise<SessionUsage | null> {
   if (!SAFE_ID.test(sessionId)) return null;

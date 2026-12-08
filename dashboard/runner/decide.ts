@@ -17,8 +17,10 @@ export type Input = {
   sessions: { address: string; role: Role; ticket: string }[]; // live terminals with role and ticket labels
   prs: Record<string, string>; // ticket -> its PR state (MERGED, OPEN, CLOSED); missing or empty when gh could not read it
   clientOf: (repo: string | null) => string | null;
-  maxParallel: (client: string) => number;
+  maxParallel: (group: string) => number; // asked with groupOf(client)
   weekUsed: (client: string) => number | null; // the account's week use in %, null when unknown
+  // The group whose maxParallel a client's Leads share (the accounts of one board); default: each client its own.
+  groupOf?: (client: string) => string;
 };
 
 // A Planner runs while its work order is in one of these.
@@ -49,6 +51,7 @@ const byAge = (a: State, b: State) =>
 
 export function decide(input: Input): { actions: Action[]; waiting: Waiting[] } {
   const { sessions, prs, clientOf } = input;
+  const groupOf = input.groupOf ?? ((client: string) => client);
   // One state per ticket: when two folders hold one ticket (a v1 folder next to the v2 one), the folder named like the
   // ticket, else the first folder by name (stateByTicket). The actions name tickets; apply finds the folder the same way.
   const byTicket = stateByTicket(input.states);
@@ -78,13 +81,13 @@ export function decide(input: Input): { actions: Action[]; waiting: Waiting[] } 
     }
   }
 
-  // Places taken per client: live Leads, but not one whose work order waits on its pull request.
+  // Places taken per group of clients: live Leads, but not one whose work order waits on its pull request.
   const leads = new Set(sessions.filter((x) => x.role === "lead").map((x) => x.ticket));
   const used = new Map<string, number>();
   for (const ticket of leads) {
     const s = byTicket.get(ticket);
     const client = s && s.status !== "pr_open" ? clientOf(s.repo) : null;
-    if (client) used.set(client, (used.get(client) ?? 0) + 1);
+    if (client) used.set(groupOf(client), (used.get(groupOf(client)) ?? 0) + 1);
   }
 
   // Work orders to start, oldest first.
@@ -110,11 +113,12 @@ export function decide(input: Input): { actions: Action[]; waiting: Waiting[] } 
       hold("account_limit");
       continue;
     }
-    if ((used.get(client) ?? 0) >= input.maxParallel(client)) {
+    const group = groupOf(client);
+    if ((used.get(group) ?? 0) >= input.maxParallel(group)) {
       hold("limit");
       continue;
     }
-    used.set(client, (used.get(client) ?? 0) + 1);
+    used.set(group, (used.get(group) ?? 0) + 1);
     actions.push({ type: "start_lead", ticket: s.ticket });
     if (parent?.status === "ready" && !runningParents.has(parent.ticket)) {
       runningParents.add(parent.ticket);

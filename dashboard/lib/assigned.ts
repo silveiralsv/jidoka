@@ -5,7 +5,7 @@
 import { listAccounts, type Account } from "./accounts";
 import { canSend } from "./auth";
 import { intakeRepo, readClientSettings, type ClientSettings } from "./client-settings";
-import { joinParent, planWorkOrder, type IntakeInput, type IntakeResult, type JoinResult } from "./intake";
+import { joinOrPlan, joinParent, planWorkOrder, type IntakeInput, type IntakeResult, type JoinResult } from "./intake";
 import { keptFor } from "./kept";
 import { createLinear, LinearError, type TodoIssue } from "./linear";
 import { findParent } from "./parent-match";
@@ -108,7 +108,5 @@ export async function planAssignedTicket(
   const hit = of?.todo.find(({ tracker, t }) => tracker === input.tracker && t.identifier === input.identifier);
   if (!hit || takenBy(states).has(hit.t.identifier)) return { error: "not_found" };
   const { identifier: ticket, title, url } = hit.t;
-  const plan: IntakeInput = { ticket, title, url, account: input.account, repo, request: `${title} ${url}`, autoIntake: false };
-  const parent = findParent(hit.t, states);
-  return parent ? deps.joinParent(plan, parent) : deps.planWorkOrder(plan);
+  return joinOrPlan({ ticket, title, url, account: input.account, request: `${title} ${url}`, autoIntake: false }, repo, hit.t, states, deps);
 }

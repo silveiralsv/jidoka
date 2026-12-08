@@ -14,25 +14,27 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { listAccounts, repoAccounts } from "../lib/accounts";
-import { intakeRepo, readClientSettings } from "../lib/client-settings";
+import { boardOf, listBoards, type Board } from "../lib/boards";
+import { intakeRepo, readClientSettings, type ClientSettings } from "../lib/client-settings";
 import { closeTab, findSession, listSpaces, openSession, openSpace, type Role } from "../lib/herdr";
 import { intakeDeps, joinParent, planWorkOrder } from "../lib/intake";
 import { createLinear } from "../lib/linear";
 import { workflowsRoot } from "../lib/paths";
-import { linearToken, sessionEnvFrom, shortcutToken } from "../lib/secrets";
+import { boardToken, linearToken, sessionEnvFrom, shortcutToken } from "../lib/secrets";
 import { createShortcut } from "../lib/shortcut";
 import { hc, isLocal } from "../lib/sources/herdr";
 import { execRun, runFor, type Run } from "../lib/sources/run";
 import { readStates } from "../lib/sources/states";
 import { stamp, updateState } from "../lib/state-write";
-import { readLimits } from "../lib/usage-limits";
+import { readLimits, weekUsedOf } from "../lib/usage-limits";
 import { apply, type ApplyCtx } from "./apply";
 import { decide, type Action, type Input, type Waiting } from "./decide";
 import { watchIntake } from "./intake";
 
 export type RunCtx = ApplyCtx & {
-  maxParallel: (client: string) => number;
+  maxParallel: (group: string) => number;
   weekUsed: (client: string) => number | null;
+  groupOf?: (client: string) => string; // decide's grouping: the accounts of one board share its maxParallel
   dryRun?: boolean;
   log?: (line: string) => void; // one line per applied action and per error
 };
@@ -74,7 +76,7 @@ export async function runOnce(ctx: RunCtx): Promise<{ actions: Action[]; waiting
     if (s.status === "done" && s.pr && leads.has(s.ticket))
       prs[s.ticket] = await ctx.run("gh", ["pr", "view", s.pr, "--json", "state", "-q", ".state"]).then((o) => o.trim(), () => "");
 
-  const out = decide({ states, sessions, prs, clientOf: ctx.clientOf, maxParallel: ctx.maxParallel, weekUsed: ctx.weekUsed });
+  const out = decide({ states, sessions, prs, clientOf: ctx.clientOf, groupOf: ctx.groupOf, maxParallel: ctx.maxParallel, weekUsed: ctx.weekUsed });
   if (ctx.dryRun) return { ...out, errors: [] };
 
   const errors: string[] = [];
@@ -129,16 +131,40 @@ export async function acquireLock(root: string): Promise<(() => Promise<void>) |
 // git (fetch, worktree add) and the sweep script can take longer than the 20 s of execRun.
 const slow = runFor(120_000);
 
+// The scheduler's limits and post-PR skill from the boards (RF6). The accounts of a board are one group, whose
+// maxParallel is the board's, and their Leads run the board's onPrOpen (none included). An account in no board keeps
+// its client's rules; with no boards these are today's per-client functions, unchanged (RNF6). A board's group key has
+// a `:`, which no account name has. Pure.
+export function boardRules(
+  boards: Board[],
+  settings: ClientSettings,
+): { groupOf: (client: string) => string; maxParallel: (group: string) => number; postPrSkill: (account: string, repo: string) => string | null } {
+  const own = { groupOf: (client: string) => client, maxParallel: (client: string) => settings.client(client).maxParallel, postPrSkill: settings.postPrSkill };
+  if (!boards.length) return own;
+  const key = (b: Board) => `board:${b.id}`;
+  return {
+    groupOf: (client) => {
+      const b = boardOf(client, boards);
+      return b ? key(b) : client;
+    },
+    maxParallel: (group) => boards.find((b) => key(b) === group)?.maxParallel ?? own.maxParallel(group),
+    postPrSkill: (account, repo) => {
+      const b = boardOf(account, boards);
+      return b ? b.onPrOpen : own.postPrSkill(account, repo);
+    },
+  };
+}
+
 async function realCtx(dryRun: boolean, log: (line: string) => void): Promise<RunCtx> {
-  const [clientOf, settings, limits] = await Promise.all([repoAccounts(), readClientSettings(), readLimits()]);
-  const week = new Map(limits.map((l) => [l.account, l.week?.used ?? null]));
+  const [clientOf, settings, limits, boards] = await Promise.all([repoAccounts(), readClientSettings(), readLimits(), listBoards()]);
+  const { groupOf, maxParallel, postPrSkill } = boardRules(boards, settings);
   return {
     workflows: workflowsRoot(),
     now: new Date(),
     readStates,
     updateState,
     clientOf,
-    postPrSkill: settings.postPrSkill,
+    postPrSkill,
     sessionEnvFrom,
     listAccounts,
     findSession,
@@ -147,8 +173,9 @@ async function realCtx(dryRun: boolean, log: (line: string) => void): Promise<Ru
     openSession,
     closeTab,
     run: (cmd, args) => (cmd === "git" || cmd === "bash" ? slow : execRun)(cmd, args),
-    maxParallel: (client) => settings.client(client).maxParallel,
-    weekUsed: (client) => week.get(client) ?? null,
+    groupOf,
+    maxParallel,
+    weekUsed: weekUsedOf(limits),
     dryRun,
     log,
   };
@@ -169,7 +196,8 @@ async function main(args: string[]) {
 
   let lastIntake: number | null = null;
   const pass = async () => {
-    const out = await runOnce(await realCtx(dryRun, log));
+    const ctx = await realCtx(dryRun, log);
+    const out = await runOnce(ctx);
     if (dryRun) {
       for (const action of out.actions) console.log(JSON.stringify({ action }));
       for (const waiting of out.waiting) console.log(JSON.stringify({ waiting }));
@@ -188,6 +216,9 @@ async function main(args: string[]) {
         readStates,
         planWorkOrder: (input) => planWorkOrder(input, intakeDeps()),
         joinParent: (input, parent) => joinParent(input, parent, intakeDeps()),
+        listBoards,
+        boardToken,
+        weekUsed: ctx.weekUsed,
       }).catch((e) => ({ planned: [], joined: [], errors: [firstLine(e)] }));
       for (const t of intake.planned) log(`intake planned ${t}`);
       for (const t of intake.joined) log(`intake joined ${t}`);

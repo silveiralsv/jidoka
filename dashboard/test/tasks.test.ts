@@ -280,6 +280,7 @@ describe("AC3 / AC5: the tasks of every board", () => {
       second: { kind: "tracker", state: "Todo" },
       updatedAt: at(-48 * H),
       workOrder: null,
+      scope: "ACM", // B3: the Linear team key (tasks-scope.test.ts)
     });
     expect(t["ACM-460"]).toMatchObject({ status: "backlog", second: { kind: "tracker", state: "Backlog" } });
     expect(t["ACM-461"]).toMatchObject({ status: "in_progress", second: { kind: "tracker", state: "In Progress" } });
@@ -305,6 +306,7 @@ describe("AC3 / AC5: the tasks of every board", () => {
       second: { kind: "work_order", raw: "waiting_approval", pr: null, asks: 0, score: 7 },
       updatedAt: at(-5 * H),
       workOrder: "ACM-470",
+      scope: "ACM", // B3: the Linear team key (tasks-scope.test.ts)
     });
   });
 
@@ -349,6 +351,7 @@ describe("AC3 / AC5: the tasks of every board", () => {
       second: { kind: "work_order", raw: "implementing", pr: null, asks: 0, score: null },
       updatedAt: at(-7 * H),
       workOrder: "ACM-480",
+      scope: null, // B3: the trackers did not return it (tasks-scope.test.ts)
     });
     expect(t["BET-95"]).toMatchObject({ status: "planning", source: null, board: "beta", account: "claude-beta", workOrder: "BET-95" });
   });

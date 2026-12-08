@@ -25,7 +25,7 @@ import {
   writeSpaces,
 } from "./herdr";
 import { createLinear } from "./linear";
-import { findParent } from "./parent-match";
+import { findParent, type ParentRef } from "./parent-match";
 import { workflowsRoot } from "./paths";
 import { resolveLink, type LinkDeps, type PlanLinkError } from "./plan-link";
 import { linearToken, linearWorkspace, sessionEnvFrom, shortcutToken, shortcutWorkspace } from "./secrets";
@@ -222,6 +222,21 @@ export async function joinParent(input: IntakeInput, parent: State, deps: Intake
   if (!(await deps.listAccounts()).some((a) => a.name === input.account)) return { error: "unknown_account" };
   const file = await writeNew(deps, input.ticket, stateText(input, parent.repo ?? "none", deps.now, parent.ticket));
   return file ? { ok: true, id: input.ticket, joined: parent.ticket } : { error: "exists" };
+}
+
+// The last step of a Planejar of a ticket (planAssignedTicket, planNotificationItem, planTask): a ticket whose parent
+// already has a plan (findParent) joins it, and needs no repo; else it gets a plan of its own on `repo`. A `repo` that
+// is not a string is the answer when there is no repo (a question or an error): it comes back as it is.
+export async function joinOrPlan<R extends string | object>(
+  plan: Omit<IntakeInput, "repo">,
+  repo: R,
+  ticket: ParentRef,
+  states: State[],
+  steps: { planWorkOrder: (input: IntakeInput) => Promise<IntakeResult>; joinParent: (input: IntakeInput, parent: State) => Promise<JoinResult> },
+): Promise<IntakeResult | JoinResult | Exclude<R, string>> {
+  const parent = findParent(ticket, states);
+  if (parent) return steps.joinParent({ ...plan, repo: typeof repo === "string" ? repo : (parent.repo ?? "") }, parent);
+  return typeof repo === "string" ? steps.planWorkOrder({ ...plan, repo }) : (repo as Exclude<R, string>);
 }
 
 // The Planejar action: the owner check, then the link, then a plan on the account the USER chose (AC6). A plan the

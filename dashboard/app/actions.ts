@@ -8,6 +8,7 @@ import { clearLinearToken, clearShortcutToken, saveClient, saveLinearToken, save
 import { intakeDeps, planFromLink } from "@/lib/intake";
 import { planNotificationItem } from "@/lib/notifications";
 import { resolveLink } from "@/lib/plan-link";
+import { planTask } from "@/lib/plan-task";
 import { answerAsk, approvePlan, pauseParent, requestChanges, resumeParent, stopPlan } from "@/lib/work-order-actions";
 
 // The input of a client: an object or nothing, each field a string or "".
@@ -104,6 +105,18 @@ export async function planNotification(input: { account: string; id: string }) {
   const [account, id] = [str(i.account), str(i.id)];
   const result = await planNotificationItem({ account, id, headers: h });
   logSend(h, { action: "planNotification", account, notification: id, ...("id" in result ? { ticket: result.id } : {}), ...("joined" in result ? { joined: result.joined } : {}) }, asResult(result));
+  return result;
+}
+
+// Plans a task of the Tasks page, or joins it to the parent that already has a plan; `needs: "repo"` asks for the repo
+// of a team or project its board does not know yet. The server finds the task again by its id: no title or link from
+// the browser.
+export async function planTaskAction(input: { id: string; account?: string; repo?: string }) {
+  const h = Object.fromEntries(await headers());
+  const i = fields(input);
+  const id = str(i.id);
+  const result = await planTask({ id, account: opt(i.account), repo: opt(i.repo), headers: h });
+  logSend(h, { action: "planTask", ticket: id, ...("joined" in result ? { joined: result.joined } : {}) }, "needs" in result ? { error: "needs_repo" } : asResult(result));
   return result;
 }
 

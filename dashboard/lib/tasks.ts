@@ -1,9 +1,10 @@
 // The user's tasks (RF1, RF2, RF12): every ticket assigned to the user in the trackers of each board (one source per
 // board token), merged with the state file of its work order, and every live work order the trackers do not return.
 // Each source is asked at most once a minute (RNF4); the state files are read on every call. Read-only: nothing here
-// writes to a tracker (RNF3), and nothing returns a token's text (RNF2). Not wired into the pages or the scheduler yet.
+// writes to a tracker (RNF3), and nothing returns a token's text (RNF2). No page shows it yet; planTask
+// (lib/plan-task.ts) reads it.
 import type { Wait } from "../runner/decide";
-import { boardOf, listBoards, type Board } from "./boards";
+import { boardOf, listBoards, scopeOf, type Board } from "./boards";
 import { keptFor } from "./kept";
 import { createLinear, LinearError, type LinearTask } from "./linear";
 import { projectTicket } from "./plan-link";
@@ -36,6 +37,7 @@ export type Task = {
   second: TaskSecond;
   updatedAt: Date | null;
   workOrder: string | null; // its state file's folder
+  scope: string | null; // the team or project its repo is remembered for (boards.repos `<tracker>:<scope>`); null: no ticket
 };
 export type TaskFilter = { board?: string | "all"; statuses?: TaskStatus[]; sources?: string[] };
 export type TaskList = { tasks: Task[]; sources: Source[]; errors: { board: string; source: string; kind: string }[]; syncedAt: Date | null };
@@ -44,7 +46,7 @@ const DEFAULTS: TaskDeps = { createLinear, createShortcut, now: Date.now };
 const DONE_MS = 14 * 86_400_000; // a done task shows for 14 days (RF3)
 const TRACKERS: Tracker[] = ["linear", "shortcut"];
 
-// A ticket of either tracker: Linear's carries its project, Shortcut's its epic.
+// A ticket of either tracker: Linear's carries its team and project, Shortcut's its epic.
 type Ticket = {
   identifier: string;
   title: string;
@@ -53,6 +55,7 @@ type Ticket = {
   stateName: string | null;
   parent: string | null;
   updatedAt: Date | null;
+  team?: string;
   project?: string | null;
   epic?: string | null;
 };
@@ -163,6 +166,7 @@ export async function listTasks(deps: Partial<TaskDeps> = {}, filter: TaskFilter
           : { kind: "tracker", state: ticket!.stateName },
         updatedAt,
         workOrder: state?.folder ?? null,
+        scope: ticket ? scopeOf(ticket) : null,
       },
     ];
   });

@@ -3,7 +3,7 @@
 // per-account `clients` (lib/client-settings.ts), with its file rules: a read never throws (a missing or broken file
 // gives no board, a value of the wrong type its default), a write is the owner's only, keeps every other key, and is
 // refused on a broken file, which is never overwritten. An account is in one board at most. A board's tokens are in the
-// secrets file (lib/secrets.ts). Nothing here is wired into the pages or the scheduler yet.
+// secrets file (lib/secrets.ts). The scheduler, the notifications and planTask read them; no page shows them yet.
 import {
   isAccount,
   isObj,
@@ -101,6 +101,10 @@ export const repoKey = (source: Tracker, scope: string) => `${source}:${scope}`;
 // The repo remembered for a team or project of the board, else the board's only default repo, else null.
 export const repoFor = (board: Board, key: string): string | null =>
   Object.hasOwn(board.repos, key) ? board.repos[key] : board.defaultRepos.length === 1 ? board.defaultRepos[0] : null;
+
+// The team or project a ticket's repo is remembered for: a Linear issue's team key, a Shortcut story's epic number
+// (`sc-epic-7` -> "7"), else `*`.
+export const scopeOf = (t: { team?: string; epic?: string | null }) => t.team ?? (t.epic ? t.epic.replace(/^sc-epic-/, "") : "*");
 
 // ---------- writes ----------
 
