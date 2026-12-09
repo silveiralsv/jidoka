@@ -87,7 +87,7 @@ export function ChatThread({
               <div
                 key={m.id}
                 data-chat-message="user"
-                className={cn("flex max-w-[85%] min-w-0 flex-col gap-2 self-end rounded-xl bg-muted px-3.5 py-3", panel ? "md:max-w-[320px]" : "md:max-w-[560px]")}
+                className={cn("flex max-w-[85%] min-w-0 flex-col gap-2 self-end rounded-xl bg-muted px-3.5 py-3", panel ? "md:max-w-[320px] 2xl:max-w-[560px]" : "md:max-w-[560px]")}
               >
                 {quotes.map((q, i) => (
                   <QuoteChip key={i} q={q} t={t} />

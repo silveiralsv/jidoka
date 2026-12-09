@@ -148,7 +148,7 @@ const HIGHLIGHT = "citation";
 export function CitationLayer({ sections }: { sections: { slug: string; title: string }[] }) {
   const { t } = useI18n();
   const router = useRouter();
-  const { chat, canEdit, setQuotes, setAuto, setText } = useCitation();
+  const { chat, canEdit, setQuotes, setAuto } = useCitation();
   const [open, setOpen] = useState<{ quote: Quote; range: Range } | null>(null);
   const [reply, setReply] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -263,8 +263,7 @@ export function CitationLayer({ sections }: { sections: { slug: string; title: s
   };
   const add = () => {
     const text = reply.trim();
-    setQuotes((l) => addQuote(l, open.quote));
-    if (text) setText((x) => (x.trim() ? `${x}\n${text}` : text));
+    setQuotes((l) => addQuote(l, text ? { ...open.quote, note: text } : open.quote));
     done();
   };
 

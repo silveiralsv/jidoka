@@ -68,14 +68,22 @@ export const contextLevel = (pct: number | null): Level => usageLevel(pct, 95);
 const BLOCK = /^((?:>[^\n]*\n)*>[^\n]*)(?:\n\n+|\n?$)/;
 const HEADER = /^> ((?:goal|plan)\.md)(?: · (.*))?$/;
 const strip = (lines: string[]) => lines.map((l) => l.replace(/^> ?/, "")).join("\n");
+// Claude Code wraps a long sent message in `<pasted_content id="…">`; the bubble shows what is inside.
+const PASTED = /^\s*<pasted_content id="[^"]*">\n([\s\S]*?)\n<\/pasted_content(?: id="[^"]*")?>\s*$/;
 export function splitQuotes(message: string): { quotes: Quote[]; text: string } {
   const quotes: Quote[] = [];
-  let rest = message;
+  let rest = PASTED.exec(message)?.[1] ?? message;
   for (let m = BLOCK.exec(rest); m; m = BLOCK.exec(rest)) {
     const lines = m[1].split("\n");
     const head = lines.length > 1 ? HEADER.exec(lines[0]) : null;
     quotes.push(head ? { file: head[1], section: head[2] ?? "", text: strip(lines.slice(1)) } : { file: "chat", section: "", text: strip(lines) });
     rest = rest.slice(m[0].length);
+    // Text before a later document quote is the note of this quote (formatMessage puts each note under its quote).
+    const next = /\n\n(?=> (?:goal|plan)\.md(?: · [^\n]*)?\n>)/.exec(rest);
+    if (next && !rest.startsWith(">")) {
+      quotes[quotes.length - 1].note = rest.slice(0, next.index).trim();
+      rest = rest.slice(next.index + 2);
+    }
   }
   return { quotes, text: rest };
 }

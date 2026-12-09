@@ -35,7 +35,8 @@ export type Chat = {
 
 // An excerpt of a work order's goal.md or plan.md, under one of its sections; or of a chat message (`file` "chat",
 // `section` always "").
-export type Quote = { file: string; section: string; text: string };
+// `note`: what the user wrote about this quote; it goes right under the quote in the sent message.
+export type Quote = { file: string; section: string; text: string; note?: string };
 
 export type SendError = "forbidden" | "empty" | "too_long" | "bad_quote" | "not_found" | "hc_failed";
 export type OpenError = "forbidden" | "empty" | "bad_title" | "unknown_account" | "unknown_repo" | "hc_failed";
@@ -152,7 +153,7 @@ export async function getChat(id: string, { limit = 200 }: { limit?: number } = 
   return { chat, messages: file ? await readMessages(file, { limit }) : [] };
 }
 
-// Each quote as `> <file> · <section>` and its excerpt's lines prefixed with `> `, then the message; blocks apart by a
+// Each quote as `> <file> · <section>` and its excerpt's lines prefixed with `> `, its note under it, then the message; blocks apart by a
 // blank line. A chat quote has no header line: only its excerpt's lines, as they are (no escape of a first line that
 // reads like a header). Throws on a quote of any file other than goal.md, plan.md or chat.
 export function formatMessage(text: string, quotes: Quote[]): string {
@@ -163,8 +164,9 @@ export function formatMessage(text: string, quotes: Quote[]): string {
       .trim()
       .split(/\r?\n/)
       .map((l) => (l.trimEnd() ? `> ${l.trimEnd()}` : ">"));
-    if (q.file === "chat") return lines.join("\n");
-    return [section ? `> ${q.file} · ${section}` : `> ${q.file}`, ...lines].join("\n");
+    const quote = q.file === "chat" ? lines : [section ? `> ${q.file} · ${section}` : `> ${q.file}`, ...lines];
+    const note = typeof q.note === "string" ? q.note.trim() : "";
+    return note ? `${quote.join("\n")}\n\n${note}` : quote.join("\n");
   });
   return [...blocks, text.trim()].filter(Boolean).join("\n\n");
 }

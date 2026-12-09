@@ -44,3 +44,22 @@ describe("splitQuotes: the quotes of a sent message", () => {
     });
   });
 });
+
+describe("a note per quote", () => {
+  const A = { file: "plan.md", section: "1. The problem", text: "Not reproduced.", note: "Was it a blip on their side?" };
+  const B = { file: "plan.md", section: "5. Decisions", text: "D1: A or B.", note: "Is there a pattern in other carriers?" };
+
+  it("formatMessage puts each note under its quote, and splitQuotes reads them back", () => {
+    const sent = formatMessage("Thanks.", [A, B]);
+    expect(sent).toBe(
+      "> plan.md · 1. The problem\n> Not reproduced.\n\nWas it a blip on their side?\n\n> plan.md · 5. Decisions\n> D1: A or B.\n\nIs there a pattern in other carriers?\n\nThanks.",
+    );
+    const { note: _n, ...last } = B;
+    expect(splitQuotes(sent)).toEqual({ quotes: [A, last], text: "Is there a pattern in other carriers?\n\nThanks." });
+  });
+
+  it("reads a message that Claude Code wrapped as pasted content", () => {
+    const { note: _n, ...q } = A;
+    expect(splitQuotes(`\n\n<pasted_content id="e795">\n${formatMessage("ok", [q])}\n</pasted_content id="e795">\n`)).toEqual({ quotes: [q], text: "ok" });
+  });
+});

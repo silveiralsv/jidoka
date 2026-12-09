@@ -28,7 +28,7 @@ export function quoteOf(input: { file: string; text: string; sections: { slug: s
   return { file: input.file, section: slug ? titles.get(slug)! : "", text: clip(text, MAX_TEXT) };
 }
 
-const same = (a: Quote, b: Quote) => a.file === b.file && a.section === b.section && a.text === b.text;
+const same = (a: Quote, b: Quote) => a.file === b.file && a.section === b.section && a.text === b.text && (a.note ?? "") === (b.note ?? "");
 
 // A new list with `q` at the end; unchanged when full or when `q` is already in it.
 export const addQuote = (list: readonly Quote[], q: Quote): Quote[] =>

@@ -123,7 +123,7 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
   return (
     <CitationProvider key={open?.chat.id ?? "none"} chat={open ? { id: open.chat.id, agent: agentOf(open.chat, t) } : null} canEdit={owner}>
       <div className="flex w-full min-w-0 items-start">
-        <div className="flex w-full max-w-[712px] min-w-0 flex-1 flex-col gap-5">
+        <div className="flex w-full max-w-[712px] min-w-0 flex-1 flex-col gap-5 2xl:max-w-[960px]">
           <div className="flex flex-col gap-2.5">
             <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2">
               <nav className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-sm leading-5 text-muted-foreground">
@@ -277,7 +277,7 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
           )}
         </div>
         {docTab && (
-          <aside className="sticky top-0 -mt-7 -mr-10 -mb-10 ml-10 hidden h-svh w-[420px] shrink-0 flex-col border-l bg-background xl:flex">
+          <aside className="sticky top-0 -mt-7 -mr-10 -mb-10 ml-10 hidden h-svh w-[420px] shrink-0 flex-col border-l bg-background xl:flex 2xl:min-w-[420px] 2xl:flex-1 2xl:shrink">
             {thread(true) || <div className="p-5">{noChat}</div>}
           </aside>
         )}

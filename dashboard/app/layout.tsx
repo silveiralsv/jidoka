@@ -40,7 +40,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <I18nProvider locale={locale}>
           <AutoRefresh>
             <Sidebar boards={boardCounts(tasks, boards)} chats={chats.length} bars={accountBars(limits)} unread={unread} tailnet={tailnet?.self ?? null} />
-            <main className="flex w-full max-w-[1440px] min-w-0 flex-col gap-[18px] px-5 pt-5 pb-24 md:gap-6 md:px-10 md:pt-7 md:pb-10">{children}</main>
+            <main className="flex w-full min-w-0 flex-col gap-[18px] px-5 pt-5 pb-24 md:gap-6 md:px-10 md:pt-7 md:pb-10">{children}</main>
             <TabBar chats={chats.length} unread={unread} />
           </AutoRefresh>
         </I18nProvider>

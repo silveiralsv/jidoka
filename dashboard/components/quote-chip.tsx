@@ -15,6 +15,7 @@ export function QuoteChip({ q, t, onRemove }: { q: Quote; t: T; onRemove?: () =>
         {chat ? t("citation.fromChat") : q.section ? `${q.file} · ${q.section}` : q.file}
       </span>
       <span className={cn("text-[13px] leading-[18px] break-words", onRemove ? "text-neutral-800" : "text-neutral-600")}>{preview(q)}</span>
+      {q.note && <span className="text-[13px] leading-[18px] break-words whitespace-pre-wrap text-foreground">{q.note}</span>}
     </span>
   );
   if (!onRemove) return body;
