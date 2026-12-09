@@ -103,3 +103,13 @@ describe("AC3: without a state file, the tracker's state type decides", () => {
       }
   });
 });
+
+describe("a started tracker state that waits for someone else", () => {
+  it("is in review by its name, only without a state file", async () => {
+    const { taskStatusOf } = await import("../lib/task-status");
+    for (const name of ["In Review", "In QA", "Ready for Test", "Ready to Deploy"]) expect(taskStatusOf({ tracker: "started", raw: null, name })).toBe("in_review");
+    expect(taskStatusOf({ tracker: "started", raw: null, name: "In Progress" })).toBe("in_progress");
+    expect(taskStatusOf({ tracker: "todo", raw: null, name: "Ready for Review" })).toBe("todo");
+    expect(taskStatusOf({ tracker: "started", raw: "implementing", name: "In Review" })).toBe("in_progress");
+  });
+});

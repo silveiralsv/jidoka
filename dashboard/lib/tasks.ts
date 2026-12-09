@@ -137,7 +137,7 @@ export async function listTasks(deps: Partial<TaskDeps> = {}, filter: TaskFilter
   // hidden.
   const all = rows.flatMap(({ ticket, feed, state }): Task[] => {
     if (state?.shape === "parent") return [];
-    const status = taskStatusOf({ tracker: ticket?.state ?? null, raw: state ? state.status : null });
+    const status = taskStatusOf({ tracker: ticket?.state ?? null, raw: state ? state.status : null, name: ticket?.stateName });
     const updatedAt = later(ticket?.updatedAt, state?.updatedAt);
     if (!status || (status === "done" && time(updatedAt) < doneSince.getTime())) return [];
     const order = state && orders.get(state.folder);

@@ -20,8 +20,11 @@ const OF_STATUS: Record<Status, TaskStatus | "tracker"> = {
   done: "done",
 };
 
-export function taskStatusOf({ tracker, raw }: { tracker: TrackerState | null; raw: string | null }): TaskStatus | null {
-  if (raw === null) return tracker && OF_TRACKER[tracker];
+// A started tracker state whose name says the work waits for someone else (review, QA, test, deploy) is in review.
+const WAITS = /review|\bqa\b|test|deploy|merge/i;
+
+export function taskStatusOf({ tracker, raw, name }: { tracker: TrackerState | null; raw: string | null; name?: string | null }): TaskStatus | null {
+  if (raw === null) return tracker === "started" && name && WAITS.test(name) ? "in_review" : tracker && OF_TRACKER[tracker];
   // statusOf counts cancelled as done; a task hides it. The same reading: the first word, in any case.
   if (raw.trim().split(/\s+/)[0].toLowerCase() === "cancelled") return null;
   const s = OF_STATUS[statusOf(raw)];
