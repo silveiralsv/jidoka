@@ -40,6 +40,35 @@ export function secondLine(task: Task): LinePart[] {
   return out;
 }
 
+// The rows of the list: a task whose parent is a project of the list goes under that project's row, not in a group.
+export function nest(tasks: Task[]) {
+  const id = (s: string) => s.toUpperCase();
+  const projects = new Set(tasks.filter((t) => t.project).map((t) => id(t.id)));
+  const kids = new Map<string, Task[]>();
+  const tops: Task[] = [];
+  for (const t of tasks) {
+    const p = !t.project && t.parent ? id(t.parent.id) : null;
+    if (p && projects.has(p)) kids.set(p, [...(kids.get(p) ?? []), t]);
+    else tops.push(t);
+  }
+  return { tops, kidsOf: (t: Task) => kids.get(id(t.id)) ?? [] };
+}
+
+// A child under its project: what needs the user, what runs, what is in review, the queue, then done.
+export type ChildKind = "you" | "running" | "review" | "waiting" | "done";
+export const childKind = (t: Task): ChildKind =>
+  t.need ? "you" : t.status === "in_progress" ? "running" : t.status === "in_review" ? "review" : t.status === "done" ? "done" : "waiting";
+const KINDS: ChildKind[] = ["you", "running", "review", "waiting", "done"];
+
+// The children a project row shows when open: the first `max` that are not done, in ChildKind order (list order within
+// a kind); `rest` is behind "show the others". `needs`: how many need the user (the project row is amber).
+export function projectKids(kids: Task[], max = 4) {
+  const at = (t: Task) => KINDS.indexOf(childKind(t)) * 10 - (childKind(t) === "waiting" ? TASK_STATUSES.indexOf(t.status) : 0); // in the queue: the planned ones first
+  const sorted = [...kids].sort((a, b) => at(a) - at(b));
+  const shown = sorted.filter((t) => childKind(t) !== "done").slice(0, max);
+  return { shown, rest: sorted.slice(shown.length), needs: kids.filter((t) => t.need !== null).length };
+}
+
 // The Status menu: the six counts and how many need the user.
 export function statusCounts(tasks: Task[]) {
   const counts = Object.fromEntries(TASK_STATUSES.map((s) => [s, tasks.filter((t) => t.status === s).length])) as Record<TaskStatus, number>;
@@ -70,7 +99,7 @@ export function needLink(task: Task, query: LinkQuery): { reason: Need["reason"]
 
 // The sidebar's boards: "all" first, then each board in the given order; `needs` puts the amber dot.
 export function boardCounts(tasks: Task[], boards: { id: string; name: string }[]) {
-  const of = (list: Task[]) => ({ count: list.length, needs: list.some((t) => t.need !== null) });
+  const of = (list: Task[]) => ({ count: nest(list).tops.length, needs: list.some((t) => t.need !== null) });
   return [{ id: "all", name: null as string | null, ...of(tasks) }, ...boards.map((b) => ({ id: b.id, name: b.name as string | null, ...of(tasks.filter((t) => t.board === b.id)) }))];
 }
 

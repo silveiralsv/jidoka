@@ -37,6 +37,7 @@ type Task = {
   board: string | null;
   account: string | null;
   parent: { id: string; title: string | null } | null;
+  project: object | null;
   need: { reason: string; count?: number } | null;
   waits: { reason: string; ids?: string[] } | null;
   second: { kind: "tracker"; state: string | null } | { kind: "work_order"; raw: string; pr: { number: number; url: string } | null; asks: number; score: number | null };
@@ -249,6 +250,7 @@ const ALL = [
   "ACM-480",
   "ACM-9800",
   "ACM-475",
+  "ACM-414", // a project: its plan is approved
   // in_review
   "ACM-472",
   // done
@@ -275,6 +277,7 @@ describe("AC3 / AC5: the tasks of every board", () => {
       board: "acme",
       account: null,
       parent: null,
+      project: null,
       need: null,
       waits: null,
       second: { kind: "tracker", state: "Todo" },
@@ -301,6 +304,7 @@ describe("AC3 / AC5: the tasks of every board", () => {
       board: "acme",
       account: "claude-acme",
       parent: null,
+      project: null,
       need: { reason: "approve" },
       waits: null,
       second: { kind: "work_order", raw: "waiting_approval", pr: null, asks: 0, score: 7 },
@@ -346,6 +350,7 @@ describe("AC3 / AC5: the tasks of every board", () => {
       board: "acme",
       account: "claude-acme",
       parent: null,
+      project: null,
       need: null,
       waits: null,
       second: { kind: "work_order", raw: "implementing", pr: null, asks: 0, score: null },
@@ -365,9 +370,9 @@ describe("AC3 / AC5: the tasks of every board", () => {
     const { deps } = world({ linear: {}, shortcut: {} });
     const r = await (await mod()).listTasks(deps);
     const rows = new Set(r.tasks.map((t) => t.workOrder));
-    // ACM-414 is a parent (its child is the row), ACM-490 cancelled, ACM-491 done 20 days ago, ACM-475-old the second
+    // ACM-490 cancelled, ACM-491 done 20 days ago, ACM-475-old the second
     // folder of ACM-475, CTO-app-alfa not a ticket.
-    expect([...rows].sort()).toEqual(["ACM-415", "ACM-470", "ACM-473", "ACM-474", "ACM-475", "ACM-480", "ACM-492", "ACM-9800", "ACM-472-v2", "BET-95", "acm-471"].sort());
+    expect([...rows].sort()).toEqual(["ACM-414", "ACM-415", "ACM-470", "ACM-473", "ACM-474", "ACM-475", "ACM-480", "ACM-492", "ACM-9800", "ACM-472-v2", "BET-95", "acm-471"].sort());
   });
 
   it("AC5: two folders with one ticket are one row, on the folder named like the ticket", async () => {
@@ -395,11 +400,49 @@ describe("AC3 / AC5: the tasks of every board", () => {
 });
 
 describe("RF3 / RF11: parents", () => {
-  it("RF3: a `shape: parent` state file is not a row, even when the tracker returns its ticket; its children are rows with the parent's id and title", async () => {
+  it("project row: a `shape: parent` state file is one row, in progress once its plan is approved, with its children's counts and its first child's source and board", async () => {
     const { deps } = world();
     const r = await (await mod()).listTasks(deps);
-    expect(ids(r)).not.toContain("ACM-414");
-    expect(byId(r)["ACM-415"].parent).toEqual({ id: "ACM-414", title: "Billing revamp" });
+    expect(byId(r)["ACM-414"]).toMatchObject({
+      status: "in_progress",
+      source: "linear:acme",
+      board: "acme",
+      // ACM-415 (the work order tree) and ACM-416 (the tracker says its parent): each once.
+      project: { total: 2, done: 0, active: 0, waiting: 2, paused: false, pausable: true },
+    });
+    expect(byId(r)["ACM-415"]).toMatchObject({ parent: { id: "ACM-414", title: "Billing revamp" }, project: null });
+  });
+
+  it("project row: a project on hold is in progress and paused; one that waits for approval is planning", async () => {
+    writeState("ACM-414", { shape: "parent", title: "Billing revamp", status: "on_hold", updated: at(-12 * H).toISOString() });
+    const { deps } = world();
+    const m = await mod();
+    expect(byId(await m.listTasks(deps))["ACM-414"]).toMatchObject({ status: "in_progress", project: { paused: true, pausable: false } });
+  });
+
+  it("project row: a child follows its project through the status filter; nest puts it under the project, and projectKids shows what is not done first", async () => {
+    const { deps } = world();
+    const m = await mod();
+    const view = await import("../lib/task-view");
+    expect(ids(await m.listTasks(deps, { statuses: ["planning"] }))).not.toContain("ACM-415");
+    const r = await m.listTasks(deps, { statuses: ["in_progress"] });
+    const { tops, kidsOf } = view.nest(r.tasks as never);
+    expect(tops.map((t) => t.id)).not.toContain("ACM-415");
+    expect(kidsOf(byId(r)["ACM-414"] as never).map((t) => t.id).sort()).toEqual(["ACM-415", "ACM-416"]);
+
+    const kid = (id: string, o: object) => ({ ...byId(r)["ACM-415"], id, need: null, ...o });
+    const kids = [
+      kid("d1", { status: "done" }),
+      kid("q1", { status: "planning" }),
+      kid("r1", { status: "in_review" }),
+      kid("p1", { status: "in_progress" }),
+      kid("y1", { status: "in_progress", need: { reason: "blocked" } }),
+      kid("q2", { status: "todo" }),
+    ];
+    const got = view.projectKids(kids as never);
+    expect(got.shown.map((t) => t.id)).toEqual(["y1", "p1", "r1", "q1"]);
+    expect(got.rest.map((t) => t.id)).toEqual(["q2", "d1"]);
+    expect(got.needs).toBe(1);
   });
 
   it("RF3: a tracker ticket's parent issue gives its parent (title from the parent's state file)", async () => {
@@ -447,7 +490,7 @@ describe("AC6 (RF4): sources and filters", () => {
   it("AC6: one source per board token, in board order and Linear before Shortcut, with its workspace name, board and count", async () => {
     const { deps } = world();
     expect((await (await mod()).listTasks(deps)).sources).toEqual([
-      { id: "linear:acme", tracker: "linear", workspace: "Acme", board: "acme", count: 9 },
+      { id: "linear:acme", tracker: "linear", workspace: "Acme", board: "acme", count: 10 },
       { id: "shortcut:acme-stories", tracker: "shortcut", workspace: "Acme Stories", board: "acme", count: 3 },
       { id: "linear:beta", tracker: "linear", workspace: "Beta", board: "beta", count: 1 },
     ]);
@@ -458,7 +501,8 @@ describe("AC6 (RF4): sources and filters", () => {
     const m = await mod();
     const all = await m.listTasks(deps);
     const r = await m.listTasks(deps, { statuses: ["todo", "in_review"], sources: ["linear:acme"] });
-    expect(ids(r)).toEqual(["ACM-416", "ACM-452", "ACM-472"]);
+    // ACM-416 (todo) is a child of the project ACM-414 (in progress): it follows its project.
+    expect(ids(r)).toEqual(["ACM-452", "ACM-472"]);
     expect(r.sources).toEqual(all.sources);
   });
 
@@ -501,7 +545,7 @@ describe("AC6 (RF4): sources and filters", () => {
     expect(linearTasks).not.toHaveBeenCalled();
     expect(shortcutTasks).not.toHaveBeenCalled();
     // Without a tracker ticket the id is the state file's `ticket:` (its folder when it has none).
-    expect(ids(r)).toEqual(["ACM-473", "ACM-470", "BET-95", "ACM-415", "ACM-474", "acm-471", "ACM-480", "ACM-9800", "ACM-475", "ACM-472", "ACM-492"]);
+    expect(ids(r)).toEqual(["ACM-473", "ACM-470", "BET-95", "ACM-415", "ACM-474", "acm-471", "ACM-480", "ACM-9800", "ACM-475", "ACM-414", "ACM-472", "ACM-492"]);
   });
 });
 
@@ -611,7 +655,7 @@ describe("RF3 / RF5: groupTasks", () => {
       ["ACM-417", "sc-102", "ACM-460"],
       ["BET-10", "ACM-416", "sc-101", "ACM-452"],
       ["ACM-473", "ACM-470", "BET-95", "ACM-415"],
-      ["ACM-474", "ACM-471", "ACM-461", "ACM-480", "ACM-9800", "ACM-475"],
+      ["ACM-474", "ACM-471", "ACM-461", "ACM-480", "ACM-9800", "ACM-475", "ACM-414"],
       ["ACM-472"],
       ["sc-103", "ACM-493", "ACM-492"],
     ]);

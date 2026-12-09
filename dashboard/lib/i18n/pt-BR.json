@@ -146,6 +146,28 @@
     },
     "timeline": {
       "waits": "espera você"
+    },
+    "project": {
+      "tickets": {
+        "one": "1 ticket",
+        "other": "{n} tickets"
+      },
+      "progress": "{done} de {total} prontos",
+      "active": {
+        "one": "1 rodando",
+        "other": "{n} rodando"
+      },
+      "waiting": "{n} na fila",
+      "done": "{n} prontos",
+      "paused": "Pausado",
+      "kidsNeed": {
+        "one": "1 filho precisa de você",
+        "other": "{n} filhos precisam de você"
+      },
+      "more": "Mostrar os outros {n}",
+      "less": "Mostrar menos",
+      "open": "Abrir plano e linha de chegada do projeto",
+      "queue": "Na fila"
     }
   },
   "workOrders": {

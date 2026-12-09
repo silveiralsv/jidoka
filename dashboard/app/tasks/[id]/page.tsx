@@ -137,7 +137,8 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
                 ))}
                 <span className="font-mono text-[13px]">{task.id}</span>
               </nav>
-              {parent}
+              {/* A project's own page: the owner resumes or pauses it here. */}
+              {parent ?? (owner && task.project && d && (d.paused || d.pausable) && <ParentButton id={d.workOrder.id} paused={d.paused} canEdit={owner} />)}
             </div>
             <div className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center md:gap-x-3">
               <h1 className="text-2xl leading-[30px] font-semibold tracking-[-0.02em] break-words md:text-[26px] md:leading-8">{task.title}</h1>

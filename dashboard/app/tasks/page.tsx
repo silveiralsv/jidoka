@@ -14,6 +14,7 @@ import { PlanBar } from "@/components/plan-bar";
 import { PickRow, PlanMany, type PlanPick } from "@/components/plan-many";
 import { PlanTask } from "@/components/plan-task";
 import { ScrollRow } from "@/components/query-controls";
+import { ParentButton } from "@/components/work-order-actions";
 import { SourceBadge, StatusIcon, trackerName } from "@/components/task-bits";
 import { mayWrite } from "@/lib/auth";
 import { listBoards, pickAccount } from "@/lib/boards";
@@ -21,8 +22,8 @@ import { getClientSettings } from "@/lib/client-settings";
 import { getI18n } from "@/lib/i18n/server";
 import { EFFORTS } from "@/lib/intake";
 import { boardHref, href, readQuery, taskHref, type SearchParams } from "@/lib/query";
-import { TASK_STATUSES } from "@/lib/task-status";
-import { canPlan, needLink, secondLine, statusCounts, toggleSource, toggleStatus, visibleGroups, type LinePart } from "@/lib/task-view";
+import { TASK_STATUSES, type TaskStatus } from "@/lib/task-status";
+import { canPlan, childKind, needLink, nest, projectKids, secondLine, statusCounts, toggleSource, toggleStatus, visibleGroups, type ChildKind, type LinePart } from "@/lib/task-view";
 import { groupTasks, listTasks, type Task } from "@/lib/tasks";
 import { readLimits, weekUsedOf } from "@/lib/usage-limits";
 import { cn } from "@/lib/utils";
@@ -37,6 +38,10 @@ const Box = ({ on }: { on: boolean }) => (
   <span className={cn("flex size-4 shrink-0 items-center justify-center rounded-[4px] border", on ? "border-primary bg-primary text-primary-foreground" : "border-ring")}>{on && CHECK}</span>
 );
 const AMBER = "text-[#B45309]";
+const AMBER_ROW = "relative bg-warning/7 before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:bg-warning";
+const NEED_LINK = "flex h-8 items-center rounded-sm border border-foreground bg-background px-3 text-[13px] leading-4 font-medium whitespace-nowrap hover:bg-muted md:h-[30px]";
+// A child under its project: a child in the queue (its plan is the project's) has Todo's icon.
+const KID_ICON: Record<ChildKind, TaskStatus> = { you: "in_progress", running: "in_progress", review: "in_review", waiting: "todo", done: "done" };
 
 export default async function TasksPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const query = readQuery(await searchParams);
@@ -59,8 +64,14 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   const board = boards.find((b) => b.id === query.board);
   const boardLabel = board?.name ?? t("boards.all");
   const sources = new Map(scoped.sources.map((s) => [s.id, s]));
-  const { counts, needs } = statusCounts(scoped.tasks);
-  const groups = visibleGroups(groupTasks(shown.tasks), query).filter((g) => g.tasks.length || query.statuses.includes(g.status));
+  // A project is one row and one count; its children are under it. It needs the user when it or a child does.
+  const { counts } = statusCounts(nest(scoped.tasks).tops);
+  const { needs } = statusCounts(scoped.tasks);
+  const { tops, kidsOf } = nest(shown.tasks);
+  const asks = (task: Task) => task.need !== null || kidsOf(task).some((k) => k.need !== null);
+  const groups = visibleGroups(groupTasks(tops), query)
+    .filter((g) => g.tasks.length || query.statuses.includes(g.status))
+    .map((g) => ({ ...g, needs: g.tasks.filter(asks).length }));
   const filtered = query.statuses.length > 0 || query.sources.length > 0 || query.needs;
   const link = (q: Partial<typeof query>) => href("/tasks", { ...query, ...q });
   const plan = query.get("plan");
@@ -117,7 +128,163 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
     }
   };
 
+  const needText = (task: Task) => (task.need!.reason === "answer" ? plural("tasks.need.answer", task.need!.count) : t(`tasks.need.${task.need!.reason}`));
+  const needAction = (task: Task) => {
+    const action = needLink(task, query);
+    return (
+      action && (
+        <Link href={action.href} prefetch={false} className={NEED_LINK}>
+          {t(`tasks.needAction.${action.reason}`)}
+        </Link>
+      )
+    );
+  };
+  const updated = (task: Task) => (
+    <time dateTime={task.updatedAt?.toISOString()} title={task.updatedAt ? fmt.exact(task.updatedAt) : undefined} className="w-[72px] shrink-0 pl-2 text-right text-xs leading-4 whitespace-nowrap text-muted-foreground">
+      {fmt.ago(task.updatedAt)}
+    </time>
+  );
+
+  // A child of a project: one short line. Its parent is the row above, and its plan is the project's.
+  const kid = (task: Task) => {
+    const kind = childKind(task);
+    const parts = secondLine(task).filter((p) => p.kind !== "parent" && p.kind !== "noParent" && p.kind !== "score");
+    const action = needAction(task);
+    return (
+      <div key={task.id} className={cn("flex min-h-11 items-center border-t bg-muted/40 py-2 pr-2 pl-3 md:py-0 md:pl-10", task.need && AMBER_ROW)}>
+        <span className="flex w-7 shrink-0">
+          <StatusIcon status={KID_ICON[kind]} />
+        </span>
+        <span className="hidden w-[84px] shrink-0 truncate font-mono text-[13px] leading-4 text-muted-foreground md:block">{task.id}</span>
+        <span className="flex min-w-0 grow basis-0 flex-col gap-x-2.5 pr-3 md:flex-row md:items-center md:pr-4">
+          <Link href={href(taskHref(task.id), query)} prefetch={false} className={cn("truncate text-[13px] leading-5 font-medium hover:underline", kind === "done" && "text-muted-foreground")}>
+            {task.title}
+          </Link>
+          <span className="min-w-0 truncate text-xs leading-4 text-muted-foreground">
+            {parts.length
+              ? parts.map((p, i) => (
+                  <span key={i}>
+                    {i > 0 && " · "}
+                    {part(p)}
+                  </span>
+                ))
+              : kind === "waiting" && t("tasks.project.queue")}
+          </span>
+        </span>
+        <span className={cn("hidden w-[104px] shrink-0 truncate font-mono text-xs leading-4 md:block", task.account ? "text-foreground" : "text-ring")}>{task.account ?? "—"}</span>
+        <span className={cn("shrink-0 justify-end md:flex md:w-[150px] md:pr-4", action ? "flex" : "hidden")}>{action}</span>
+        {updated(task)}
+      </div>
+    );
+  };
+
+  // A project (a parent work order): one row with its plan's state and its children's progress; open, its first
+  // children that are not done, the others behind a second fold. It opens by itself when a child needs the user.
+  const project = (task: Task) => {
+    const p = task.project!;
+    const { shown: first, rest, needs: n } = projectKids(kidsOf(task));
+    const restDone = rest.filter((k) => k.status === "done").length;
+    const action = needAction(task);
+    const open = href(taskHref(task.id), query);
+    const source = task.source ? sources.get(task.source) : undefined;
+    const tracker = task.source?.split(":")[0] ?? null;
+    const line: ReactNode[] = [
+      task.need && (
+        <span key="need" className={cn("font-medium", AMBER)}>
+          {needText(task)}
+        </span>
+      ),
+      n > 0 && (
+        <span key="kids" className={cn("font-medium", AMBER)}>
+          {plural("tasks.project.kidsNeed", n)}
+        </span>
+      ),
+      p.paused && (
+        <span key="paused" className="font-medium text-neutral-700">
+          {t("tasks.project.paused")}
+        </span>
+      ),
+      p.total > 0 && t("tasks.project.progress", { done: p.done, total: p.total }),
+      p.active > 0 && plural("tasks.project.active", p.active),
+      p.waiting > 0 && t("tasks.project.waiting", { n: p.waiting }),
+    ].filter(Boolean);
+    const plan = (
+      <Link href={href(taskHref(task.id), query, { tab: "plan" })} prefetch={false} className="ml-auto text-foreground underline underline-offset-2">
+        {t("tasks.project.open")}
+      </Link>
+    );
+    const foot = "flex min-h-9 items-center gap-2.5 border-t bg-muted/40 py-2 pr-4 pl-3 text-xs leading-4 text-muted-foreground md:pl-10";
+    return (
+      <details key={task.id} open={n > 0} className="group/p flex min-w-0 flex-col border-t">
+        <summary className={cn("flex min-h-16 cursor-pointer list-none items-center py-2 pr-2 pl-3 hover:bg-muted/50 md:py-0 [&::-webkit-details-marker]:hidden", (task.need || n > 0) && AMBER_ROW)}>
+          <span className="flex w-7 shrink-0">
+            <ChevronRightIcon className="size-4 transition-transform group-open/p:rotate-90" />
+          </span>
+          <span className="hidden w-[84px] shrink-0 md:flex">
+            <span className="rounded-[4px] bg-primary px-[7px] font-mono text-[11px] leading-5 font-medium text-primary-foreground">{t("workOrders.project")}</span>
+          </span>
+          <span className="flex min-w-0 grow basis-0 flex-col gap-0.5 pr-3 md:pr-4">
+            <span className="flex min-w-0 items-center gap-2">
+              <Link href={open} prefetch={false} className={cn("truncate text-[15px] leading-5 font-semibold hover:underline md:text-sm", task.status === "done" && "text-muted-foreground")}>
+                {task.title}
+              </Link>
+              {p.total > 0 && <span className="shrink-0 font-mono text-xs leading-4 text-muted-foreground">{plural("tasks.project.tickets", p.total)}</span>}
+            </span>
+            <span className="flex min-w-0 items-center gap-2.5 text-xs leading-4 text-muted-foreground">
+              {p.total > 0 && (
+                <span className="hidden h-1 w-40 shrink-0 overflow-hidden rounded-full bg-border md:block">
+                  <span className="block h-full rounded-full bg-[#2563EB]" style={{ width: `${(100 * p.done) / p.total}%` }} />
+                </span>
+              )}
+              <span className="truncate">
+                {line.map((x, i) => (
+                  <span key={i}>
+                    {i > 0 && " · "}
+                    {x}
+                  </span>
+                ))}
+              </span>
+            </span>
+          </span>
+          <span className="hidden w-[128px] shrink-0 items-center gap-1.5 text-xs leading-4 text-neutral-700 md:flex">
+            {tracker ? (
+              <>
+                <SourceBadge tracker={tracker} />
+                <span className="truncate">{source?.workspace ?? trackerName(tracker)}</span>
+              </>
+            ) : (
+              <span className="text-ring">—</span>
+            )}
+          </span>
+          <span className="hidden w-[72px] shrink-0 truncate text-xs leading-4 text-neutral-700 md:block">{(task.board && names[task.board]) ?? "—"}</span>
+          <span className={cn("hidden w-[104px] shrink-0 truncate font-mono text-xs leading-4 md:block", task.account ? "text-foreground" : "text-ring")}>{task.account ?? "—"}</span>
+          <span className="flex shrink-0 justify-end md:w-[150px] md:pr-4">
+            {action ?? (owner && task.workOrder && (p.paused || p.pausable) && <ParentButton id={task.workOrder} paused={p.paused} canEdit={owner} />)}
+          </span>
+          <span className="hidden md:flex">{updated(task)}</span>
+        </summary>
+        {first.map(kid)}
+        {rest.length > 0 ? (
+          <details className="group/r flex min-w-0 flex-col">
+            <summary className={cn(foot, "cursor-pointer list-none [&::-webkit-details-marker]:hidden")}>
+              <span className="font-medium text-foreground underline underline-offset-2 group-open/r:hidden">{t("tasks.project.more", { n: rest.length })}</span>
+              <span className="hidden font-medium text-foreground underline underline-offset-2 group-open/r:inline">{t("tasks.project.less")}</span>
+              <span className="hidden md:inline">
+                {[restDone > 0 && t("tasks.project.done", { n: restDone }), rest.length > restDone && t("tasks.project.waiting", { n: rest.length - restDone })].filter(Boolean).join(" · ")}
+              </span>
+              {plan}
+            </summary>
+            {rest.map(kid)}
+          </details>
+        ) : (
+          <div className={foot}>{plan}</div>
+        )}
+      </details>
+    );
+  };
+
   const row = (task: Task) => {
+    if (task.project) return project(task);
     const parts = secondLine(task);
     const action = needLink(task, query);
     const source = task.source ? sources.get(task.source) : undefined;
