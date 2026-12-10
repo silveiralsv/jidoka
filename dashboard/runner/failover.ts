@@ -123,7 +123,7 @@ async function move(term: Terminal, to: string, ctx: FailoverCtx) {
     prompt: "",
     resume: session.session,
   });
-  if (state) await ctx.updateState(join(ctx.workflows, state.folder, "state.md"), { log: `moved to account ${to}: ${from} hit its spend limit` }, ctx.now).catch(() => {});
+  if (state) await ctx.updateState(join(ctx.workflows, state.folder, "state.md"), { fields: { account: to }, log: `moved to account ${to}: ${from} hit its spend limit` }, ctx.now).catch(() => {});
   ctx.log?.(`failover moved ${l.ticket} ${from} -> ${to} (${opened.address})`);
 }
 

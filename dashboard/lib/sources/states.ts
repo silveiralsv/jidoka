@@ -36,6 +36,7 @@ export type State = {
   repo: string | null;
   worktree: string | null;
   lead: string | null;
+  account: string | null; // the account its Lead runs on, written at start_lead and at an account failover; null before
   pr: string | null;
   prs: string[]; // every PR URL the file names
   gates: string[]; // "4" for "gate 4 said no"
@@ -132,6 +133,7 @@ export function toState(text: string, folder: string): State {
     repo: path(s.repo),
     worktree: path(s.worktree),
     lead: some(s.lead),
+    account: some(s.account),
     pr: s.pr,
     prs: [...new Set(text.match(PR_URL) ?? [])],
     gates: [...new Set([...text.matchAll(GATE_NO)].map((m) => m[1]))],

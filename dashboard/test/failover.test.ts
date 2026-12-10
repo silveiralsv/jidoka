@@ -78,7 +78,7 @@ describe("failover", () => {
     expect(c.openSession).toHaveBeenCalledWith(
       expect.objectContaining({ space: "sp1", name: "lead-acm-1", cwd: "/Users/dev/www/app-alfa-acm-1", role: "lead", ticket: "ACM-1", client: "claude-acme", configDir: "/Users/dev/.claude-acme", resume: "abc-123", effort: "high" }),
     );
-    expect(c.updateState).toHaveBeenCalledWith("/Users/dev/claude-workflows/ACM-1/state.md", { log: "moved to account claude-acme: claude-acme2 hit its spend limit" }, c.now);
+    expect(c.updateState).toHaveBeenCalledWith("/Users/dev/claude-workflows/ACM-1/state.md", { fields: { account: "claude-acme" }, log: "moved to account claude-acme: claude-acme2 hit its spend limit" }, c.now);
   });
   it("a session with no known transcript is not ended: it is marked stuck", async () => {
     const { c, calls } = ctx([term()], { sessionOfTerminal: async () => null });

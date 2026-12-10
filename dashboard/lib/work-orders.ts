@@ -21,7 +21,7 @@ export type WorkOrder = {
   rawStatus: string; // the first word of `status:`; "" for a parent without a state file
   kind: "project" | "ticket";
   repo: string | null;
-  client: string | null; // the account of its repo
+  client: string | null; // the account its Lead runs on (state `account`), else the one a new Lead would get
   children: WorkOrder[];
   progress: { done: number; total: number } | null; // a project's children done of children total
   pr: string | null;
@@ -43,9 +43,8 @@ export const isTicket = (s: State) => s.type !== "cto";
 // One read per server request: the layout and the page share it (`cache` is a no-op outside React server rendering).
 export const listWorkOrders = cache(async (): Promise<WorkOrder[]> => {
   const [files, repoClient, boards, limits] = await Promise.all([readStates(), repoAccounts(), listBoards(), readLimits()]);
-  // The account the scheduler starts its Lead on (runner/main.ts realCtx), not the one that ran the repo most.
-  // ponytail: for a running Lead this is today's pick, not the session's own account; write the account to the state
-  // file at start_lead when the two must never differ.
+  // A started work order is on its state file's `account`; before that, on the account the scheduler would start its
+  // Lead on (runner/main.ts realCtx), not the one that ran the repo most.
   const clientOf = boardClientOf(repoClient, boards, weekUsedOf(limits));
   const states = files.filter(isTicket);
   // A child's `parent:` names the state whose folder it is, else the state of that ticket (stateByTicket); with
@@ -66,7 +65,7 @@ export const listWorkOrders = cache(async (): Promise<WorkOrder[]> => {
       rawStatus: s.status,
       kind: project ? "project" : "ticket",
       repo: s.repo,
-      client: clientOf(s.repo),
+      client: s.account ?? clientOf(s.repo),
       children,
       progress: project ? progressOf(children) : null,
       pr: s.pr,

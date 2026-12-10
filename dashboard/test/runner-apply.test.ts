@@ -129,7 +129,7 @@ describe("apply start_lead", () => {
     expect(calls(ctx.updateState)).toEqual([
       [
         join(W, CHILD, "state.md"),
-        { fields: expect.objectContaining({ lead: "lead-acm-9801", worktree: WT(), status: "running" }), log: "lead started: lead-acm-9801" },
+        { fields: expect.objectContaining({ lead: "lead-acm-9801", worktree: WT(), account: "claude-acme", status: "running" }), log: "lead started: lead-acm-9801" },
         NOW,
       ],
     ]);

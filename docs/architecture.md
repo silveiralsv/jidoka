@@ -31,6 +31,7 @@ depends_on: ACM-411       # the children that must be done first, else none
 repo: ~/www/app-alfa
 worktree: ~/www/app-alfa-acm-412
 lead: lead-acm-412
+account: claude-acme      # the account the Lead runs on, set when it starts
 score: 9
 status: running
 updated: 2026-12-07T10:15:00-03:00

@@ -27,6 +27,7 @@ export function wo(ticket: string, o: Partial<State> = {}): State {
     status: "ready",
     auto: false,
     parent: null,
+    account: null,
     space: null,
     repo: "/Users/dev/www/app-alfa",
     worktree: null,

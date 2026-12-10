@@ -83,7 +83,7 @@ async function startLead(ticket: string, ctx: ApplyCtx) {
     await writeSpaces(ctx.workflows, { ...map, [root]: space });
   }
 
-  await ctx.updateState(stateFile, { fields: { lead: name, worktree: wt, status: "running" }, log: `lead started: ${name}` }, ctx.now);
+  await ctx.updateState(stateFile, { fields: { lead: name, worktree: wt, account: client, status: "running" }, log: `lead started: ${name}` }, ctx.now);
   try {
     await ctx.openSession({
       space,
