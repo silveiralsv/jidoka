@@ -16,6 +16,12 @@ request of each finished Lead (`gh pr view`). Then it:
   (`runner/intake.ts`); a ticket whose parent already has a plan opens no Planner and joins that parent as a `ready`
   child, held until the parent's plan is approved.
 
+- moves a session that stopped on its account's monthly spend limit to the next account of its board
+  (`runner/failover.ts`; board setting `accountFailover`, on unless `false`): it copies the transcript to the other
+  account's folder, ends the old terminal and starts `claude --resume` in the same space. A session moves once. The
+  first time, Claude Code asks in the tab whether a session of another account may continue; the person answers, and
+  then the scheduler tells the session to continue.
+
 A Lead starts with `hc run` in a new tab of its space, on its client's account (`CLAUDE_CONFIG_DIR`, except for the
 default account `~/.claude`, which runs without it). Then the scheduler finds that tab in `herdr-app ls` and renames it
 `<TICKET> <short title>`.

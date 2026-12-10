@@ -27,6 +27,7 @@ export type Board = {
   name: string;
   accounts: string[];
   autoIntake: boolean;
+  accountFailover: boolean; // on unless settings.json says false: a session at its account's spend limit moves to the board's next account
   maxParallel: number;
   onPrOpen: string | null;
   repos: Record<string, string>; // "<source>:<scope>" -> the repo a ticket of that team or project is planned in
@@ -52,6 +53,7 @@ export function boardsFrom(file: unknown): Board[] {
           name: b.name,
           accounts: strings(b.accounts),
           autoIntake: b.autoIntake === true,
+          accountFailover: b.accountFailover !== false,
           maxParallel: maxParallelOf(b.maxParallel),
           onPrOpen: skillOf(own(b, "onPrOpen")),
           repos: Object.fromEntries(repos),
@@ -160,6 +162,7 @@ export async function saveBoard(input: {
   name?: string;
   accounts?: string[];
   autoIntake?: boolean;
+  accountFailover?: boolean;
   maxParallel?: number;
   onPrOpen?: string | null;
   headers: RequestHeaders;
@@ -171,6 +174,10 @@ export async function saveBoard(input: {
   const shared = await sharedFields(input);
   if ("error" in shared) return shared;
   const { fields } = shared;
+  if (input.accountFailover !== undefined) {
+    if (typeof input.accountFailover !== "boolean") return { error: "bad_input" };
+    fields.accountFailover = input.accountFailover;
+  }
   if (input.name !== undefined) {
     const name = typeof input.name === "string" ? input.name.trim() : "";
     if (!name) return { error: "bad_input" };

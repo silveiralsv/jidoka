@@ -32,7 +32,7 @@ export type MigrationReport = {
   skipped: string[]; // already in a board, or nothing to carry
   notCarried?: { account: string; tracker: Tracker }[]; // a token with no saved workspace; only when there is one
 };
-export type MigrationPlan = { boards: Board[]; tokens: { board: string; tracker: Tracker; account: string }[]; report: MigrationReport };
+export type MigrationPlan = { boards: Omit<Board, "accountFailover">[]; tokens: { board: string; tracker: Tracker; account: string }[]; report: MigrationReport };
 
 const TRACKERS = ["linear", "shortcut"] as const;
 const ownOf = <T>(map: Record<string, T>, key: string): T | undefined => (Object.hasOwn(map, key) ? map[key] : undefined);

@@ -557,6 +557,12 @@
         "on": "On. A plan scored 8 or more runs after a 10 min veto. Below 8, the task waits for you in Planning.",
         "off": "Off. Every task waits for you to click Plan."
       },
+      "accountFailover": {
+        "label": "Switch account at the limit",
+        "hint": "When a session's account reaches its monthly limit.",
+        "on": "On. The session continues on the board's next account, with its whole conversation. Needs two accounts or more. One switch per session.",
+        "off": "Off. The session stays stopped until the limit resets."
+      },
       "maxParallel": {
         "label": "Chats in parallel",
         "hint": "How many tasks of this board run at the same time."

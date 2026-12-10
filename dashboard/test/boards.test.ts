@@ -68,8 +68,8 @@ const INITIAL = () => ({
   // beta before acme: listBoards orders by name, not by file order.
   boards: { beta: BETA_ENTRY(), acme: ACME_ENTRY() },
 });
-const ACME_BOARD = () => ({ id: "acme", ...ACME_ENTRY(), onPrOpen: "pr-babysit" });
-const BETA_BOARD = () => ({ id: "beta", ...BETA_ENTRY(), onPrOpen: null });
+const ACME_BOARD = () => ({ id: "acme", ...ACME_ENTRY(), accountFailover: true, onPrOpen: "pr-babysit" });
+const BETA_BOARD = () => ({ id: "beta", ...BETA_ENTRY(), accountFailover: true, onPrOpen: null });
 // A board as the pure rules take it.
 const board = (over: Record<string, unknown> = {}) =>
   ({ id: "acme", name: "Acme", accounts: [], autoIntake: false, maxParallel: 3, onPrOpen: null, repos: {}, defaultRepos: [], ...over }) as never;
@@ -150,7 +150,7 @@ describe("listBoards", () => {
         zeta: { name: "Zeta", maxParallel: "4", onPrOpen: null, repos: null },
       },
     });
-    const defaults = { accounts: [], autoIntake: false, maxParallel: 3, onPrOpen: null, repos: {}, defaultRepos: [] };
+    const defaults = { accounts: [], autoIntake: false, accountFailover: true, maxParallel: 3, onPrOpen: null, repos: {}, defaultRepos: [] };
     expect(await (await boards()).listBoards()).toEqual([
       { id: "gama", name: "Gama", ...defaults },
       { id: "lab", name: "Lab", ...defaults },
@@ -171,7 +171,7 @@ describe("listBoards", () => {
       },
     });
     expect(await (await boards()).listBoards()).toEqual([
-      { id: "gama", name: "Gama", accounts: ["claude-gama"], autoIntake: false, maxParallel: 3, onPrOpen: null, repos: { "shortcut:12": GAMA }, defaultRepos: [GAMA] },
+      { id: "gama", name: "Gama", accounts: ["claude-gama"], autoIntake: false, accountFailover: true, maxParallel: 3, onPrOpen: null, repos: { "shortcut:12": GAMA }, defaultRepos: [GAMA] },
     ]);
   });
 

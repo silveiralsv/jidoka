@@ -557,6 +557,12 @@
         "on": "Ligado. Plano com nota 8 ou mais roda depois de 10 min de veto. Abaixo de 8, a task espera você em Planning.",
         "off": "Desligado. Toda task espera você clicar Planejar."
       },
+      "accountFailover": {
+        "label": "Trocar de conta no limite",
+        "hint": "Quando a conta de uma sessão chega no limite mensal.",
+        "on": "Ligado. A sessão continua na próxima conta do board, com a conversa inteira. Só com duas contas ou mais. Uma troca por sessão.",
+        "off": "Desligado. A sessão fica parada até o limite voltar."
+      },
       "maxParallel": {
         "label": "Chats em paralelo",
         "hint": "Quantas tasks deste board rodam ao mesmo tempo."

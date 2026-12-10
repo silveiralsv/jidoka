@@ -19,6 +19,7 @@ export type BoardView = {
   name: string;
   accounts: { name: string; weekFree: number | null }[]; // 100 - the week's used percent
   autoIntake: boolean;
+  accountFailover: boolean;
   maxParallel: number;
   onPrOpen: string | null;
   sources: SourceView[]; // linear, then shortcut
@@ -49,6 +50,7 @@ export async function getBoardSettings(
       return { name, weekFree: u === null ? null : 100 - u };
     }),
     autoIntake: b.autoIntake,
+    accountFailover: b.accountFailover,
     maxParallel: b.maxParallel,
     onPrOpen: b.onPrOpen,
     sources: await Promise.all(

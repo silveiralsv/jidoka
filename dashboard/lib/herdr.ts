@@ -101,7 +101,8 @@ export type Session = {
   client: string;
   configDir: string; // CLAUDE_CONFIG_DIR of the client's account
   defaultAccount?: boolean; // the account is ~/.claude: the session runs without CLAUDE_CONFIG_DIR (see openSession)
-  prompt: string;
+  prompt: string; // left out of the command with `resume`
+  resume?: string; // a session id: `claude --resume <id>` continues that conversation, and the terminal gets the label moved=pending
   agent?: string;
   model?: string;
   effort?: string; // default high
@@ -141,7 +142,7 @@ export async function openSession(o: Session): Promise<{ address: string; tab: s
   for (const key of [...Object.keys(env), ...from.map(([k]) => k)])
     if (!/^[A-Z_][A-Z0-9_]*$/.test(key) || RESERVED.includes(key)) throw new Error(`invalid env key: ${JSON.stringify(key)}`);
   const workflows = process.env.JIDOKA_WORKFLOWS;
-  const labels = { "herdr.space": o.space, role: o.role, ticket: o.ticket, client: o.client };
+  const labels = { "herdr.space": o.space, role: o.role, ticket: o.ticket, client: o.client, ...(o.resume ? { moved: "pending" } : {}) };
   const args = [
     "run", "--bg", "--no-parent", "--json", "--name", o.name, "--cwd", o.cwd,
     ...Object.entries(labels).flatMap(([k, v]) => ["--label", `${k}=${v}`]),
@@ -158,7 +159,7 @@ export async function openSession(o: Session): Promise<{ address: string; tab: s
     ...(o.agent ? ["--agent", o.agent] : []),
     ...(o.model ? ["--model", o.model] : []),
     "--effort", o.effort || "high",
-    o.prompt,
+    ...(o.resume ? ["--resume", o.resume] : [o.prompt]),
   ];
 
   let address: string;

@@ -171,6 +171,7 @@ describe("runOnce passes the context's groupOf to decide", () => {
 
 const board = (id: string, o: Partial<Board> = {}): Board => ({
   id,
+  accountFailover: true,
   name: id[0].toUpperCase() + id.slice(1),
   accounts: [],
   autoIntake: false,

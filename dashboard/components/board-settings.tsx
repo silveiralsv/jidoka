@@ -170,6 +170,7 @@ export function BoardForm({ board, accounts: all, skills, canEdit }: { board: Bo
   const [name, setName] = useState(board.name);
   const [accounts, setAccounts] = useState(board.accounts.map((a) => a.name));
   const [autoIntake, setAutoIntake] = useState(board.autoIntake);
+  const [accountFailover, setAccountFailover] = useState(board.accountFailover);
   const [maxParallel, setMaxParallel] = useState(board.maxParallel);
   const [onPrOpen, setOnPrOpen] = useState(board.onPrOpen);
   const [confirm, setConfirm] = useState(false);
@@ -182,6 +183,7 @@ export function BoardForm({ board, accounts: all, skills, canEdit }: { board: Bo
     ...(name.trim() !== board.name ? { name: name.trim() } : {}),
     ...(accounts.join() !== board.accounts.map((a) => a.name).join() ? { accounts } : {}),
     ...(autoIntake !== board.autoIntake ? { autoIntake } : {}),
+    ...(accountFailover !== board.accountFailover ? { accountFailover } : {}),
     ...(maxParallel !== board.maxParallel ? { maxParallel } : {}),
     ...(onPrOpen !== board.onPrOpen ? { onPrOpen } : {}),
   };
@@ -239,6 +241,12 @@ export function BoardForm({ board, accounts: all, skills, canEdit }: { board: Bo
         <div className="flex items-start gap-3">
           <Switch checked={autoIntake} disabled={off} aria-label={t("settings.board.autoIntake.label")} onCheckedChange={(v) => setAutoIntake(v)} className="mt-0.5 data-[size=default]:h-5 data-[size=default]:w-9" />
           <span className="text-[13px] leading-5 text-neutral-700">{t(autoIntake ? "settings.board.autoIntake.on" : "settings.board.autoIntake.off")}</span>
+        </div>
+      </Row>
+      <Row label={t("settings.board.accountFailover.label")} hint={t("settings.board.accountFailover.hint")}>
+        <div className="flex items-start gap-3">
+          <Switch checked={accountFailover} disabled={off} aria-label={t("settings.board.accountFailover.label")} onCheckedChange={(v) => setAccountFailover(v)} className="mt-0.5 data-[size=default]:h-5 data-[size=default]:w-9" />
+          <span className="text-[13px] leading-5 text-neutral-700">{t(accountFailover ? "settings.board.accountFailover.on" : "settings.board.accountFailover.off")}</span>
         </div>
       </Row>
       <Row label={t("settings.board.maxParallel.label")} hint={t("settings.board.maxParallel.hint")}>

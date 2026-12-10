@@ -147,6 +147,7 @@ describe("RF6 / RF7: getBoardSettings", () => {
           { name: "claude-acme2", weekFree: null },
         ],
         autoIntake: true,
+        accountFailover: true,
         maxParallel: 4,
         onPrOpen: "pr-babysit",
         sources: [
@@ -161,6 +162,7 @@ describe("RF6 / RF7: getBoardSettings", () => {
         name: "Beta",
         accounts: [{ name: "claude-beta", weekFree: null }],
         autoIntake: false,
+        accountFailover: true,
         maxParallel: 3,
         onPrOpen: null,
         sources: [

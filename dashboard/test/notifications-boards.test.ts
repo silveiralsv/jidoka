@@ -38,6 +38,7 @@ const ALFA_API = "/Users/dev/www/app-alfa-api";
 
 const board = (id: string, o: Partial<Board> = {}): Board => ({
   id,
+  accountFailover: true,
   name: id[0].toUpperCase() + id.slice(1),
   accounts: [],
   autoIntake: false,

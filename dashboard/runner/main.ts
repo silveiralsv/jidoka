@@ -26,9 +26,10 @@ import { hc, isLocal } from "../lib/sources/herdr";
 import { execRun, runFor, type Run } from "../lib/sources/run";
 import { readStates } from "../lib/sources/states";
 import { stamp, updateState } from "../lib/state-write";
-import { readLimits, weekUsedOf } from "../lib/usage-limits";
+import { readLimits, sessionOfTerminal, weekUsedOf } from "../lib/usage-limits";
 import { apply, type ApplyCtx } from "./apply";
 import { decide, type Action, type Input, type Waiting } from "./decide";
+import { failover } from "./failover";
 import { watchIntake } from "./intake";
 
 export type RunCtx = ApplyCtx & {
@@ -202,7 +203,13 @@ async function main(args: string[]) {
       for (const action of out.actions) console.log(JSON.stringify({ action }));
       for (const waiting of out.waiting) console.log(JSON.stringify({ waiting }));
       for (const error of out.errors) console.log(JSON.stringify({ error }));
-    } else if (dueIntake(lastIntake, Date.now())) {
+    } else {
+      // A session stopped by its account's spend limit moves to the board's next account (runner/failover.ts).
+      await failover({ workflows: root, now: ctx.now, run: ctx.run, listBoards, listAccounts, readStates, updateState, sessionOfTerminal, sessionEnvFrom, openSession, log }).catch((e) =>
+        log(`error failover: ${firstLine(e)}`),
+      );
+    }
+    if (!dryRun && dueIntake(lastIntake, Date.now())) {
       lastIntake = Date.now();
       const intake = await watchIntake({
         workflows: root,

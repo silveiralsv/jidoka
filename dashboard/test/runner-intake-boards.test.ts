@@ -38,6 +38,7 @@ const LIN_OLD = "test-token-aaaa4444"; // the per-account token of an account
 
 const board = (id: string, o: Partial<Board> = {}): Board => ({
   id,
+  accountFailover: true,
   name: id[0].toUpperCase() + id.slice(1),
   accounts: [],
   autoIntake: true,

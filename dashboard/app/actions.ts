@@ -170,13 +170,13 @@ export async function clearShortcutTokenSetting(input: { account: string }) {
 // Each takes one object and writes one log line: the board, the tracker and the result, never any part of a token.
 
 // Changes only the given fields of a board (name, accounts, auto intake, chats in parallel, the post-PR skill).
-export async function saveBoardAction(input: { id: string; name?: string; accounts?: string[]; autoIntake?: boolean; maxParallel?: number; onPrOpen?: string | null }) {
+export async function saveBoardAction(input: { id: string; name?: string; accounts?: string[]; autoIntake?: boolean; accountFailover?: boolean; maxParallel?: number; onPrOpen?: string | null }) {
   const h = Object.fromEntries(await headers());
   const i = fields(input);
   const id = str(i.id);
-  const { name, accounts, autoIntake, maxParallel, onPrOpen } = i; // saveBoard checks each one it gets
-  const result = await saveBoard({ id, name, accounts, autoIntake, maxParallel, onPrOpen, headers: h } as Parameters<typeof saveBoard>[0]);
-  const given = Object.keys({ name, accounts, autoIntake, maxParallel, onPrOpen }).filter((k) => i[k] !== undefined);
+  const { name, accounts, autoIntake, accountFailover, maxParallel, onPrOpen } = i; // saveBoard checks each one it gets
+  const result = await saveBoard({ id, name, accounts, autoIntake, accountFailover, maxParallel, onPrOpen, headers: h } as Parameters<typeof saveBoard>[0]);
+  const given = Object.keys({ name, accounts, autoIntake, accountFailover, maxParallel, onPrOpen }).filter((k) => i[k] !== undefined);
   logSend(h, { setting: "board", board: id, fields: given.join(",") }, result);
   return result;
 }

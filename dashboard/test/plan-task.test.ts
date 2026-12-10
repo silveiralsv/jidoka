@@ -36,6 +36,7 @@ const GAMA = "/Users/dev/www/app-gama";
 
 const board = (id: string, o: Partial<Board> = {}): Board => ({
   id,
+  accountFailover: true,
   name: id[0].toUpperCase() + id.slice(1),
   accounts: [],
   autoIntake: false,
