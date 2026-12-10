@@ -3,10 +3,12 @@
 // and its errors). No model, no tracker.
 import { open } from "node:fs/promises";
 import { join } from "node:path";
+import { boardOf, listBoards } from "./boards";
 import { workflowsRoot } from "./paths";
 import { period } from "./period";
 import { readStates, type State } from "./sources/states";
 import { parseTime } from "./state-parse";
+import { listWorkOrders, type WorkOrder } from "./work-orders";
 
 export const LOG_KINDS = ["all", "tasks", "scheduler", "you", "alerts"] as const;
 export type LogKind = (typeof LOG_KINDS)[number];
@@ -17,6 +19,7 @@ export type LogRow = {
   ticket: string | null; // a scheduler line: the ticket it names, when a state file has it
   folder: string | null; // the ticket's state folder (its task page)
   title: string | null;
+  board: string | null; // the name of the ticket's board; null for a line of no ticket, or a ticket in no board
   type: LogType | null; // its badge; null for a line whose first word says nothing
   alert: boolean; // a red row: type blocked or error
 };
@@ -59,14 +62,14 @@ export async function readRunnerLog(root = workflowsRoot()): Promise<string> {
   }
 }
 
-export function logRows({ states, runner, days, now, q = "", kind = "all" }: { states: State[]; runner: string; days: number; now: Date; q?: string; kind?: LogKind }): LogRow[] {
+export function logRows({ states, runner, days, now, q = "", kind = "all", boards = new Map() }: { states: State[]; runner: string; days: number; now: Date; q?: string; kind?: LogKind; boards?: Map<string, string> /* state folder -> board name */ }): LogRow[] {
   const p = period(days, now);
   const byTicket = new Map(states.map((s) => [s.ticket.toLowerCase(), s]));
   const rows: LogRow[] = states.flatMap((s) =>
     s.log.flatMap((l) => {
       if (!l.at) return [];
       const type = logType(l.text);
-      return [{ at: l.at, text: l.text, source: "task" as const, ticket: s.ticket, folder: s.folder, title: s.title, type, alert: type === "blocked" }];
+      return [{ at: l.at, text: l.text, source: "task" as const, ticket: s.ticket, folder: s.folder, title: s.title, board: boards.get(s.folder) ?? null, type, alert: type === "blocked" }];
     }),
   );
   // "you": a ticket with an open ask is one thing to do, so only its latest question line.
@@ -83,17 +86,26 @@ export function logRows({ states, runner, days, now, q = "", kind = "all" }: { s
     const text = line.slice(space + 1).trim();
     const error = text.startsWith("error");
     const state = text.split(/[\s:]+/).map((w) => byTicket.get(w.toLowerCase())).find(Boolean) ?? null;
-    rows.push({ at, text, source: "scheduler", ticket: state?.ticket ?? null, folder: state?.folder ?? null, title: state?.title ?? null, type: error ? "error" : "scheduler", alert: error });
+    rows.push({ at, text, source: "scheduler", ticket: state?.ticket ?? null, folder: state?.folder ?? null, title: state?.title ?? null, board: (state && boards.get(state.folder)) ?? null, type: error ? "error" : "scheduler", alert: error });
   }
   const needle = q.trim().toLowerCase();
   return rows
     .filter((r) => p.has(r.at))
     .filter((r) => kind === "all" || (kind === "you" ? open.has(r) : kind === "alerts" ? r.alert : kind === "tasks" ? r.source === "task" : r.source === "scheduler"))
-    .filter((r) => !needle || `${r.text} ${r.ticket ?? ""} ${r.title ?? ""}`.toLowerCase().includes(needle))
+    .filter((r) => !needle || `${r.text} ${r.ticket ?? ""} ${r.title ?? ""} ${r.board ?? ""}`.toLowerCase().includes(needle))
     .sort((a, b) => b.at.getTime() - a.at.getTime());
 }
 
 export async function getLog(query: { days: number; now: Date; q?: string; kind?: LogKind }): Promise<LogRow[]> {
-  const [states, runner] = await Promise.all([readStates(), readRunnerLog()]);
-  return logRows({ states, runner, ...query });
+  const [states, runner, tree, all] = await Promise.all([readStates(), readRunnerLog(), listWorkOrders(), listBoards()]);
+  // A work order is on the board of its repo's account; a child with no repo, on its parent's.
+  const boards = new Map<string, string>();
+  const walk = (list: WorkOrder[], parent?: string) =>
+    list.forEach((w) => {
+      const name = (w.client && boardOf(w.client, all)?.name) || parent;
+      if (name) boards.set(w.id, name);
+      walk(w.children, name);
+    });
+  walk(tree);
+  return logRows({ states, runner, boards, ...query });
 }

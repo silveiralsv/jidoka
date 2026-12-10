@@ -52,4 +52,9 @@ describe("logRows", () => {
   it("you: the latest question line of a ticket with an open ask", () => {
     expect(rows({ kind: "you" }).map((r) => r.text)).toEqual(["plan_ready"]);
   });
+  it("gives each line the board of its ticket, and finds a line by its board", () => {
+    const boards = new Map([["ACM-2", "Acme"]]);
+    expect(rows({ boards }).map((r) => r.board)).toEqual([null, "Acme", null, "Acme", null, null]);
+    expect(rows({ boards, q: "acme" })).toHaveLength(2);
+  });
 });

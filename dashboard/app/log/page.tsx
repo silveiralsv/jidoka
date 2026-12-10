@@ -84,6 +84,9 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
                     <span className="text-muted-foreground">{t("log.scheduler")}</span>
                   )}
                 </span>
+                <span className="w-[88px] shrink-0 truncate text-xs leading-5 text-muted-foreground" title={r.board ?? undefined}>
+                  {r.board ?? "—"}
+                </span>
                 <span className="flex w-[128px] shrink-0">
                   {r.type ? (
                     <span className={cn("flex h-[22px] items-center gap-1.5 rounded-md px-2 text-xs leading-4 font-medium whitespace-nowrap", BADGE[r.type][0])}>
