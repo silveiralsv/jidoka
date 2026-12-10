@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { cache } from "react";
 import { waitOf, type Wait } from "../runner/decide";
 import { repoAccounts } from "./accounts";
+import { boardClientOf, listBoards } from "./boards";
+import { readLimits, weekUsedOf } from "./usage-limits";
 import { workflowsRoot } from "./paths";
 import { readPlans } from "./sources/plans";
 import { readStates, stateByTicket, type State } from "./sources/states";
@@ -40,7 +42,11 @@ export const isTicket = (s: State) => s.type !== "cto";
 
 // One read per server request: the layout and the page share it (`cache` is a no-op outside React server rendering).
 export const listWorkOrders = cache(async (): Promise<WorkOrder[]> => {
-  const [files, clientOf] = await Promise.all([readStates(), repoAccounts()]);
+  const [files, repoClient, boards, limits] = await Promise.all([readStates(), repoAccounts(), listBoards(), readLimits()]);
+  // The account the scheduler starts its Lead on (runner/main.ts realCtx), not the one that ran the repo most.
+  // ponytail: for a running Lead this is today's pick, not the session's own account; write the account to the state
+  // file at start_lead when the two must never differ.
+  const clientOf = boardClientOf(repoClient, boards, weekUsedOf(limits));
   const states = files.filter(isTicket);
   // A child's `parent:` names the state whose folder it is, else the state of that ticket (stateByTicket); with
   // neither, a parent made from its children, whose id and ticket are the `parent:` value.

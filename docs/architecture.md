@@ -160,7 +160,9 @@ A Lead starts for a work order when all of these are true:
 - no live Lead has its ticket;
 - its parent is not `done` or `cancelled`, and not `on_hold`;
 - every ticket in `depends_on` is `done` or `cancelled`;
-- its repository has a client;
+- its repository has a client: the account that ran the repository most, or,
+  when that account is in a board, the board's account with the most week
+  limit left;
 - the client's account used less than 100% of its week limit;
 - the client has a free place: fewer live Leads than
   `clients.<account>.maxParallel` (3 by default). A Lead whose work order is

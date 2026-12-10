@@ -13,7 +13,8 @@
 //   is `settings.client(account).maxParallel`, postPrSkill is `settings.postPrSkill(account, repo)`. With no boards at
 //   all, the three are exactly the per-client rules of today (RNF6). realCtx builds the scheduler's context with it
 //   from listBoards().
-// - The session's account (clientOf) and sessionEnvFrom stay as B1 left them.
+// - sessionEnvFrom stays as B1 left it. The session's account (clientOf) is the board's account with the most weekly limit
+//   left since boardClientOf (lib/boards.ts, test/board-client-of.test.ts).
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
