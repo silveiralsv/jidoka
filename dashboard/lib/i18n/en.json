@@ -803,7 +803,20 @@
       "all": "All",
       "tasks": "Tasks",
       "scheduler": "Scheduler",
-      "alerts": "Errors and blocks"
+      "alerts": "Errors and blocks",
+      "you": "Needs you"
+    },
+    "type": {
+      "question": "Question",
+      "answer": "Answer",
+      "planning": "Planning",
+      "running": "Running",
+      "verify": "Verifying",
+      "pr": "PR",
+      "done": "Done",
+      "blocked": "Blocked",
+      "error": "Error",
+      "scheduler": "Scheduler"
     }
   }
 }

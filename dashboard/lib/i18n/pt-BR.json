@@ -803,7 +803,20 @@
       "all": "Tudo",
       "tasks": "Tasks",
       "scheduler": "Scheduler",
-      "alerts": "Erros e bloqueios"
+      "alerts": "Erros e bloqueios",
+      "you": "Precisa de você"
+    },
+    "type": {
+      "question": "Pergunta",
+      "answer": "Resposta",
+      "planning": "Planejando",
+      "running": "Rodando",
+      "verify": "Verificando",
+      "pr": "PR",
+      "done": "Concluído",
+      "blocked": "Bloqueado",
+      "error": "Erro",
+      "scheduler": "Scheduler"
     }
   }
 }
