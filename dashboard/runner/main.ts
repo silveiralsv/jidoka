@@ -14,7 +14,7 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { listAccounts, repoAccounts } from "../lib/accounts";
-import { boardOf, listBoards, type Board } from "../lib/boards";
+import { boardClientOf, boardOf, listBoards, type Board } from "../lib/boards";
 import { intakeRepo, readClientSettings, type ClientSettings } from "../lib/client-settings";
 import { closeTab, findSession, listSpaces, openSession, openSpace, type Role } from "../lib/herdr";
 import { intakeDeps, joinParent, planWorkOrder } from "../lib/intake";
@@ -157,8 +157,11 @@ export function boardRules(
 }
 
 async function realCtx(dryRun: boolean, log: (line: string) => void): Promise<RunCtx> {
-  const [clientOf, settings, limits, boards] = await Promise.all([repoAccounts(), readClientSettings(), readLimits(), listBoards()]);
+  const [repoClient, settings, limits, boards] = await Promise.all([repoAccounts(), readClientSettings(), readLimits(), listBoards()]);
   const { groupOf, maxParallel, postPrSkill } = boardRules(boards, settings);
+  const weekUsed = weekUsedOf(limits);
+  // A Lead runs on its board's account with the most weekly limit left, not on the account that ran the repo most.
+  const clientOf = boardClientOf(repoClient, boards, weekUsed);
   return {
     workflows: workflowsRoot(),
     now: new Date(),
@@ -176,7 +179,7 @@ async function realCtx(dryRun: boolean, log: (line: string) => void): Promise<Ru
     run: (cmd, args) => (cmd === "git" || cmd === "bash" ? slow : execRun)(cmd, args),
     groupOf,
     maxParallel,
-    weekUsed: weekUsedOf(limits),
+    weekUsed,
     dryRun,
     log,
   };

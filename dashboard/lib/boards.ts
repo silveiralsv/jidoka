@@ -98,6 +98,18 @@ export function pickAccount(board: Board, weekUsed: (account: string) => number 
   return best;
 }
 
+// The account a new Lead of a repo runs on. The repo's own account (`clientOf`) only says which board the repo is on:
+// the Lead goes to that board's account with the most weekly limit left (pickAccount), the same rule as a new ticket.
+// With every account of the board at its limit the repo's own account stays, so the work order waits on
+// `account_limit`. A repo whose account is on no board keeps that account.
+export const boardClientOf =
+  (clientOf: (repo: string | null) => string | null, boards: Board[], weekUsed: (account: string) => number | null) =>
+  (repo: string | null): string | null => {
+    const own = clientOf(repo);
+    const board = own ? boardOf(own, boards) : null;
+    return board ? (pickAccount(board, weekUsed) ?? own) : own;
+  };
+
 export const repoKey = (source: Tracker, scope: string) => `${source}:${scope}`;
 
 // The repo remembered for a team or project of the board, else the board's only default repo, else null.
