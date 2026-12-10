@@ -26,7 +26,8 @@
       "pt-BR": "PT-BR"
     },
     "tailnet": "Tailnet only · {name}",
-    "noTailnet": "Tailscale is not running"
+    "noTailnet": "Tailscale is not running",
+    "log": "Log"
   },
   "boards": {
     "title": "Boards",
@@ -790,5 +791,19 @@
     "hours": "{n} h ago",
     "yesterday": "yesterday",
     "otherYear": "{date}, {year}"
+  },
+  "log": {
+    "title": "Log",
+    "summary": "{n} lines · last {days} days",
+    "search": "Search the log",
+    "scheduler": "scheduler",
+    "empty": "Nothing in the log for this period.",
+    "more": "Showing {n} of {total} lines. Use the search or a filter.",
+    "kind": {
+      "all": "All",
+      "tasks": "Tasks",
+      "scheduler": "Scheduler",
+      "alerts": "Errors and blocks"
+    }
   }
 }

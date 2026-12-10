@@ -26,7 +26,8 @@
       "pt-BR": "PT-BR"
     },
     "tailnet": "Só tailnet · {name}",
-    "noTailnet": "Tailscale não está rodando"
+    "noTailnet": "Tailscale não está rodando",
+    "log": "Log"
   },
   "boards": {
     "title": "Boards",
@@ -790,5 +791,19 @@
     "hours": "há {n} h",
     "yesterday": "ontem",
     "otherYear": "{date} {year}"
+  },
+  "log": {
+    "title": "Log",
+    "summary": "{n} linhas · últimos {days} dias",
+    "search": "Buscar no log",
+    "scheduler": "scheduler",
+    "empty": "Nada no log neste período.",
+    "more": "Mostrando {n} de {total} linhas. Use a busca ou um filtro.",
+    "kind": {
+      "all": "Tudo",
+      "tasks": "Tasks",
+      "scheduler": "Scheduler",
+      "alerts": "Erros e bloqueios"
+    }
   }
 }

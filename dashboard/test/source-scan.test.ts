@@ -275,7 +275,6 @@ describe("RNF6: the old pages and the CTO modules are deleted", () => {
   const GONE = [
     "dashboard/app/overview",
     "dashboard/app/prs",
-    "dashboard/app/log",
     "dashboard/app/plans",
     "dashboard/lib/data.ts",
     "dashboard/lib/reply.ts",

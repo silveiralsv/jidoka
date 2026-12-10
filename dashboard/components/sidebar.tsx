@@ -20,6 +20,7 @@ const NAV = [
   ["/tasks", "nav.tasks"],
   ["/chats", "nav.chats"],
   ["/notifications", "nav.notifications"],
+  ["/log", "nav.log"],
   ["/costs", "nav.costs"],
   ["/settings", "nav.settings"],
 ] as const;
@@ -27,6 +28,7 @@ const TABS = [
   ["/tasks", "nav.tasks"],
   ["/chats", "nav.chats"],
   ["/notifications", "nav.notificationsShort"],
+  ["/log", "nav.log"],
   ["/settings", "nav.settingsShort"],
 ] as const;
 
