@@ -123,7 +123,9 @@ accounts. An account in no board has one space per root work order.
 
 - labels: `herdr.space`, `role` (`planner`, `lead` or `chat`), `ticket`,
   `client`;
-- names: the space is the board's name (`Acme`), the tabs
+- names: the space is the board's name (`Acme`); its first tab, `board`, is a
+  shell in the board's repository, so Herdr lists the space at the top level
+  and not under another space of that repository; then the tabs
   `<TICKET> plano <short title>` and `<TICKET> <short title>`; with no board,
   the space `<client> · <subject>` and the tabs `plano` and
   `<TICKET> <short title>`;

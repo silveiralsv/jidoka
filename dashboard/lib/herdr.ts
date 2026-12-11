@@ -42,6 +42,8 @@ export async function writeSpaces(workflows: string, map: Record<string, string>
 
 // The first tab of a work order's space, where the Planner runs.
 export const PLAN_TAB = "plano";
+// The first tab of a board's space: a shell in the board's repository.
+export const BOARD_TAB = "board";
 
 // Trims, collapses whitespace and cuts at a word boundary to at most `max` characters, with no separator left at the end.
 function shorten(text: string, max: number) {
@@ -77,9 +79,9 @@ async function act(command: string, flags: Record<string, string>) {
   return json;
 }
 
-// A new space in `folder`, in the background, with its first tab named `plano`.
-export const openSpace = (o: { name: string; folder: string }) =>
-  act("space.new", { name: o.name, folder: o.folder, tab: PLAN_TAB, focus: "false" }) as Promise<{ space: string; tab: string; terminal: string }>;
+// A new space in `folder`, in the background, with its first tab named `plano` (or `tab`).
+export const openSpace = (o: { name: string; folder: string; tab?: string }) =>
+  act("space.new", { name: o.name, folder: o.folder, tab: o.tab ?? PLAN_TAB, focus: "false" }) as Promise<{ space: string; tab: string; terminal: string }>;
 
 export const closeTab = async (tab: string) => {
   await act("tab.close", { id: tab });
@@ -94,7 +96,9 @@ export const renameSpace = async (space: string, name: string) => {
 
 // The one space of a board: every Planner, Lead and chat of its accounts opens there, each in its own tab. The space
 // spaces.json names while the app still has it, else an open space with the board's name (made by hand, or the file
-// was lost), else a new one in `folder`, whose placeholder tab the caller closes once its session is in.
+// was lost), else a new one in `folder`. A new space keeps its first tab, `board`, a shell in `folder`: Herdr's
+// sidebar reads a space's repository and branch from its first tab, and lists a space whose first tab is in a linked
+// worktree under another space of that repository. `placeholder` is always null (kept for the callers' shape).
 export async function boardSpace(
   workflows: string,
   board: { id: string; name: string },
@@ -106,10 +110,10 @@ export async function boardSpace(
   const open = await d.listSpaces();
   if (map[key] && open.some((s) => s.id === map[key])) return { space: map[key], placeholder: null };
   const named = open.find((s) => s.name === board.name);
-  const opened = named ? null : await d.openSpace({ name: board.name, folder });
+  const opened = named ? null : await d.openSpace({ name: board.name, folder, tab: BOARD_TAB });
   const space = named?.id ?? opened!.space;
   await writeSpaces(workflows, { ...(await readSpaces(workflows)), [key]: space });
-  return { space, placeholder: opened?.tab ?? null };
+  return { space, placeholder: null };
 }
 
 export type Session = {

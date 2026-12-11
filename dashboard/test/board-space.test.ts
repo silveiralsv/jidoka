@@ -50,8 +50,8 @@ afterEach(() => {
 describe("boardSpace", () => {
   it("no space yet: a new one named like the board, in the folder, recorded as board:<id>", async () => {
     const h = herdr();
-    expect(await boardSpace(W, BOARD, R, h)).toEqual({ space: SP_NEW, placeholder: "tb0001" });
-    expect(h.openSpace).toHaveBeenCalledWith({ name: "Acme", folder: R });
+    expect(await boardSpace(W, BOARD, R, h)).toEqual({ space: SP_NEW, placeholder: null }); // the `board` tab stays
+    expect(h.openSpace).toHaveBeenCalledWith({ name: "Acme", folder: R, tab: "board" });
     expect(spaces()).toEqual({ "board:acme": SP_NEW });
   });
   it("the recorded space while the app still has it: no new space, no placeholder, other entries kept", async () => {
@@ -94,13 +94,13 @@ describe("start_lead", () => {
     expect(h.closeTab).not.toHaveBeenCalled();
     expect(spaces()).toEqual({ "board:acme": SP_BOARD }); // no entry per work order
   });
-  it("the first Lead of a board opens the board's space and closes its placeholder tab", async () => {
+  it("the first Lead of a board opens the board's space and keeps its first tab, `board`", async () => {
     state("ACM-1");
     const h = herdr();
     await apply({ type: "start_lead", ticket: "ACM-1" }, ctx(h, () => BOARD));
-    expect(h.openSpace).toHaveBeenCalledWith({ name: "Acme", folder: R });
+    expect(h.openSpace).toHaveBeenCalledWith({ name: "Acme", folder: R, tab: "board" });
     expect(h.openSession).toHaveBeenCalledWith(expect.objectContaining({ space: SP_NEW }));
-    expect(h.closeTab).toHaveBeenCalledWith("tb0001");
+    expect(h.closeTab).not.toHaveBeenCalled();
   });
   it("a client in no board: one space per work order, as before", async () => {
     state("ACM-1");
