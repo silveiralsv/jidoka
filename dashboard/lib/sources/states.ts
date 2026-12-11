@@ -1,10 +1,8 @@
-// ~/claude-workflows/<TICKET>/state.md, parsed by the CTO board's parser (imported, never copied).
+// ~/claude-workflows/<TICKET>/state.md, parsed by lib/state-parse.ts.
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
-import { parseState as parseStateJs, parseTime as parseTimeJs } from "../../../herdr/mods/cto-board/parse.js";
 import { expandHome, workflowsRoot } from "../paths";
-
-export type LogLine = { at: Date | null; text: string };
+import { parseState, parseTime, type LogLine } from "../state-parse";
 
 // `id`: "a3" when the item has one (the field after its time); `why`, `recommendation`, `after`: its sub-bullets;
 // `answer`: the "Resposta:" / "Answer:" sub-bullet of an answered item, "<time> · <text>".
@@ -20,7 +18,15 @@ export type Ask = {
 
 export type State = {
   ticket: string;
-  type: string | null; // "cto" for a CTO asks file, which is not a ticket
+  folder: string; // the folder under the workflows root; two folders can hold one ticket (a v1 next to a v2)
+  type: string | null; // the frontmatter `type`; an old coordinator asks file has one and is not a ticket
+  kind: string | null; // "work_order" for a jidoka v2 work order; null for a v1 state file
+  shape: string | null; // a work order's single | parent | child
+  dependsOn: string[]; // a child's `depends_on` tickets; [] for none
+  planner: string | null; // the Planner's terminal name
+  score: number | null; // the Planner's score, 0-10; null for none
+  scoreLines: string[]; // the bullets of "## Score": "<criterion> <points>: <text>"
+  plannedFiles: string[]; // the bullets of "## Planned files"
   title: string | null;
   url: string | null;
   status: string;
@@ -30,20 +36,17 @@ export type State = {
   repo: string | null;
   worktree: string | null;
   lead: string | null;
+  account: string | null; // the account its Lead runs on, written at start_lead and at an account failover; null before
   pr: string | null;
   prs: string[]; // every PR URL the file names
   gates: string[]; // "4" for "gate 4 said no"
   updatedAt: Date | null;
   log: LogLine[];
-  asks: Ask[]; // a CTO asks file's open items; [] for a ticket
-  answered: Ask[]; // a CTO asks file's answered items (the last ones the CTO keeps); [] for a ticket
+  asks: Ask[]; // the open items of a work order; [] for a v1 ticket
+  answered: Ask[]; // their answered items (the last ones the file keeps); [] for a v1 ticket
 };
 
-type Raw = Record<string, string | undefined> & { pr: string | null; updatedAt: Date | null; log: LogLine[]; url: string | null; title: string | null };
-const parseState = parseStateJs as unknown as (text: string, ticket: string) => Raw;
-const parseTime = parseTimeJs as unknown as (s: string) => Date | null;
-
-// The items of a CTO asks file: the top-level bullets under "## Precisa de você" / "## Needs you" (open) and
+// The items of a work order's asks: the top-level bullets under "## Precisa de você" / "## Needs you" (open) and
 // "## Respondidos" / "## Answered" (answered). "<time> · a3 · deploy · approve ... · <link>" ->
 // { at: <time>, id: "a3", text: "deploy · approve ... · <link>" }; the id may be missing (older items). Its indented
 // sub-bullets "Por quê:" / "Why:", "Recomendação:" / "Recommendation:", "Depois da resposta:" / "After your answer:"
@@ -88,31 +91,65 @@ function asksOf(text: string) {
   return items;
 }
 
+// The top-level bullets under "## <name>".
+function bullets(text: string, name: string) {
+  const out: string[] = [];
+  let inside = false;
+  for (const l of text.split(/\r?\n/)) {
+    const h = /^##\s+(.+?)\s*$/.exec(l);
+    if (h) inside = h[1] === name;
+    else if (inside && l.startsWith("- ")) out.push(l.slice(2).trim());
+  }
+  return out;
+}
+
+// A frontmatter value where "none" means nothing.
+const some = (v?: string) => (v && v !== "none" ? v : null);
+
 const PR_URL = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+/g;
 const GATE_NO = /gate\s+(\w+)\s+said\s+no/gi;
 
 export function toState(text: string, folder: string): State {
   const s = parseState(text, folder);
   const path = (v?: string) => (v ? expandHome(v.split(" ")[0]) : null);
+  const score = Number(s.score);
   return {
     ticket: s.ticket ?? folder,
+    folder,
     type: s.type || null,
+    kind: s.kind || null,
+    shape: s.shape || null,
+    dependsOn: some(s.depends_on)?.split(/[\s,]+/).filter(Boolean) ?? [],
+    planner: some(s.planner),
+    score: some(s.score) && Number.isFinite(score) ? score : null,
+    scoreLines: bullets(text, "Score"),
+    plannedFiles: bullets(text, "Planned files"),
     title: s.title || null,
     url: s.url,
     status: (s.status ?? "").split(" ")[0],
     auto: s.auto === "true",
-    parent: s.parent || null,
+    parent: some(s.parent),
     space: s.space || null,
     repo: path(s.repo),
     worktree: path(s.worktree),
-    lead: s.lead || null,
+    lead: some(s.lead),
+    account: some(s.account),
     pr: s.pr,
     prs: [...new Set(text.match(PR_URL) ?? [])],
     gates: [...new Set([...text.matchAll(GATE_NO)].map((m) => m[1]))],
     updatedAt: s.updatedAt,
     log: s.log,
-    ...(s.type === "cto" ? asksOf(text) : { asks: [], answered: [] }),
+    ...(s.kind === "work_order" ? asksOf(text) : { asks: [], answered: [] }),
   };
+}
+
+// The state of each ticket. When two folders hold one ticket, the folder named like the ticket wins, else the first
+// folder by name.
+export function stateByTicket(states: State[]): Map<string, State> {
+  const out = new Map<string, State>();
+  for (const s of states.toSorted((a, b) => a.folder.localeCompare(b.folder)))
+    if (!out.has(s.ticket) || s.folder === s.ticket) out.set(s.ticket, s);
+  return out;
 }
 
 // Parsed files by path; a file is read again only when its mtime or size changes.

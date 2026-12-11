@@ -1,0 +1,311 @@
+// The scheduler: a model-free process that does the mechanical work of the line (RNF2). A pass reads the state files,
+// the live sessions (`hc ls` + `hc get` labels) and the PR states (`gh pr view`), calls decide() and applies the actions
+// one by one. A process lock keeps one scheduler per workflows root; a restart re-reads everything (RNF3).
+//
+//   tsx runner/main.ts [--once] [--dry-run]
+//
+// --once: one pass, then exit. --dry-run: print the decided actions and the waiting list as JSON lines, apply nothing,
+// write nothing and take no lock. Otherwise: a pass at start, every 60 s (a merged PR or a dead session changes no
+// file), and ~2 s after a change to a `<ticket>/state.md` or the root's `settings.json`, the only files that change a
+// decision. A pass that is not a dry run also runs the auto-intake watch (runner/intake.ts), at most once every 15
+// minutes: one log line per planned or joined ticket and per error.
+import { realpathSync, watch } from "node:fs";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { listAccounts, repoAccounts } from "../lib/accounts";
+import { boardClientOf, boardOf, listBoards, type Board } from "../lib/boards";
+import { intakeRepo, readClientSettings, type ClientSettings } from "../lib/client-settings";
+import { closeTab, findSession, listSpaces, moveSpace, openSession, openSpace, renameSpace, type Role } from "../lib/herdr";
+import { intakeDeps, joinParent, planWorkOrder } from "../lib/intake";
+import { createLinear } from "../lib/linear";
+import { workflowsRoot } from "../lib/paths";
+import { boardToken, linearToken, sessionEnvFrom, shortcutToken } from "../lib/secrets";
+import { createShortcut } from "../lib/shortcut";
+import { hc, isLocal } from "../lib/sources/herdr";
+import { execRun, runFor, type Run } from "../lib/sources/run";
+import { readStates } from "../lib/sources/states";
+import { stamp, updateState } from "../lib/state-write";
+import { readLimits, sessionOfTerminal, weekUsedOf } from "../lib/usage-limits";
+import { apply, type ApplyCtx } from "./apply";
+import { decide, type Action, type Input, type Waiting } from "./decide";
+import { failover } from "./failover";
+import { readPriorities } from "./priorities";
+import { watchIntake } from "./intake";
+
+export type RunCtx = ApplyCtx & {
+  maxParallel: (group: string) => number;
+  weekUsed: (client: string) => number | null;
+  groupOf?: (client: string) => string; // decide's grouping: the accounts of one board share its maxParallel
+  priority?: (ticket: string) => number | null; // the ticket's priority in its tracker (runner/priorities.ts)
+  dryRun?: boolean;
+  log?: (line: string) => void; // one line per applied action and per error
+};
+
+const ROLES = new Set<string>(["planner", "lead", "chat"]);
+const firstLine = (e: unknown) => (e instanceof Error ? e.message : String(e)).split(/\r?\n/)[0];
+const label = (a: Action) => `${a.type} ${a.type === "sweep_worktrees" ? a.repo : a.ticket}`;
+
+// The live local terminals with a work-order role and a ticket. Throws when `hc ls` fails or prints no list, and when
+// `hc get` fails for any live local terminal: one unread terminal could be the Lead of a ticket about to start again
+// (AC17). Another machine's terminals are dropped before any `hc get`.
+async function liveSessions(run: Run): Promise<Input["sessions"]> {
+  const ls = JSON.parse(await run(hc(), ["ls", "--json"])) as { terminals?: { address: string; state?: string }[] } | null;
+  if (!Array.isArray(ls?.terminals)) throw new Error("hc ls printed no terminal list");
+  const live = ls.terminals.filter((t) => t.state === "live" && isLocal(t.address));
+  const got = await Promise.all(
+    live.map(async (t) => ({ address: t.address, ...(JSON.parse(await run(hc(), ["get", t.address, "--json"])) as { state?: string; labels?: Record<string, string> }) })),
+  );
+  return got.flatMap((t) =>
+    t.state === "live" && t.labels?.ticket && ROLES.has(t.labels.role) ? [{ address: t.address, role: t.labels.role as Role, ticket: t.labels.ticket }] : [],
+  );
+}
+
+export async function runOnce(ctx: RunCtx): Promise<{ actions: Action[]; waiting: Waiting[]; errors: string[] }> {
+  const states = await ctx.readStates();
+  let sessions: Input["sessions"];
+  try {
+    sessions = await liveSessions(ctx.run);
+  } catch (e) {
+    const error = `sessions: ${firstLine(e)}`;
+    ctx.log?.(`error ${error}`);
+    return { actions: [], waiting: [], errors: [error] };
+  }
+
+  // The PR state of each done work order that still has a Lead; a gh failure leaves it unknown, and the Lead stays.
+  const leads = new Set(sessions.filter((x) => x.role === "lead").map((x) => x.ticket));
+  const prs: Record<string, string> = {};
+  for (const s of states)
+    if (s.status === "done" && s.pr && leads.has(s.ticket))
+      prs[s.ticket] = await ctx.run("gh", ["pr", "view", s.pr, "--json", "state", "-q", ".state"]).then((o) => o.trim(), () => "");
+
+  const out = decide({ states, sessions, prs, clientOf: ctx.clientOf, groupOf: ctx.groupOf, maxParallel: ctx.maxParallel, weekUsed: ctx.weekUsed, priority: ctx.priority });
+  if (ctx.dryRun) return { ...out, errors: [] };
+
+  const errors: string[] = [];
+  for (const a of out.actions) {
+    try {
+      await apply(a, ctx);
+      ctx.log?.(`applied ${label(a)}`);
+    } catch (e) {
+      errors.push(`${label(a)}: ${firstLine(e)}`);
+      ctx.log?.(`error ${errors.at(-1)}`);
+    }
+  }
+  return { ...out, errors };
+}
+
+// The auto-intake watch runs at most once every 15 minutes: Linear asks for no tight polling.
+const INTAKE_EVERY_MS = 15 * 60_000;
+export const dueIntake = (last: number | null, now: number) => last === null || now - last >= INTAKE_EVERY_MS;
+
+const alive = (pid: number) => {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === "EPERM";
+  }
+};
+
+// <root>/.runner/lock holds the pid of the scheduler that runs. Null while that pid lives (this process's own too);
+// the lock of a dead pid is taken over. The release removes the lock while it is still ours.
+// ponytail: two schedulers that start in the same instant can both take over a dead lock; launchd starts one.
+export async function acquireLock(root: string): Promise<(() => Promise<void>) | null> {
+  const dir = join(root, ".runner");
+  const file = join(dir, "lock");
+  await mkdir(dir, { recursive: true });
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      await writeFile(file, `${process.pid}\n`, { flag: "wx" });
+      return async () => {
+        if ((await readFile(file, "utf8").catch(() => "")).trim() === String(process.pid)) await rm(file, { force: true });
+      };
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+      if (alive(Number((await readFile(file, "utf8").catch(() => "")).trim()))) return null;
+      await rm(file, { force: true });
+    }
+  }
+  return null;
+}
+
+// git (fetch, worktree add) and the sweep script can take longer than the 20 s of execRun.
+const slow = runFor(120_000);
+
+// The scheduler's limits and post-PR skill from the boards (RF6). The accounts of a board are one group, whose
+// maxParallel is the board's, and their Leads run the board's onPrOpen (none included). An account in no board keeps
+// its client's rules; with no boards these are today's per-client functions, unchanged (RNF6). A board's group key has
+// a `:`, which no account name has. Pure.
+export function boardRules(
+  boards: Board[],
+  settings: ClientSettings,
+): { groupOf: (client: string) => string; maxParallel: (group: string) => number; postPrSkill: (account: string, repo: string) => string | null } {
+  const own = { groupOf: (client: string) => client, maxParallel: (client: string) => settings.client(client).maxParallel, postPrSkill: settings.postPrSkill };
+  if (!boards.length) return own;
+  const key = (b: Board) => `board:${b.id}`;
+  return {
+    groupOf: (client) => {
+      const b = boardOf(client, boards);
+      return b ? key(b) : client;
+    },
+    maxParallel: (group) => boards.find((b) => key(b) === group)?.maxParallel ?? own.maxParallel(group),
+    postPrSkill: (account, repo) => {
+      const b = boardOf(account, boards);
+      return b ? b.onPrOpen : own.postPrSkill(account, repo);
+    },
+  };
+}
+
+async function realCtx(dryRun: boolean, log: (line: string) => void): Promise<RunCtx> {
+  const [repoClient, settings, limits, boards] = await Promise.all([repoAccounts(), readClientSettings(), readLimits(), listBoards()]);
+  const { groupOf, maxParallel, postPrSkill } = boardRules(boards, settings);
+  const weekUsed = weekUsedOf(limits);
+  // A Lead runs on its board's account with the most weekly limit left, not on the account that ran the repo most.
+  const clientOf = boardClientOf(repoClient, boards, weekUsed);
+  return {
+    workflows: workflowsRoot(),
+    now: new Date(),
+    readStates,
+    updateState,
+    clientOf,
+    postPrSkill,
+    sessionEnvFrom,
+    listAccounts,
+    boardOf: (client) => boardOf(client, boards),
+    findSession,
+    listSpaces,
+    openSpace,
+    moveSpace,
+    openSession,
+    closeTab,
+    run: (cmd, args) => (cmd === "git" || cmd === "bash" ? slow : execRun)(cmd, args),
+    groupOf,
+    maxParallel,
+    weekUsed,
+    dryRun,
+    log,
+  };
+}
+
+async function main(args: string[]) {
+  const once = args.includes("--once");
+  const dryRun = args.includes("--dry-run");
+  const root = workflowsRoot();
+  const log = (line: string) => console.log(`${stamp(new Date())} ${line}`);
+
+  // A dry run takes no lock: it never stands in the way of the scheduler that runs.
+  const release = dryRun ? null : await acquireLock(root);
+  if (!dryRun && !release) {
+    log("another scheduler holds the lock");
+    process.exit(1); // launchd tries again later
+  }
+
+  let lastIntake: number | null = null;
+  // The tickets' priorities, asked from the trackers as often as the intake watch; the last answer serves in between.
+  let lastPriorities: number | null = null;
+  let priority: (ticket: string) => number | null = () => null;
+  const pass = async () => {
+    if (dueIntake(lastPriorities, Date.now())) {
+      lastPriorities = Date.now();
+      priority = await readPriorities({ listBoards, listAccounts, boardToken, linearToken, shortcutToken, createLinear, createShortcut }).catch((e) => {
+        log(`error priorities: ${firstLine(e)}`);
+        return priority;
+      });
+    }
+    const ctx = { ...(await realCtx(dryRun, log)), priority };
+    const out = await runOnce(ctx);
+    if (dryRun) {
+      for (const action of out.actions) console.log(JSON.stringify({ action }));
+      for (const waiting of out.waiting) console.log(JSON.stringify({ waiting }));
+      for (const error of out.errors) console.log(JSON.stringify({ error }));
+    } else {
+      // A session stopped by its account's spend limit moves to the board's next account (runner/failover.ts).
+      await failover({ workflows: root, now: ctx.now, run: ctx.run, listBoards, readLimits, listAccounts, readStates, updateState, sessionOfTerminal, sessionEnvFrom, openSession, listSpaces, renameSpace, log }).catch((e) =>
+        log(`error failover: ${firstLine(e)}`),
+      );
+    }
+    if (!dryRun && dueIntake(lastIntake, Date.now())) {
+      lastIntake = Date.now();
+      const intake = await watchIntake({
+        workflows: root,
+        listAccounts,
+        readClientSettings,
+        intakeRepo,
+        linearToken,
+        createLinear,
+        shortcutToken,
+        createShortcut,
+        readStates,
+        planWorkOrder: (input) => planWorkOrder(input, intakeDeps()),
+        joinParent: (input, parent) => joinParent(input, parent, intakeDeps()),
+        listBoards,
+        boardToken,
+        weekUsed: ctx.weekUsed,
+      }).catch((e) => ({ planned: [], joined: [], errors: [firstLine(e)] }));
+      for (const t of intake.planned) log(`intake planned ${t}`);
+      for (const t of intake.joined) log(`intake joined ${t}`);
+      for (const e of intake.errors) log(`error intake ${e}`);
+    }
+    return out;
+  };
+
+  if (once) {
+    const out = await pass().finally(() => release?.());
+    process.exitCode = out.errors.length ? 1 : 0;
+    return;
+  }
+
+  // One pass at a time: a trigger during a pass runs one more pass after it.
+  let busy = false;
+  let again = false;
+  let stopping = false;
+  const stop = async () => {
+    await release?.();
+    process.exit(0);
+  };
+  const tick = async () => {
+    if (busy) {
+      again = true;
+      return;
+    }
+    busy = true;
+    try {
+      do {
+        again = false;
+        await pass().catch((e) => log(`error pass: ${firstLine(e)}`));
+      } while (again && !stopping);
+    } finally {
+      busy = false;
+      if (stopping) await stop();
+    }
+  };
+  // A stop during a pass waits for it, so no action is left half done.
+  for (const sig of ["SIGTERM", "SIGINT"] as const)
+    process.on(sig, () => {
+      stopping = true;
+      if (!busy) void stop();
+    });
+
+  // Only a state file or the settings can change a decision. Leads write many other files (evidence, logs), and this
+  // process writes .runner/: waking on those would run passes back to back.
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    watch(root, { recursive: true }, (_event, name) => {
+      if (name && !/^(?:[^/]+\/state\.md|settings\.json)$/.test(String(name))) return;
+      clearTimeout(timer);
+      timer = setTimeout(tick, 2_000);
+    }).on("error", (e) => log(`error watch: ${firstLine(e)}`));
+  } catch (e) {
+    log(`error watch, polling only: ${firstLine(e)}`);
+  }
+  setInterval(tick, 60_000);
+  void tick();
+}
+
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url))
+  main(process.argv.slice(2)).catch((e) => {
+    console.error(`${stamp(new Date())} error ${firstLine(e)}`);
+    process.exit(1);
+  });

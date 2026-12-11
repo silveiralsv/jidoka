@@ -1,23 +1,25 @@
 import { InfoIcon } from "lucide-react";
 import { DonutChart, type Series } from "@/components/charts";
+import { ClientChip, ClientPills } from "@/components/client-filter";
 import { KpiCard } from "@/components/kpi-card";
+import { QuerySegments } from "@/components/query-controls";
 import { TicketLink } from "@/components/ticket-link";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { getCosts } from "@/lib/data";
+import { getCosts } from "@/lib/costs";
 import { getI18n } from "@/lib/i18n/server";
-import { REST_COLOR, SERIES_COLORS, agentLabel, ctoLabel } from "@/lib/labels";
+import { REST_COLOR, SERIES_COLORS, agentLabel, spaceLabel } from "@/lib/labels";
 import { claudeHomes } from "@/lib/paths";
 import { modelName } from "@/lib/pricing";
-import { readQuery, type SearchParams } from "@/lib/query";
+import { clientHref, PERIODS, readQuery, type SearchParams } from "@/lib/query";
 
 const ROLES = new Set(["lead", "cto", "other"]);
 
 export default async function CostsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const query = readQuery(await searchParams);
   const now = new Date();
-  const [{ t, fmt }, c] = await Promise.all([getI18n(), getCosts({ ...query, now })]);
+  const [{ t, fmt }, c] = await Promise.all([getI18n(), getCosts({ days: query.days, now, client: query.client })]);
   const total = c.total.cost;
   const share = (v: number) => fmt.percent(total ? v / total : 0);
 
@@ -32,20 +34,20 @@ export default async function CostsPage({ searchParams }: { searchParams: Promis
   const maxAgent = agents[0]?.cost || 1;
   const agentColor = (i: number) => SERIES_COLORS[i] ?? (i === 4 ? "var(--chart-5)" : REST_COLOR);
 
-  const ctos = c.byCto.filter((b) => b.key).slice(0, 3);
-  const otherCto = c.byCto.filter((b) => !ctos.includes(b));
+  const spaces = c.bySpace.filter((b) => b.key).slice(0, 3);
+  const otherSpaces = c.bySpace.filter((b) => !spaces.includes(b));
   const donut: (Series & { total: number; tokens: number })[] = [
-    ...ctos.map((b, i) => ({ key: b.key, label: b.key, color: SERIES_COLORS[i], total: b.cost, tokens: b.tokens })),
-    ...(otherCto.length
-      ? [{ key: "rest", label: t("costs.byCto.rest"), color: REST_COLOR, total: otherCto.reduce((n, b) => n + b.cost, 0), tokens: otherCto.reduce((n, b) => n + b.tokens, 0) }]
+    ...spaces.map((b, i) => ({ key: b.key, label: b.key, color: SERIES_COLORS[i], total: b.cost, tokens: b.tokens })),
+    ...(otherSpaces.length
+      ? [{ key: "rest", label: t("costs.bySpace.rest"), color: REST_COLOR, total: otherSpaces.reduce((n, b) => n + b.cost, 0), tokens: otherSpaces.reduce((n, b) => n + b.tokens, 0) }]
       : []),
   ];
 
-  // Below md: the 4 agents that spent most and the rest, as on the Overview chart.
+  // Below md: the 4 agents that spent most and the rest.
   const mobileRest = c.byAgent.slice(4).reduce((n, b) => n + b.cost, 0);
   const mobileAgents = [
     ...c.byAgent.slice(0, 4).map((b, i) => ({ key: b.key, label: agentLabel(b.key, t), cost: b.cost, color: agentColor(i) })),
-    ...(mobileRest > 0 ? [{ key: "rest", label: t("overview.costChart.rest"), cost: mobileRest, color: "var(--chart-5)" }] : []),
+    ...(mobileRest > 0 ? [{ key: "rest", label: t("costs.byAgent.rest"), cost: mobileRest, color: "var(--chart-5)" }] : []),
   ];
   const maxMobile = Math.max(0, ...mobileAgents.map((a) => a.cost)) || 1;
   const pct = (v: number, of: number) => `${of ? Math.round((v / of) * 100) : 0}%`;
@@ -55,6 +57,14 @@ export default async function CostsPage({ searchParams }: { searchParams: Promis
 
   return (
     <>
+      <ClientPills path="/costs" query={query} t={t} />
+      <div className="flex items-center gap-3.5">
+        <QuerySegments param="days" value={String(query.days)} fallback="14" options={PERIODS.map((d) => ({ value: String(d), label: t("common.days", { n: d }) }))} />
+        <ClientChip client={query.client} clearHref={clientHref("/costs", query, "all")} t={t} />
+      </div>
+      {query.client !== "all" && c.total.tokens === 0 && (
+        <p className="text-sm text-muted-foreground">{t("costs.emptyClient", { client: query.client ?? t("nav.noClient"), n: query.days })}</p>
+      )}
       <Alert className="px-4 py-3 md:px-6 md:py-4">
         <InfoIcon />
         <AlertTitle>{t("costs.alert.title")}</AlertTitle>
@@ -132,8 +142,8 @@ export default async function CostsPage({ searchParams }: { searchParams: Promis
 
         <Card className="lg:w-[440px] lg:shrink-0">
           <CardHeader>
-            <CardTitle>{t("costs.byCto.title")}</CardTitle>
-            <CardDescription className="hidden md:block">{t("costs.byCto.description")}</CardDescription>
+            <CardTitle>{t("costs.bySpace.title")}</CardTitle>
+            <CardDescription className="hidden md:block">{t("costs.bySpace.description")}</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-3 md:gap-5">
             <div className="flex h-3 overflow-hidden rounded-sm bg-muted md:hidden">
@@ -146,7 +156,7 @@ export default async function CostsPage({ searchParams }: { searchParams: Promis
               {donut.map((s) => (
                 <div key={s.key} className="flex items-center gap-2">
                   <span className="size-2.5 shrink-0 rounded-[2px]" style={{ backgroundColor: s.color }} />
-                  <span className="grow basis-0 truncate text-sm">{s.key === "rest" ? s.label : ctoLabel(s.key, t)}</span>
+                  <span className="grow basis-0 truncate text-sm">{s.key === "rest" ? s.label : spaceLabel(s.key, t)}</span>
                   <span className="hidden font-mono text-xs text-muted-foreground md:inline">{fmt.tokens(s.tokens)}</span>
                   <span className="w-16 text-right font-mono text-[13px]">{fmt.money(s.total)}</span>
                   <span className="w-10 shrink-0 text-right text-sm text-muted-foreground">{share(s.total)}</span>
@@ -195,7 +205,7 @@ export default async function CostsPage({ searchParams }: { searchParams: Promis
                 <TableHeader className="bg-muted/60">
                   <TableRow className="h-10 hover:bg-transparent">
                     <TableHead className="pl-3">{t("costs.tickets.ticket")}</TableHead>
-                    <TableHead>{t("costs.tickets.cto")}</TableHead>
+                    <TableHead>{t("costs.tickets.space")}</TableHead>
                     <TableHead>{t("costs.tickets.split")}</TableHead>
                     <TableHead className="text-right">{t("costs.tokens")}</TableHead>
                     <TableHead className="pr-3 text-right">{t("costs.usd")}</TableHead>
@@ -214,7 +224,7 @@ export default async function CostsPage({ searchParams }: { searchParams: Promis
                       <TableCell className="pl-3">
                         <TicketLink id={b.key} url={b.url} />
                       </TableCell>
-                      <TableCell className="text-sm">{b.cto ?? "—"}</TableCell>
+                      <TableCell className="text-sm">{b.space ?? "—"}</TableCell>
                       <TableCell>
                         <div className="flex h-1.5 w-[200px] overflow-hidden rounded-full bg-chart-1" title={t("costs.tickets.splitHint")}>
                           <div className="h-1.5 bg-chart-2" style={{ width: `${b.cost ? Math.round((b.leadCost / b.cost) * 100) : 0}%` }} />

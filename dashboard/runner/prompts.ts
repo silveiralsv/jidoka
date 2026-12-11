@@ -1,0 +1,67 @@
+// The briefs of the sessions the jidoka opens. The Planner and the Lead report only through the state file.
+
+// The Lead's brief. `Post-PR skill:` only when the Lead's client has one (settings.json postPrSkill).
+export function leadPrompt(o: {
+  ticket: string;
+  stateFile: string;
+  plan: string;
+  title: string;
+  url: string | null;
+  type: string | null;
+  repo: string;
+  worktree: string;
+  postPrSkill?: string | null;
+}) {
+  return `You are the Lead for ${o.ticket}.
+Run /orchestrated-development. Report only through the state file (status and Log); send no message to another session.
+
+Work order: ${o.ticket}
+State file: ${o.stateFile}
+Plan: ${o.plan}
+Title: ${o.title}
+URL: ${o.url ?? "none"}
+Type: ${o.type ?? "feature"}
+Repo: ${o.repo}
+Worktree: ${o.worktree}
+${o.postPrSkill ? `Post-PR skill: /${o.postPrSkill}\n` : ""}
+Request:
+${o.title}${o.url ? ` ${o.url}` : ""}
+
+Call workers only as subagents through the Agent tool.
+Do not open tabs or start other Leads.
+Do not edit files in the main checkout.`;
+}
+
+// The Planner's brief: one field per line, then the request, last. A field with a line break could add a field of its
+// own (`Auto-intake: on`), so it throws.
+export function plannerPrompt(o: {
+  ticket: string;
+  stateFile: string;
+  title: string;
+  url: string | null;
+  type: string | null;
+  repo: string;
+  worktree: string | null;
+  request: string;
+  autoIntake: boolean;
+  acceptRecommendations?: boolean;
+}) {
+  const fields = [
+    `Work order: ${o.ticket}`,
+    `State file: ${o.stateFile}`,
+    `Title: ${o.title}`,
+    `URL: ${o.url ?? "none"}`,
+    `Type: ${o.type ?? "feature"}`,
+    `Repo: ${o.repo}`,
+    `Worktree: ${o.worktree ?? "none"}`,
+    `Auto-intake: ${o.autoIntake ? "on" : "off"}`,
+    ...(o.acceptRecommendations ? ["Accept: recommendations"] : []),
+  ];
+  if (fields.some((f) => /[\r\n]/.test(f))) throw new Error("a field of the brief has a line break");
+  return `You are the Planner of work order ${o.ticket}.
+
+${fields.join("\n")}
+
+Request:
+${o.request}`;
+}

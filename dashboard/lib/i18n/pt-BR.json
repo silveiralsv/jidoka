@@ -1,190 +1,377 @@
 {
   "meta": {
-    "description": "Dashboard dos CTOs do Jidoka"
+    "description": "Work orders, chats e contas do jidoka"
   },
   "common": {
     "days": "{n} dias",
-    "live": "ao vivo",
     "empty": "Nada aqui neste período."
   },
   "nav": {
-    "overview": "Visão geral",
-    "plans": "Planos",
-    "prs": "PRs",
+    "tasks": "Tasks",
+    "workOrders": "Work orders",
+    "chats": "Chats",
     "costs": "Custos",
-    "log": "Log"
-  },
-  "header": {
-    "allCtos": "Todos os CTOs",
-    "ctosWithData": "{n} de {total} CTOs com dados",
-    "lastDays": "Últimos {n} dias",
+    "settings": "Configurações",
+    "settingsShort": "Config",
+    "notifications": "Notificações",
+    "notificationsShort": "Avisos",
+    "clients": "Clients",
+    "allClients": "Todos",
+    "noClient": "Sem client",
+    "clearClient": "Limpar o filtro de client",
+    "accountsWeek": "Contas · limite da semana",
     "language": "Idioma",
     "lang": {
       "en": "EN",
       "pt-BR": "PT-BR"
+    },
+    "tailnet": "Só tailnet · {name}",
+    "noTailnet": "Tailscale não está rodando",
+    "log": "Log"
+  },
+  "boards": {
+    "title": "Boards",
+    "all": "Todos",
+    "new": "Novo board",
+    "needsYou": "Uma task precisa de você"
+  },
+  "status": {
+    "all": "Todos",
+    "needs_you": "Precisa de você",
+    "todo": "Todo",
+    "planning": "Planejando",
+    "planned": "Planejado",
+    "running": "Rodando",
+    "pr_open": "PR aberta",
+    "blocked": "Bloqueado",
+    "done": "Done"
+  },
+  "tasks": {
+    "title": "Tasks",
+    "board": "Board {board}",
+    "synced": "Board {board} · sincronizado {ago}",
+    "planLink": "Planejar um link",
+    "status": {
+      "backlog": "Backlog",
+      "todo": "Todo",
+      "planning": "Planning",
+      "in_progress": "In progress",
+      "in_review": "In review",
+      "done": "Done"
+    },
+    "statusHint": {
+      "in_review": "PR aberta",
+      "done": "PR mergeada · últimos 14 dias"
+    },
+    "filters": {
+      "status": "Status",
+      "all": "Todos",
+      "show": "Mostrar os status",
+      "source": "Fonte",
+      "needsYou": "Só o que precisa de você",
+      "you": "Você",
+      "clear": "Limpar filtros",
+      "shown": "{n} de {total} tasks",
+      "grouped": "Agrupado por status",
+      "countIn": "Contagem em {source}"
+    },
+    "columns": {
+      "id": "ID",
+      "task": "Task",
+      "source": "Fonte",
+      "board": "Board",
+      "account": "Conta",
+      "updated": "Atualizado"
+    },
+    "needs": {
+      "one": "1 precisa de você",
+      "other": "{n} precisam de você"
+    },
+    "empty": "Nenhuma task aqui.",
+    "plan": "Planejar",
+    "sourceFailed": "{source} não sincronizou ({kind}): podem faltar tasks dela.",
+    "line": {
+      "state": "{state} no {tracker}",
+      "parent": "parte de {parent}",
+      "noParent": "sem ticket pai",
+      "pr": "PR #{number} aberta",
+      "running": "Rodando {ago}",
+      "score": "nota {score}"
+    },
+    "need": {
+      "approve": "Plano espera sua aprovação",
+      "answer": {
+        "one": "Pergunta para você",
+        "other": "{n} perguntas para você"
+      },
+      "blocked": "Bloqueado: veja o motivo"
+    },
+    "needAction": {
+      "approve": "Aprovar plano",
+      "answer": "Responder",
+      "blocked": "Ver bloqueio"
+    },
+    "waits": {
+      "dependency": {
+        "one": "aprovado · espera {ids} terminar",
+        "other": "aprovado · espera {ids} terminarem"
+      },
+      "parent_on_hold": "aprovado · o projeto está em pausa",
+      "parent_not_approved": "espera o plano do projeto"
+    },
+    "repo": {
+      "title": "Em qual repo?",
+      "other": "Outra pasta (absoluta ou ~/)",
+      "plan": "Planejar aqui",
+      "invalid": "Esta pasta não existe. Use um caminho absoluto ou que comece com ~/."
+    },
+    "many": {
+      "asked": {
+        "one": "1 espera o repo",
+        "other": "{n} esperam o repo"
+      },
+      "account": "Board {board} · vão na conta {account}, a que tem mais limite livre",
+      "row": {
+        "asked": "Escolha o repo para planejar"
+      }
+    },
+    "detail": {
+      "open": "Abrir {id} no {tracker}",
+      "parent": "Parte de {parent}",
+      "board": "Board",
+      "account": "Conta",
+      "repo": "Repo",
+      "pr": "PR #{number}",
+      "notFound": "Esta task não está em nenhum board.",
+      "unplanned": "Ainda sem plano. Planejar abre um Planner para esta task."
+    },
+    "timeline": {
+      "waits": "espera você"
+    },
+    "project": {
+      "tickets": {
+        "one": "1 ticket",
+        "other": "{n} tickets"
+      },
+      "progress": "{done} de {total} prontos",
+      "active": {
+        "one": "1 rodando",
+        "other": "{n} rodando"
+      },
+      "waiting": "{n} na fila",
+      "done": "{n} prontos",
+      "paused": "Pausado",
+      "kidsNeed": {
+        "one": "1 filho precisa de você",
+        "other": "{n} filhos precisam de você"
+      },
+      "more": "Mostrar os outros {n}",
+      "less": "Mostrar menos",
+      "open": "Abrir plano e linha de chegada do projeto",
+      "queue": "Na fila"
     }
+  },
+  "workOrders": {
+    "summary": {
+      "running": {
+        "one": "{n} rodando",
+        "other": "{n} rodando"
+      },
+      "pr": {
+        "one": "{n} PR aberta",
+        "other": "{n} PRs abertas"
+      },
+      "you": {
+        "one": "{n} precisa de você",
+        "other": "{n} precisam de você"
+      }
+    },
+    "project": "Projeto",
+    "ticket": "Ticket",
+    "ticketsOf": "{done} de {total} tickets",
+    "pr": "PR #{n}",
+    "client": "Client",
+    "empty": "Nenhum work order aqui.",
+    "emptyClient": "{client}: nenhum work order aqui.",
+    "detail": {
+      "paper": "Rascunho no Paper",
+      "paperShort": "Paper",
+      "tickets": "Tickets",
+      "noDoc": "Este work order não tem {file}.",
+      "noTickets": "Este projeto ainda não tem tickets.",
+      "notFound": "Este work order não está na pasta de workflows.",
+      "chat": "Chat",
+      "chats": "Chats",
+      "noChat": "Nenhuma sessão aberta para este work order."
+    },
+    "actions": {
+      "approve": "Aprovar e executar",
+      "changes": "Pedir mudanças",
+      "changesLabel": "O que o Planner deve mudar no plano",
+      "changesPlaceholder": "O que mudar no plano?",
+      "send": "Enviar",
+      "sending": "Enviando…",
+      "cancel": "Cancelar",
+      "vetoIn": "Roda sozinho em {time}",
+      "vetoSoon": "Roda sozinho quando a janela de veto fechar",
+      "stop": "Parar",
+      "pause": "Pausar",
+      "resume": "Retomar",
+      "paused": "em pausa",
+      "score": "nota {value}/10",
+      "sent": {
+        "approve": "Aprovação enviada ao Planner.",
+        "changes": "Pedido de mudanças enviado ao Planner.",
+        "stop": "Parar enviado ao Planner.",
+        "answer": "Resposta enviada ao {agent}."
+      },
+      "error": {
+        "forbidden": "Só o dono pode fazer isso daqui.",
+        "not_found": "Este work order não está mais na pasta de workflows.",
+        "not_waiting": "O plano não espera mais a sua aprovação.",
+        "veto_closed": "A janela de veto já fechou.",
+        "no_session": "A aba do {agent} não está aberta no Herdr.",
+        "hc_failed": "O Herdr não respondeu. Tente de novo.",
+        "empty": "Escreva algo antes.",
+        "too_long": "Longo demais: no máximo 2000 caracteres.",
+        "stale": "Esta pergunta já foi respondida.",
+        "not_paused": "Este projeto não está mais em pausa.",
+        "not_allowed": "Este projeto não pode ser pausado agora.",
+        "write_failed": "Não deu para gravar o state.md. Tente de novo.",
+        "network": "Sem conexão com o dashboard. Tente de novo."
+      }
+    },
+    "asks": {
+      "title": "Precisa de você",
+      "why": "Por quê",
+      "recommendation": "Recomendação",
+      "after": "Depois da resposta",
+      "accept": "Aceitar a recomendação",
+      "label": "Resposta para {id}",
+      "placeholder": "Responder ao {agent}"
+    },
+    "need": {
+      "approve": "Aprovar o plano",
+      "answer": {
+        "one": "1 pergunta para você",
+        "other": "{n} perguntas para você"
+      },
+      "blocked": "Bloqueado, espera você"
+    },
+    "needAction": {
+      "approve": "Revisar plano",
+      "answer": "Responder",
+      "blocked": "Ver bloqueio"
+    },
+    "columns": {
+      "needsYou": "Precisa de você",
+      "updated": "Atualizado"
+    },
+    "waits": {
+      "dependency": {
+        "one": "espera {ids} terminar",
+        "other": "espera {ids} terminar"
+      },
+      "parent_on_hold": "espera: o pai está pausado",
+      "parent_not_approved": "espera a aprovação do plano do pai"
+    }
+  },
+  "chats": {
+    "empty": "Nenhum chat aberto.",
+    "emptyClient": "{client}: nenhum chat aberto.",
+    "notFound": "Este chat não está aberto no Herdr.",
+    "noAccount": "Sem conta",
+    "noWorkOrder": "Sem work order",
+    "herdrTab": "aba no Herdr",
+    "context": "Contexto",
+    "fiveHour": "Conta 5h",
+    "week": "Semana",
+    "fiveHourOf": "da janela de 5h",
+    "resetsIn": "zera em {left}",
+    "contextOf": "contexto {pct}",
+    "starting": "Iniciando. Nenhuma mensagem ainda.",
+    "count": {
+      "one": "{n} chat",
+      "other": "{n} chats"
+    },
+    "columns": {
+      "chat": "Chat",
+      "context": "Contexto",
+      "tokens": "Tokens hoje",
+      "updated": "Atualizado"
+    },
+    "status": {
+      "waiting": "espera a sua resposta",
+      "working": "trabalhando",
+      "idle": "parado"
+    },
+    "role": {
+      "planner": "Planner",
+      "lead": "Lead",
+      "chat": "Chat",
+      "none": "Claude"
+    },
+    "composer": {
+      "label": "Mensagem para {agent}",
+      "placeholder": "Responder ao {agent}",
+      "hint": "Enter envia · Shift+Enter quebra a linha",
+      "send": "Enviar",
+      "sending": "Enviando…",
+      "quotes": {
+        "one": "1 citação",
+        "other": "{n} citações"
+      }
+    },
+    "new": {
+      "button": "Novo chat",
+      "title": "Novo chat",
+      "description": "Abre uma aba do Herdr na conta, no repositório, com a primeira mensagem.",
+      "account": "Conta",
+      "repo": "Repositório",
+      "noRepos": "Nenhum repositório conhecido para esta conta.",
+      "chatTitle": "Título",
+      "message": "Primeira mensagem",
+      "model": "Modelo",
+      "effort": "Esforço",
+      "default": "Padrão",
+      "open": "Abrir chat",
+      "opening": "Abrindo…"
+    },
+    "error": {
+      "forbidden": "Só o dono pode enviar daqui.",
+      "empty": "Escreva uma mensagem.",
+      "too_long": "Mensagem longa demais: no máximo 8000 caracteres, com as citações.",
+      "bad_quote": "Citação inválida: só de goal.md ou plan.md.",
+      "not_found": "Este chat não está mais aberto.",
+      "hc_failed": "O Herdr não respondeu. Tente de novo.",
+      "network": "Sem conexão com o dashboard. Tente de novo.",
+      "bad_title": "Título vazio ou longo demais: no máximo 80 caracteres.",
+      "unknown_account": "Conta desconhecida.",
+      "unknown_repo": "Repositório desconhecido nesta máquina."
+    }
+  },
+  "citation": {
+    "label": "Citar trecho",
+    "reply": "Responder ao {agent}",
+    "add": "Levar para a caixa do chat",
+    "remove": "Tirar citação",
+    "fromChat": "do chat",
+    "noSession": "Nenhuma sessão aberta para responder."
+  },
+  "usage": {
+    "noData": "sem dados",
+    "stale": "Sem atualização há mais de 5 min"
   },
   "agents": {
     "lead": "Lead",
     "cto": "CTO",
     "other": "sessões sem Jidoka"
   },
-  "overview": {
-    "range": "{from} a {to}",
-    "kpi": {
-      "auto": {
-        "label": "Auto-intake",
-        "title": "Planos aprovados pelo CTO",
-        "sub": "depois da janela de veto"
-      },
-      "stopped": {
-        "label": "Pararam para você",
-        "title": "{gate} por gate, {none} sem a marca",
-        "sub": "você aprovou o plano"
-      },
-      "delivered": {
-        "label": "Entregues",
-        "title": "Tickets feitos em {n} dias",
-        "sub": "por CTO na tabela abaixo"
-      },
-      "waiting": {
-        "label": "Esperando você agora",
-        "title": "{plans} planos, {blocked} blockers, {asks} pedidos do CTO",
-        "oldest": "mais antigo {ago}",
-        "none": "nada esperando"
-      },
-      "cost": {
-        "label": "Custo estimado",
-        "title": "{cost} por ticket, em média",
-        "sub": "preço de lista, não é a fatura"
-      }
-    },
-    "plansChart": {
-      "title": "Planos por dia",
-      "description": "auto-intake × parou para você · {range}",
-      "auto": "Auto-intake",
-      "stopped": "Parou para você"
-    },
-    "reasons": {
-      "title": "Por que parou para você",
-      "description": "{n} planos · um ticket pode ter 2 motivos",
-      "empty": "Nenhum plano parou neste período.",
-      "none": "Sem auto-intake",
-      "gate": "Gate {gate}",
-      "gate4": "Gate 4 = área de risco",
-      "gate4Detail": "login, sessão, rotas api-v1 em uso, SSM novo"
-    },
-    "costChart": {
-      "title": "Custo por agente",
-      "description": "{cost} em {n} dias · {tokens} tokens · estimativa a preço de lista, dos transcripts locais",
-      "details": "Ver detalhes em Custos →",
-      "rest": "outros, CTO incluído"
-    },
-    "byCto": {
-      "title": "Por CTO",
-      "description": "um CTO por space do Herdr · clique numa linha para selecionar o CTO",
-      "cto": "CTO",
-      "status": "Status",
-      "auto": "Auto-intake",
-      "leads": "Leads",
-      "queue": "Fila",
-      "prs": "PRs",
-      "delivered": "Entregues",
-      "needsYou": "Precisa de você",
-      "thisMac": "este Mac",
-      "otherMac": "outro Mac",
-      "notLive": "sem terminal vivo",
-      "state": {
-        "working": "trabalhando",
-        "waiting": "esperando você",
-        "idle": "parado",
-        "nodata": "sem dados"
-      },
-      "noDataHint": "sem state.md neste Mac",
-      "blocker": "blocker",
-      "plan": "plano",
-      "planGate": "plano · gate {gate}",
-      "open": "abrir"
-    }
-  },
-  "plans": {
-    "search": "Buscar por ticket ou título…",
-    "filter": {
-      "all": "Todos",
-      "waiting": "Esperando você",
-      "approved": "Aprovados",
-      "parents": "Pais"
-    },
-    "source": "lido de",
-    "noVault": {
-      "title": "Sem vault",
-      "description": "Defina JIDOKA_VAULT com a pasta do vault do Obsidian para ver os planos."
-    },
-    "autoIntake": "auto-intake",
-    "status": {
-      "approved": "aprovado",
-      "draft": "rascunho",
-      "closed": "fechado",
-      "done": "feito",
-      "waiting": "esperando você",
-      "blocked": "blocker"
-    },
-    "kind": {
-      "ticket": "ticket",
-      "parent-ticket": "ticket pai",
-      "project": "projeto"
-    },
-    "children": "filhos · {done} feitos",
-    "gate": "gate {gate}: disse não",
-    "updated": "atualizado {when}",
-    "open": "Abrir no Obsidian ↗",
-    "ac": "AC",
-    "goal": "goal.md"
-  },
-  "prs": {
-    "allRepos": "Todos os repositórios",
-    "filter": {
-      "all": "Todas",
-      "red": "CI vermelho",
-      "ready": "Prontas para merge"
-    },
-    "via": "via",
-    "noGh": {
-      "title": "GitHub CLI não encontrado",
-      "description": "Instale o gh para ver as suas PRs."
-    },
-    "noLogin": {
-      "title": "gh sem login ou com erro",
-      "description": "Rode gh auth login num terminal e espere um minuto."
-    },
-    "col": {
-      "pr": "PR",
-      "title": "Título",
-      "repo": "Repositório",
-      "ticket": "Ticket",
-      "ci": "CI",
-      "review": "Revisão",
-      "with": "Com quem",
-      "updated": "Atualizada"
-    },
-    "draft": "rascunho",
-    "review": {
-      "approved": "aprovada",
-      "changes": "pede mudanças",
-      "waiting": "aguardando"
-    },
-    "outside": "fora do Jidoka",
-    "count": "{n} de {total} PRs",
-    "ci": {
-      "failing": "{n} falhando",
-      "ok": "{n} ok",
-      "pending": "{n} rodando"
-    }
-  },
   "costs": {
-    "noCto": "sem CTO",
+    "noSpace": "sem space",
     "tokens": "tokens",
     "usd": "US$",
+    "emptyClient": "{client}: nenhum uso em {n} dias.",
     "alert": {
       "title": "Estimativa a preço de lista, não é a fatura",
       "description": "Lido dos transcripts em ~/.claude*/projects ({homes} contas). Cada resposta traz o modelo, os tokens e o agente que a gerou. Na assinatura Max ou Ultra, o valor mostra o uso, não o que você paga."
@@ -217,18 +404,19 @@
       "title": "Por agente",
       "description": "quem gastou, em {n} dias · do campo attributionAgent",
       "foot": "Valores em US$, tokens ao lado.",
-      "footMore": "Valores em US$, tokens ao lado. Mais {n} agentes somam {cost}."
+      "footMore": "Valores em US$, tokens ao lado. Mais {n} agentes somam {cost}.",
+      "rest": "outros"
     },
-    "byCto": {
-      "title": "Por CTO",
+    "bySpace": {
+      "title": "Por space",
       "description": "o space do ticket, senão o repositório da sessão",
-      "rest": "outros, sem CTO"
+      "rest": "outros, fora de um space"
     },
     "tickets": {
       "title": "Tickets mais caros",
       "description": "Lead + subagentes do ticket · a sessão do Lead diz o ticket no brief",
       "ticket": "Ticket",
-      "cto": "CTO",
+      "space": "Space",
       "split": "Lead · subagentes",
       "splitHint": "verde: Lead · laranja: subagentes"
     },
@@ -238,115 +426,397 @@
       "foot": "O resto ({cost}) não marca skill: o Lead carrega a skill uma vez e o custo das voltas seguintes fica sem marca."
     }
   },
-  "log": {
-    "live": "Ao vivo",
-    "search": "Filtrar por ticket ou texto…",
-    "filter": {
-      "all": "Tudo",
-      "you": "Precisa de você",
-      "gates": "Gates",
-      "prs": "PRs e merges"
+  "settings": {
+    "title": "Configurações",
+    "onPrOpen": {
+      "title": "Quando uma PR abrir",
+      "hint": "Para todo repo deste client: o chat do ticket roda esta skill logo depois de abrir a PR.",
+      "none": "Nada · só avisa",
+      "legacy": "Ainda com um valor antigo por repo: {repos}. Uma escolha aqui substitui esse valor."
     },
-    "source": "das linhas",
-    "sourceEnd": "dos state.md",
-    "col": {
-      "time": "Hora",
-      "cto": "CTO",
-      "ticket": "Ticket",
-      "stage": "Etapa",
-      "event": "Evento"
+    "saved": "Salvo",
+    "account": {
+      "label": "Conta",
+      "hint": "Comando que abre os chats"
     },
-    "stage": {
-      "queued": "na fila",
-      "planning": "planejando",
-      "designing": "desenhando",
-      "design_ready": "design pronto",
-      "plan_ready": "plano pronto",
-      "testing": "testes",
-      "implementing": "implementando",
-      "verifying": "verificando",
-      "publishing": "publicando",
-      "pr_open": "PR aberta",
-      "monitoring": "monitorando",
-      "promoting": "promovendo",
-      "done": "feito",
-      "blocked": "blocker",
-      "cancelled": "cancelado",
-      "paused": "pausado",
-      "on_hold": "em espera",
-      "merged": "merged",
-      "gate": "gate",
-      "approved": "aprovado",
-      "failed": "falhou",
-      "closed": "fechado",
-      "needs_you": "precisa de você",
-      "answered": "respondido"
+    "repos": {
+      "label": "Repositórios",
+      "hint": "Onde os work orders desta conta rodam. O auto intake e o Planejar usam o primeiro salvo, ou o único.",
+      "placeholder": "~/www/app ou /caminho",
+      "add": "Adicionar",
+      "remove": "Remover",
+      "fromHistory": "pelo histórico",
+      "empty": "Nenhum repositório ainda.",
+      "error": {
+        "bad_input": "Precisa ser uma pasta que existe, com caminho absoluto ou começando com ~/ (até 30)."
+      }
     },
-    "more": "Mostrando {n} de {total} linhas; use o filtro para reduzir.",
-    "ask": {
-      "open": "aberto",
-      "answered": "respondido {time}",
-      "history": "histórico"
+    "linear": {
+      "label": "Token de API do Linear",
+      "hint": "Notificações e monitores dos agentes usam este token",
+      "placeholder": "Cole o token de API",
+      "save": "Salvar",
+      "change": "Trocar",
+      "remove": "Remover",
+      "cancel": "Cancelar",
+      "noWorkspace": "workspace desconhecido",
+      "saved": "Salvo · workspace {workspace}",
+      "removed": "Token removido",
+      "permissions": "O arquivo de segredos pode ser lido por outros usuários, então foi ignorado. Rode chmod 600 nele.",
+      "broken": "O arquivo de segredos está quebrado, então foi ignorado. Conserte ou apague o arquivo.",
+      "error": {
+        "bad_input": "O token não pode ser vazio, ter espaços ou passar de 512 caracteres."
+      }
+    },
+    "shortcut": {
+      "label": "Token de API do Shortcut",
+      "hint": "O auto intake e os agentes usam este token",
+      "placeholder": "Cole o token de API (v3)",
+      "save": "Salvar",
+      "change": "Trocar",
+      "remove": "Remover",
+      "cancel": "Cancelar",
+      "noWorkspace": "workspace desconhecido",
+      "saved": "Salvo · workspace {workspace}",
+      "removed": "Token removido",
+      "permissions": "O arquivo de segredos pode ser lido por outros usuários, então foi ignorado. Rode chmod 600 nele.",
+      "broken": "O arquivo de segredos está quebrado, então foi ignorado. Conserte ou apague o arquivo.",
+      "error": {
+        "bad_input": "O token não pode ser vazio, ter espaços ou passar de 512 caracteres."
+      }
+    },
+    "autoIntake": {
+      "label": "Auto intake",
+      "hint": "Pega os tickets Todo atribuídos a você",
+      "on": "Planeja sozinho. Plano com nota 8 ou mais roda sem você.",
+      "needs": "Precisa de um token do Linear ou do Shortcut e de um repositório."
+    },
+    "maxParallel": {
+      "label": "Chats em paralelo",
+      "hint": "Máximo desta conta"
+    },
+    "readOnly": "Só leitura: só o dono do dashboard pode salvar.",
+    "noAccounts": "Nenhuma conta do Claude neste Mac (as pastas ~/.claude* com projects/).",
+    "error": {
+      "forbidden": "Só o dono do dashboard pode salvar.",
+      "unknown_account": "Esta conta não existe neste Mac. Recarregue a página.",
+      "bad_input": "Valor inválido.",
+      "unknown_skill": "Esta skill não está instalada. Recarregue a página.",
+      "linear_auth": "O Linear recusou este token.",
+      "linear_unavailable": "O Linear não respondeu. Tente de novo em um minuto.",
+      "shortcut_auth": "O Shortcut recusou este token.",
+      "shortcut_v4_token": "O Shortcut recusou este token. Ele começa com sct_, então parece um token v4: use um token de API v3 (legado).",
+      "shortcut_unavailable": "O Shortcut não respondeu. Tente de novo em um minuto.",
+      "secrets_file": "Não deu para gravar o arquivo de segredos. Confira o arquivo e as permissões.",
+      "invalid_settings": "O settings.json não é um JSON válido. Corrija o arquivo e salve de novo.",
+      "network": "Não foi possível falar com o dashboard. Tente de novo."
+    },
+    "costs": "Custos",
+    "security": {
+      "title": "Segurança · vale para tudo",
+      "description": "O jidoka só responde a este Mac e aos seus aparelhos do tailnet.",
+      "thisMac": "este Mac",
+      "online": "tailnet · online",
+      "offline": "tailnet · offline",
+      "seen": "tailnet · offline · {ago}"
+    },
+    "board": {
+      "hint": "Cada board tem as suas fontes, contas e regras",
+      "new": "Novo board",
+      "general": "Geral (tailnet, Herdr)",
+      "noRepos": "Sem repositórios: a task escolhe o repo quando é planejada",
+      "save": "Salvar",
+      "saved": "Salvo",
+      "delete": "Excluir board",
+      "deleteConfirm": "Excluir o board {name}? Os tokens dele vão junto; as tasks continuam nos trackers.",
+      "name": {
+        "label": "Nome",
+        "hint": "Aparece na barra lateral."
+      },
+      "sources": {
+        "label": "Fontes",
+        "hint": "Toda task atribuída a você numa fonte entra neste board.",
+        "workspace": "{tracker} · workspace {workspace}",
+        "tasks": "{n} tasks suas",
+        "add": "Adicionar token do {tracker}",
+        "paste": "Colar token",
+        "change": "Trocar",
+        "remove": "Remover",
+        "placeholder": "Cole o token de API"
+      },
+      "accounts": {
+        "label": "Contas Claude",
+        "hint": "Quem roda as tasks deste board.",
+        "free": "{n}% livre",
+        "add": "Adicionar conta",
+        "rule": "Com duas contas, cada task vai para a que tem mais limite livre na semana quando você clica Planejar. Você troca a conta na task, se quiser.",
+        "taken": "no board {board}"
+      },
+      "autoIntake": {
+        "label": "Auto intake",
+        "hint": "Planejar sozinho o que chega em Todo.",
+        "on": "Ligado. Plano com nota 8 ou mais roda depois de 10 min de veto. Abaixo de 8, a task espera você em Planning.",
+        "off": "Desligado. Toda task espera você clicar Planejar."
+      },
+      "accountFailover": {
+        "label": "Trocar de conta no limite",
+        "hint": "Quando a conta de uma sessão chega no limite mensal.",
+        "on": "Ligado. A sessão continua na próxima conta do board, com a conversa inteira. Só com duas contas ou mais. Uma troca por sessão.",
+        "off": "Desligado. A sessão fica parada até o limite voltar."
+      },
+      "maxParallel": {
+        "label": "Chats em paralelo",
+        "hint": "Quantas tasks deste board rodam ao mesmo tempo."
+      },
+      "onPrOpen": {
+        "label": "Quando uma PR abre",
+        "hint": "Skill que roda em toda PR que este board abrir.",
+        "note": "A task fica em In review até a PR ser mergeada."
+      },
+      "memory": {
+        "label": "Repos lembrados",
+        "hint": "O Planejar pergunta o repo de um time ou projeto uma vez e lembra aqui.",
+        "forget": "Esquecer",
+        "defaults": "Conhecidos antes dos boards: {repos}"
+      },
+      "create": {
+        "title": "Novo board",
+        "hint": "Um board junta suas tasks de uma ou mais fontes.",
+        "name": "Nome",
+        "source": "Fonte",
+        "accounts": "Contas Claude",
+        "found": "Workspace {workspace} · {tracker}",
+        "tasks": "{n} tasks atribuídas a você",
+        "checking": "Conferindo o token…",
+        "defaults": "Auto intake desligado, 3 chats em paralelo e nenhuma skill nas PRs. Mude depois em Configurações.",
+        "submit": "Criar board",
+        "submitTasks": "Criar board e trazer {n} tasks",
+        "cancel": "Cancelar",
+        "week": "{n}% livre na semana"
+      },
+      "migrate": {
+        "title": "Nenhum board ainda",
+        "hint": "Um board junta seus trackers e contas Claude. Crie a partir do que está configurado por conta hoje: nenhum token, skill ou limite se perde.",
+        "action": "Criar os boards a partir da configuração atual",
+        "done": "{n} boards criados"
+      },
+      "error": {
+        "forbidden": "Só o dono do dashboard pode mudar um board.",
+        "bad_input": "Valor inválido.",
+        "unknown_account": "Esta conta não existe neste Mac. Recarregue a página.",
+        "unknown_skill": "Esta skill não está instalada. Recarregue a página.",
+        "unknown_board": "Este board não existe mais. Recarregue a página.",
+        "account_taken": "Esta conta já está em outro board.",
+        "invalid_settings": "O settings.json não é um JSON válido. Conserte o arquivo e tente de novo.",
+        "workspace_taken": "Outro board já tem este workspace.",
+        "linear_auth": "O Linear recusou este token.",
+        "linear_unavailable": "O Linear não respondeu. Tente de novo em um minuto.",
+        "shortcut_auth": "O Shortcut recusou este token.",
+        "shortcut_v4_token": "O Shortcut recusou este token. Ele começa com sct_, então parece um token v4: use um token de API v3 (legado).",
+        "shortcut_unavailable": "O Shortcut não respondeu. Tente de novo em um minuto.",
+        "secrets_file": "Não deu para gravar o arquivo de segredos. Confira o arquivo e as permissões dele.",
+        "network": "Não foi possível falar com o dashboard. Tente de novo."
+      }
     }
   },
-  "ask": {
-    "title": "Pedido do CTO",
-    "requested": "pedido às {time}",
-    "notLive": "CTO fora do Herdr",
-    "close": "Fechar",
-    "links": {
-      "where": "Abrir no {site}",
-      "project": "Abrir projeto",
-      "ticket": "Abrir ticket",
-      "pr": "Abrir PR"
+  "planLink": {
+    "placeholder": "Cole o link de um ticket, projeto ou épico…",
+    "open": "Planejar",
+    "submit": "Planejar",
+    "planning": "Abrindo…",
+    "resolving": "Lendo o link…",
+    "model": "Modelo",
+    "effort": "Esforço",
+    "models": {
+      "opus": "Opus",
+      "sonnet": "Sonnet",
+      "haiku": "Haiku"
     },
-    "linksShort": {
-      "project": "Projeto",
-      "ticket": "Ticket",
-      "pr": "PR"
+    "efforts": {
+      "low": "esforço baixo",
+      "medium": "esforço médio",
+      "high": "esforço alto",
+      "xhigh": "esforço muito alto",
+      "max": "esforço máximo"
     },
-    "conversation": "Conversa com o CTO",
-    "fromTab": "da aba {address}",
-    "noConversation": "Nada da conversa na tela do CTO, ou o hc read falhou.",
-    "noCto": "Sem CTO vivo no Herdr para este pedido: não dá para ler a conversa nem enviar.",
-    "working": "CTO respondendo… · status {state} no Herdr",
-    "sent": "você · enviado {time} via hc send",
-    "chips": {
-      "approved": "Aprovado",
-      "notYet": "Ainda não",
-      "explain": "Me explica melhor"
+    "client": "Client",
+    "clientMenu": "Rodar em qual client? · uso da semana",
+    "suggested": "sugerido pelo link",
+    "repo": "Repositório",
+    "project": {
+      "one": "Projeto do Linear · {title} · 1 ticket",
+      "other": "Projeto do Linear · {title} · {n} tickets"
     },
-    "placeholder": "Responder ao CTO…",
-    "hint": "Vai para {address} com {hc} · sem tokens no dashboard",
-    "send": "Enviar",
-    "readOnly": {
-      "title": "Só leitura.",
-      "body": "Responder ao CTO fica liberado só para o dono do dashboard.",
-      "login": "Você entrou na tailnet como {login}.",
-      "hint": "Login vem do cabeçalho {header} do {serve} · dono em {env}"
+    "issue": "Ticket do Linear · {ticket} · {title}",
+    "story": "Story do Shortcut · {ticket} · {title}",
+    "epic": {
+      "one": "Epic do Shortcut · {title} · 1 story",
+      "other": "Epic do Shortcut · {title} · {n} stories"
     },
-    "gone": "Este pedido já foi respondido ou não existe mais.",
+    "otherWorkspace": "O link é do workspace {workspace}, de {suggested}. Você escolheu rodar em {account}.",
+    "otherAccount": "O link é de {suggested}. Você escolheu rodar em {account}.",
+    "noRepo": "{account} não tem repositório.",
+    "addRepo": "Adicionar em Configurações",
     "error": {
-      "forbidden": "Só o dono do dashboard pode enviar.",
-      "empty": "Escreva a resposta antes de enviar.",
-      "too_long": "A resposta passa de 2000 caracteres.",
-      "not_found": "O pedido foi respondido ou mudou. Feche o painel e abra de novo.",
-      "not_cto": "O CTO deste pedido não está vivo no Herdr.",
-      "hc_failed": "O hc send falhou: o CTO pode estar esperando uma permissão na aba.",
-      "network": "Não deu para falar com o dashboard. Tente de novo."
+      "bad_url": "Isto não é um link http(s) válido.",
+      "not_found": "Nenhum ticket ou projeto encontrado para este link com o token desta conta.",
+      "linear_auth": "O Linear recusou o token da conta deste workspace. Troque o token em Configurações.",
+      "linear_unavailable": "O Linear não respondeu. Tente de novo em um minuto.",
+      "shortcut_auth": "O Shortcut recusou o token da conta deste workspace. Troque o token em Configurações.",
+      "shortcut_unavailable": "O Shortcut não respondeu. Tente de novo em um minuto.",
+      "bad_input": "O link não dá um ticket e um título válidos.",
+      "unknown_account": "Esta conta não existe neste Mac. Recarregue a página.",
+      "unknown_repo": "Este repositório não é de nenhum client. Adicione em Configurações.",
+      "exists": "Já existe um work order para este ticket.",
+      "hc_failed": "O Herdr não abriu o space ou o Planner. O work order ficou como falhou: veja o Log dele.",
+      "forbidden": "Só o dono do dashboard pode planejar.",
+      "network": "Não foi possível falar com o dashboard. Tente de novo."
+    }
+  },
+  "notifications": {
+    "title": "Notificações",
+    "summary": {
+      "none": "Do Linear · nada novo",
+      "one": "Do Linear · 1 não lida",
+      "other": "Do Linear · {n} não lidas"
     },
-    "position": "{n} de {total}",
-    "where": "Onde: {where}",
-    "viaHc": "você · via hc send",
-    "why": "Por quê",
-    "recommendation": "Recomendação",
-    "after": "Depois da resposta",
-    "ctoNow": "O CTO agora: {msg}",
-    "thread": "Conversa sobre este pedido",
-    "noThread": "Ainda sem conversa sobre este pedido na tela da aba",
-    "showTab": "Ver a aba do CTO",
-    "answeredAt": "Respondido às {time}:",
-    "answeredNoTime": "Respondido:",
-    "answeredFooter": "Este pedido já foi respondido"
+    "workspace": "Linear · {name}",
+    "noToken": "Esta conta não tem token do Linear.",
+    "shortcutOnly": "O Shortcut não tem notificações. Esta conta só tem token do Shortcut.",
+    "auth": "O Linear recusou o token desta conta.",
+    "unavailable": "O Linear não respondeu agora. A página tenta de novo em um minuto.",
+    "toSettings": "Abrir Configurações",
+    "empty": "Nenhuma notificação.",
+    "emptyClient": "{client}: nenhuma notificação.",
+    "noAccounts": "Nenhuma conta do Claude neste Mac.",
+    "workOrder": "work order {id}",
+    "noWorkOrder": "ainda não é um work order",
+    "read": "lida",
+    "unread": "não lida",
+    "plan": "Planejar",
+    "planning": "Planejando…",
+    "open": "Abrir",
+    "type": {
+      "issueAssignedToYou": "Atribuído a você",
+      "issueMention": "Você foi mencionado",
+      "issueCommentMention": "Mencionado num comentário",
+      "issueNewComment": "Comentário novo",
+      "issueStatusChanged": "Status mudou",
+      "issueCreated": "Ticket novo",
+      "projectUpdateCreated": "Atualização do projeto"
+    },
+    "category": {
+      "appsAndIntegrations": "Integração",
+      "assignments": "Atribuição",
+      "billing": "Cobrança",
+      "commentsAndReplies": "Comentário",
+      "customers": "Cliente",
+      "documentChanges": "Documento",
+      "feed": "Feed",
+      "loops": "Loop",
+      "mentions": "Menção",
+      "postsAndUpdates": "Atualização",
+      "reactions": "Reação",
+      "reminders": "Lembrete",
+      "reviews": "Revisão",
+      "statusChanges": "Status",
+      "subscriptions": "Inscrição",
+      "system": "Sistema",
+      "triage": "Triagem"
+    },
+    "generic": "Notificação",
+    "assigned": {
+      "title": "Atribuídos a você, sem work order",
+      "joins": "Entra em {parent}",
+      "todoIn": "Todo no {tracker}",
+      "childOf": "Filho de {parent} · o pai já tem plano",
+      "unavailable": "Não deu para ler os tickets do {tracker} agora ({reason}).",
+      "error": {
+        "forbidden": "Só o dono deste Mac pode planejar.",
+        "not_found": "Este ticket não está mais atribuído a você sem work order.",
+        "unknown_repo": "Esta conta não tem repo. Adicione um em Configurações.",
+        "exists": "Este ticket já tem um work order.",
+        "hc_failed": "Não deu para abrir o Planner no Herdr.",
+        "unknown_account": "Esta conta não existe mais neste Mac.",
+        "linear_auth": "O Linear recusou o token desta conta.",
+        "linear_unavailable": "O Linear não respondeu agora.",
+        "other": "Não deu para planejar este ticket."
+      }
+    },
+    "many": {
+      "selected": {
+        "one": "1 selecionado",
+        "other": "{n} selecionados"
+      },
+      "plans": {
+        "one": "1 ganha plano",
+        "other": "{n} ganham plano"
+      },
+      "joins": {
+        "one": "1 entra em {parent}",
+        "other": "{n} entram em {parent}"
+      },
+      "joinsMany": {
+        "one": "1 entra em um pai já planejado",
+        "other": "{n} entram em pais já planejados"
+      },
+      "account": "na conta {account}",
+      "accounts": "em {n} contas",
+      "clear": "Limpar",
+      "plan": "Planejar {n}",
+      "running": "Planejando {i} de {n}",
+      "counts": "{running} planejando · {failed} falhou · {queued} na fila",
+      "failed": {
+        "one": "1 falhou",
+        "other": "{n} falharam"
+      },
+      "retry": "Tentar de novo {n}",
+      "row": {
+        "queued": "Na fila",
+        "done": "Work order criado agora",
+        "failed": "{error} Continua marcado: tente de novo."
+      }
+    },
+    "onlyTracker": "Só o que o tracker avisa: menções, comentários e mudanças. Tasks atribuídas a você entram direto em {tasks}.",
+    "hint": {
+      "shortcut_only": "{board}: o Shortcut não tem notificações.",
+      "no_source": "{board}: sem token do Linear, sem notificações."
+    },
+    "task": "Task {status}",
+    "noTask": "Sem task"
+  },
+  "time": {
+    "now": "agora",
+    "minutes": "há {n} min",
+    "hours": "há {n} h",
+    "yesterday": "ontem",
+    "otherYear": "{date} {year}"
+  },
+  "log": {
+    "title": "Log",
+    "summary": "{n} linhas · últimos {days} dias",
+    "search": "Buscar no log",
+    "scheduler": "scheduler",
+    "empty": "Nada no log neste período.",
+    "more": "Mostrando {n} de {total} linhas. Use a busca ou um filtro.",
+    "kind": {
+      "all": "Tudo",
+      "tasks": "Tasks",
+      "scheduler": "Scheduler",
+      "alerts": "Erros e bloqueios",
+      "you": "Precisa de você"
+    },
+    "type": {
+      "question": "Pergunta",
+      "answer": "Resposta",
+      "planning": "Planejando",
+      "running": "Rodando",
+      "verify": "Verificando",
+      "pr": "PR",
+      "done": "Concluído",
+      "blocked": "Bloqueado",
+      "error": "Erro",
+      "scheduler": "Scheduler"
+    }
   }
 }

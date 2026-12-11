@@ -1,1 +1,0 @@
-{"reviewDecision":"APPROVED","statusCheckRollup":[{"__typename":"CheckRun","completedAt":"2026-11-27T20:40:00Z","conclusion":"SUCCESS","name":"review","status":"COMPLETED","workflowName":"Auto Review"},{"__typename":"StatusContext","context":"ci/circleci: path-filtering/filter","state":"SUCCESS"}]}

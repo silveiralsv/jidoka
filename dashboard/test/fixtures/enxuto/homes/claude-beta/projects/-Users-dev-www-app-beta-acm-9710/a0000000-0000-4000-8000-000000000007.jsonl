@@ -1,0 +1,2 @@
+{"type":"user","message":{"role":"user","content":"hello"},"uuid":"u-7","timestamp":"2026-12-01T12:07:00.000Z","cwd":"/Users/dev/www/app-beta-acm-9710","sessionId":"a0000000-0000-4000-8000-000000000007"}
+{"type":"assistant","message":{"model":"claude-opus-5-5","id":"msg_7_1","role":"assistant","content":[{"type":"text","text":"ok"}],"usage":{"input_tokens":1,"output_tokens":1}},"requestId":"req_7_1","uuid":"a-7-1","timestamp":"2026-12-01T12:07:00.000Z","cwd":"/Users/dev/www/app-beta-acm-9710","sessionId":"a0000000-0000-4000-8000-000000000007"}

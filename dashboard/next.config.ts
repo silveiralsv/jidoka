@@ -1,8 +1,7 @@
-import path from "node:path";
 import type { NextConfig } from "next";
 
-// The repo root: lib/sources/states.ts imports ../herdr/mods/cto-board/parse.js from outside dashboard/.
-const root = path.resolve(process.cwd(), "..");
+// The app's own folder: nothing is imported from outside dashboard/.
+const root = process.cwd();
 
 const nextConfig: NextConfig = {
   outputFileTracingRoot: root,

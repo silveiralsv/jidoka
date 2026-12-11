@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  TEMPLATE of the scheduler's LaunchAgent. Replace the placeholders, then install it (see README.md):
+    __NODE__       absolute path of node (`command -v node`)
+    __DASHBOARD__  absolute path of the dashboard folder
+    __PATH__       a PATH with node, hc, herdr-app, gh, git and lsof (launchd's own PATH has none of the first four)
+    __WORKFLOWS__  the workflows root (~/claude-workflows, expanded); its .runner folder must exist
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>dev.jidoka.runner</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>__NODE__</string>
+    <string>--import</string>
+    <string>tsx</string>
+    <string>runner/main.ts</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>__DASHBOARD__</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>__PATH__</string>
+    <key>JIDOKA_WORKFLOWS</key>
+    <string>__WORKFLOWS__</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <!-- Started again when it stops, also when another scheduler holds the lock (exit 1): it takes over later. -->
+  <key>KeepAlive</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>30</integer>
+  <!-- Under .runner/, which the scheduler does not watch: its own log lines never wake it. -->
+  <key>StandardOutPath</key>
+  <string>__WORKFLOWS__/.runner/runner.log</string>
+  <key>StandardErrorPath</key>
+  <string>__WORKFLOWS__/.runner/runner.log</string>
+</dict>
+</plist>

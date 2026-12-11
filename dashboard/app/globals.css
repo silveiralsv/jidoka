@@ -13,6 +13,9 @@
   --color-auto: var(--auto);
   --color-success: var(--success);
   --color-warning: var(--warning);
+  --color-planning: var(--planning);
+  --color-planning-muted: var(--planning-muted);
+  --color-planning-foreground: var(--planning-foreground);
   --color-destructive-muted: var(--destructive-muted);
   --color-chart-6: var(--chart-6);
   --color-chart-5: var(--chart-5);
@@ -46,7 +49,7 @@
 }
 
 :root {
-  /* Paper tokens (file "jidoka", page "Rascunho · Dashboard dos CTOs") */
+  /* Paper tokens (file "jidoka") */
   --background: #ffffff;
   --foreground: #0a0a0a;
   --card: #ffffff;
@@ -69,6 +72,9 @@
   --auto: #2563eb;
   --success: #16a34a;
   --warning: #f59e0b;
+  --planning: #7c3aed; /* the Planejando dot */
+  --planning-muted: #f3eeff;
+  --planning-foreground: #6d28d9;
   --chart-1: #f54a00;
   --chart-2: #009689;
   --chart-3: #104e64;
@@ -88,4 +94,8 @@
   html {
     @apply font-sans;
   }
+}
+/* The selection a citation popover quotes keeps its color while the popover's input has the focus. */
+::highlight(citation) {
+  background-color: #dce8ff;
 }

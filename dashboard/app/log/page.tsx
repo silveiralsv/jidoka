@@ -1,200 +1,113 @@
+// Log: what the line did, newest first. The `## Log` of every state file and the scheduler's log (lib/log.ts). The
+// layout refreshes it every 10 s. A row of a task opens its page; an alert row is red.
 import Link from "next/link";
-import { Badge } from "@/components/ui/badge";
-import { AskPanel } from "@/components/ask-panel";
-import { LiveSwitch } from "@/components/auto-refresh";
-import { QuerySearch, QuerySegments } from "@/components/query-controls";
-import { TicketLink } from "@/components/ticket-link";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { getLog, type LogKind } from "@/lib/data";
+import { QuerySegments } from "@/components/query-controls";
 import { getI18n } from "@/lib/i18n/server";
-import { askHref, readQuery, type SearchParams } from "@/lib/query";
+import { getLog, LOG_KINDS, type LogKind, type LogType } from "@/lib/log";
+import { href, readQuery, taskHref, type SearchParams } from "@/lib/query";
 import { cn } from "@/lib/utils";
 
-const KINDS: LogKind[] = ["all", "you", "gates", "prs"];
-const LIMIT = 200;
+const LIMIT = 300;
+const PR = /(https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+)/g;
 
-// Colored stages; every other stage is a neutral badge with dark text. Each class sets its own text color.
-const STAGE_STYLE: Record<string, string> = {
-  blocked: "bg-destructive text-background",
-  paused: "bg-destructive text-background",
-  failed: "bg-destructive text-background",
-  done: "bg-success/15 text-green-800",
-  merged: "bg-success/15 text-green-800",
-  gate: "bg-warning/20 text-amber-700",
-  plan_ready: "bg-destructive-muted text-red-800",
-  design_ready: "bg-destructive-muted text-red-800",
-  pr_open: "bg-secondary text-secondary-foreground",
-  closed: "bg-secondary text-secondary-foreground",
-  cancelled: "bg-secondary text-secondary-foreground",
-  on_hold: "bg-secondary text-secondary-foreground",
-  approved: "bg-secondary text-secondary-foreground",
-  // CTO asks file lines
-  needs_you: "bg-destructive text-background",
-  answered: "bg-secondary text-secondary-foreground",
+// The badge of each type: [badge, dot]. `error` is solid and `scheduler` an outline, both with no dot.
+const BADGE: Record<LogType, [string, string | null]> = {
+  question: ["bg-amber-100 text-amber-800", "bg-amber-600"],
+  answer: ["bg-sky-100 text-sky-800", "bg-sky-600"],
+  planning: ["bg-muted text-neutral-700", "bg-neutral-500"],
+  running: ["bg-blue-100 text-blue-700", "bg-blue-600"],
+  verify: ["bg-teal-100 text-teal-700", "bg-teal-600"],
+  pr: ["bg-violet-100 text-violet-800", "bg-violet-600"],
+  done: ["bg-green-100 text-green-800", "bg-green-600"],
+  blocked: ["bg-red-100 text-red-700", "bg-red-600"],
+  error: ["bg-destructive text-white", null],
+  scheduler: ["border text-neutral-600", null],
 };
 
-type Row = Awaited<ReturnType<typeof getLog>>[number];
-
-// A red row: a blocker, a pause, a failure, or an open CTO ask.
-const isAlert = (e: Row) => e.stage === "blocked" || e.stage === "paused" || e.stage === "failed" || e.ask === "open";
-
-// A Log line with each GitHub PR URL shown as a #number link.
-function Event({ text }: { text: string }) {
-  const parts = text.split(/(https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+)/g);
-  return (
-    <>
-      {parts.map((part, i) =>
-        i % 2 ? (
-          <a key={i} href={part} target="_blank" rel="noreferrer" className="text-auto hover:underline">
-            #{part.split("/").at(-1)}
-          </a>
-        ) : (
-          part
-        ),
-      )}
-    </>
-  );
-}
-
-// A CTO ask's line opens the ask panel (as plain text: no link inside a link); other lines show PR links. A needs_you
-// line of an answered ask has the answer as a second, muted line; an old one (history) is muted.
-function Line({ e, ask, truncate }: { e: Row; ask: string | null; truncate?: boolean }) {
-  const text = ask ? (
-    <Link href={ask} scroll={false} prefetch={false} className="hover:underline">
-      {e.text}
-    </Link>
-  ) : (
-    <Event text={e.text} />
-  );
-  return (
-    <>
-      <span className={cn("block", truncate && "truncate", e.ask === "history" && "text-muted-foreground")}>{text}</span>
-      {e.answer && <span className={cn("block text-[13px] leading-4 text-muted-foreground", truncate && "truncate")}>{e.answer.text}</span>}
-    </>
+// A line with each GitHub PR URL as a #number link.
+function Text({ text }: { text: string }) {
+  return text.split(PR).map((part, i) =>
+    i % 2 ? (
+      <a key={i} href={part} target="_blank" rel="noreferrer" className="text-auto hover:underline">
+        #{part.split("/").at(-1)}
+      </a>
+    ) : (
+      part
+    ),
   );
 }
 
 export default async function LogPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  const sp = await searchParams;
-  const query = readQuery(sp);
-  const kind = (KINDS as string[]).includes(query.get("kind")) ? (query.get("kind") as LogKind) : "all";
+  const query = readQuery(await searchParams);
+  const kind = (LOG_KINDS as readonly string[]).includes(query.get("kind")) ? (query.get("kind") as LogKind) : "all";
   const now = new Date();
-  const [{ t, fmt }, lines, needsYou] = await Promise.all([
-    getI18n(),
-    getLog({ ...query, now, q: query.q, kind }),
-    getLog({ ...query, now, q: query.q, kind: "you" }),
-  ]);
-  const shown = lines.slice(0, LIMIT);
-  const openAsk = (ref: string | null) => (ref ? askHref("/log", sp, ref) : null);
-  const stage = (key: string) => {
-    const label = t(`log.stage.${key}`);
-    return label.startsWith("log.stage.") ? key : label;
-  };
-  // A CTO ask's needs_you line shows the state of its ask; every other line, its stage.
-  const stageBadge = (e: Row) => {
-    if (e.ask === "open") return <Badge className="bg-destructive text-background">{t("log.ask.open")}</Badge>;
-    if (e.ask === "answered")
-      return (
-        <Badge variant="secondary" className="bg-muted text-muted-foreground">
-          {e.answer?.at ? t("log.ask.answered", { time: fmt.time(e.answer.at) }) : t("log.stage.answered")}
-        </Badge>
-      );
-    if (e.ask === "history")
-      return (
-        <Badge variant="outline" className="text-muted-foreground">
-          {t("log.ask.history")}
-        </Badge>
-      );
-    const key = e.stage;
-    return key ? (
-      <Badge variant={STAGE_STYLE[key] ? "secondary" : "outline"} className={STAGE_STYLE[key]}>
-        {stage(key)}
-      </Badge>
-    ) : (
-      <span className="text-muted-foreground">—</span>
-    );
-  };
-
+  const [{ t, fmt }, rows, you] = await Promise.all([getI18n(), getLog({ days: query.days, now, q: query.q, kind }), getLog({ days: query.days, now, kind: "you" })]);
+  const shown = rows.slice(0, LIMIT);
   return (
-    <>
-      {/* Below md: search on its own row, then the chips with the live switch at the end. */}
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 md:flex md:flex-wrap md:justify-between">
-        <div className="contents md:flex md:flex-wrap md:items-center md:gap-3">
-          <QuerySearch value={query.q} placeholder={t("log.search")} className="col-span-2" />
-          <QuerySegments
-            param="kind"
-            value={kind}
-            fallback="all"
-            options={KINDS.map((k) => ({ value: k, label: k === "you" ? `${t("log.filter.you")} · ${needsYou.length}` : t(`log.filter.${k}`) }))}
-          />
+    <div className="flex min-w-0 flex-col gap-6">
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          <h1 className="text-[28px] leading-[34px] font-semibold tracking-[-0.02em] md:text-[30px] md:leading-9">{t("log.title")}</h1>
+          <p className="text-sm leading-5 text-muted-foreground">{t("log.summary", { n: fmt.number(rows.length), days: query.days })}</p>
         </div>
-        <div className="flex items-center gap-2 text-[13px] text-muted-foreground">
-          <LiveSwitch />
-          <span className="hidden md:inline">
-            · {t("log.source")} <code className="font-mono text-foreground">## Log</code> {t("log.sourceEnd")}
-          </span>
+        <div className="flex flex-wrap items-center gap-3">
+          {/* A native GET form: the other filters ride as hidden fields. */}
+          <form className="w-full md:w-72">
+            {query.days !== 14 && <input type="hidden" name="days" value={query.days} />}
+            {kind !== "all" && <input type="hidden" name="kind" value={kind} />}
+            <input
+              type="search"
+              name="q"
+              defaultValue={query.q}
+              placeholder={t("log.search")}
+              aria-label={t("log.search")}
+              className="h-9 w-full rounded-md border bg-background px-3 text-sm shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            />
+          </form>
+          <QuerySegments param="kind" value={kind} fallback="all" options={LOG_KINDS.map((k) => ({ value: k, label: k === "you" ? `${t("log.kind.you")} · ${you.length}` : t(`log.kind.${k}`) }))} />
         </div>
       </div>
-
-      <div className="flex flex-col overflow-hidden rounded-xl border shadow-xs md:hidden">
-        {shown.length === 0 && <p className="p-4 text-muted-foreground">{t("common.empty")}</p>}
-        {shown.map((e, i) => (
-          <div key={`${e.ticket}-${e.at.getTime()}-${i}`} className={cn("flex flex-col gap-1.5 border-b px-4 py-3 last:border-b-0", isAlert(e) && "bg-destructive/6")}>
-            <div className="flex items-center gap-2">
-              <span className="shrink-0 font-mono text-xs text-muted-foreground">{fmt.when(e.at, now)}</span>
-              <span className="min-w-0 flex-1 truncate">
-                <TicketLink id={e.ticket} url={e.url} />
-              </span>
-              {stageBadge(e)}
+      {shown.length ? (
+        <div className="flex flex-col border-b">
+          {shown.map((r, i) => (
+            <div key={`${r.at.getTime()}-${i}`} className={cn("flex flex-col gap-x-4 gap-y-1 border-t px-1 py-2.5 md:flex-row md:items-center", r.alert && "bg-destructive/6")}>
+              <div className="flex shrink-0 items-center gap-4">
+                <time dateTime={r.at.toISOString()} title={fmt.exact(r.at)} className="w-[92px] shrink-0 font-mono text-xs leading-5 text-muted-foreground">
+                  {fmt.when(r.at, now)}
+                </time>
+                <span className="w-[96px] shrink-0 truncate font-mono text-[13px] leading-5">
+                  {r.folder ? (
+                    <Link href={href(taskHref(r.folder), query)} prefetch={false} title={r.title ?? undefined} className="hover:underline">
+                      {r.ticket}
+                    </Link>
+                  ) : (
+                    <span className="text-muted-foreground">{t("log.scheduler")}</span>
+                  )}
+                </span>
+                <span className="w-[88px] shrink-0 truncate text-xs leading-5 text-muted-foreground" title={r.board ?? undefined}>
+                  {r.board ?? "—"}
+                </span>
+                <span className="flex w-[128px] shrink-0">
+                  {r.type ? (
+                    <span className={cn("flex h-[22px] items-center gap-1.5 rounded-md px-2 text-xs leading-4 font-medium whitespace-nowrap", BADGE[r.type][0])}>
+                      {BADGE[r.type][1] && <span className={cn("size-1.5 shrink-0 rounded-full", BADGE[r.type][1])} />}
+                      {t(`log.type.${r.type}`)}
+                    </span>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">—</span>
+                  )}
+                </span>
+              </div>
+              <p className={cn("min-w-0 text-sm leading-5 wrap-anywhere", r.type === "error" && "text-destructive")}>
+                <Text text={r.text} />
+              </p>
             </div>
-            <div className="flex flex-col gap-0.5 text-sm leading-normal wrap-anywhere">
-              <Line e={e} ask={openAsk(e.ref)} />
-            </div>
-            <span className="truncate text-xs text-muted-foreground">{e.cto || "—"}</span>
-          </div>
-        ))}
-      </div>
-
-      <div className="hidden overflow-hidden rounded-xl border shadow-xs md:block">
-        <Table>
-          <TableHeader className="bg-muted/60">
-            <TableRow className="h-10 hover:bg-transparent">
-              <TableHead className="w-36 pl-4">{t("log.col.time")}</TableHead>
-              <TableHead className="w-40">{t("log.col.cto")}</TableHead>
-              <TableHead className="w-44">{t("log.col.ticket")}</TableHead>
-              <TableHead className="w-36">{t("log.col.stage")}</TableHead>
-              <TableHead>{t("log.col.event")}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {shown.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={5} className="p-4 text-muted-foreground">
-                  {t("common.empty")}
-                </TableCell>
-              </TableRow>
-            )}
-            {shown.map((e, i) => (
-              <TableRow
-                key={`${e.ticket}-${e.at.getTime()}-${i}`}
-                className={cn("h-12", isAlert(e) && "bg-destructive/6 hover:bg-destructive/10")}
-              >
-                <TableCell className="pl-4 font-mono text-[13px] text-muted-foreground">{fmt.when(e.at, now)}</TableCell>
-                <TableCell>{e.cto || "—"}</TableCell>
-                <TableCell>
-                  <TicketLink id={e.ticket} url={e.url} />
-                </TableCell>
-                <TableCell>{stageBadge(e)}</TableCell>
-                <TableCell className="max-w-0" title={e.answer ? `${e.text}\n${e.answer.text}` : e.text}>
-                  <Line e={e} ask={openAsk(e.ref)} truncate />
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
-      {lines.length > LIMIT && <span className="text-sm text-muted-foreground">{t("log.more", { n: fmt.number(LIMIT), total: fmt.number(lines.length) })}</span>}
-      {query.get("ask") && <AskPanel askRef={query.get("ask")} />}
-    </>
+          ))}
+        </div>
+      ) : (
+        <p className="text-sm text-muted-foreground">{t("log.empty")}</p>
+      )}
+      {rows.length > LIMIT && <p className="text-sm text-muted-foreground">{t("log.more", { n: fmt.number(LIMIT), total: fmt.number(rows.length) })}</p>}
+    </div>
   );
 }

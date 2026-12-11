@@ -1,11 +1,23 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { Geist, Geist_Mono } from "next/font/google";
 import { AutoRefresh } from "@/components/auto-refresh";
-import { Header } from "@/components/header";
 import { I18nProvider } from "@/components/i18n-provider";
-import { getCtoSummary } from "@/lib/data";
+import { Sidebar, TabBar } from "@/components/sidebar";
+import { UnreadBadge } from "@/components/unread-badge";
+import { listBoards } from "@/lib/boards";
+import { accountBars } from "@/lib/chat-view";
+import { listChats } from "@/lib/chats";
 import { getI18n } from "@/lib/i18n/server";
+import { tailnetStatus } from "@/lib/tailnet";
+import { boardCounts } from "@/lib/task-view";
+import { listTasks } from "@/lib/tasks";
+import { readLimits } from "@/lib/usage-limits";
 import "./globals.css";
+
+// Every page reads this machine's live state (and the layout the trackers, through listTasks): none is rendered at
+// build time.
+export const dynamic = "force-dynamic";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
@@ -16,14 +28,20 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const [{ locale }, summary] = await Promise.all([getI18n(), getCtoSummary()]);
+  const [{ locale }, { tasks }, boards, chats, limits, tailnet] = await Promise.all([getI18n(), listTasks(), listBoards(), listChats(), readLimits(), tailnetStatus()]);
+  const unread = (
+    <Suspense fallback={null}>
+      <UnreadBadge />
+    </Suspense>
+  );
   return (
     <html lang={locale} className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
-      <body className="flex min-h-full flex-col bg-background text-foreground">
+      <body className="flex min-h-full bg-background text-foreground">
         <I18nProvider locale={locale}>
           <AutoRefresh>
-            <Header ctos={summary.names} withData={summary.withData} total={summary.total} />
-            <main className="mx-auto flex w-full max-w-[1440px] flex-col gap-3 p-4 md:gap-6 md:p-6">{children}</main>
+            <Sidebar boards={boardCounts(tasks, boards)} chats={chats.length} bars={accountBars(limits)} unread={unread} tailnet={tailnet?.self ?? null} />
+            <main className="flex w-full min-w-0 flex-col gap-[18px] px-5 pt-5 pb-24 md:gap-6 md:px-10 md:pt-7 md:pb-10">{children}</main>
+            <TabBar chats={chats.length} unread={unread} />
           </AutoRefresh>
         </I18nProvider>
       </body>
