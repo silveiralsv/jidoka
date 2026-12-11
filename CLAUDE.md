@@ -19,7 +19,7 @@ Use the fictional names already in the repository, the same name for the
 same thing everywhere:
 
 - company `acme`, GitHub org `example-org` or `acme-io`, ticket prefix `ACM`;
-- CTO repositories `app-alfa`, `app-beta`, `app-gama`;
+- repositories `app-alfa`, `app-beta`, `app-gama`;
 - user `Alex`, home `/Users/dev`, email `dev@example.com`;
 - services `mail-service`, `billing-service`; email vendors `MailRelay`,
   `SendHub`, `Herald`.
