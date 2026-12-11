@@ -111,6 +111,12 @@ describe("failover", () => {
     );
     expect(c.updateState).toHaveBeenCalledWith("/Users/dev/claude-workflows/ACM-1/state.md", { fields: { account: "claude-acme" }, log: "moved to account claude-acme: claude-acme2 hit its spend limit" }, c.now);
   });
+  it("gives the session's space its name again: the app closes a space with its last terminal", async () => {
+    const renameSpace = vi.fn(async () => {});
+    const { c } = ctx([term()], { listSpaces: async () => [{ id: "sp1", name: "ACM-1 fix the mail-service retry", tabs: [] }], renameSpace });
+    await failover(c);
+    expect(renameSpace).toHaveBeenCalledWith("sp1", "ACM-1 fix the mail-service retry");
+  });
   it("a session with no known transcript is not ended: it is marked stuck", async () => {
     const { c, calls } = ctx([term()], { sessionOfTerminal: async () => null });
     await failover(c);

@@ -17,7 +17,7 @@ import { cp, mkdir } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
 import type { Account } from "../lib/accounts";
 import { boardOf, type Board } from "../lib/boards";
-import { tabName, type openSession, type Role } from "../lib/herdr";
+import { tabName, type listSpaces, type openSession, type renameSpace, type Role } from "../lib/herdr";
 import { hc, isLocal } from "../lib/sources/herdr";
 import type { Run } from "../lib/sources/run";
 import type { State } from "../lib/sources/states";
@@ -86,6 +86,8 @@ export type FailoverCtx = {
   sessionOfTerminal: typeof sessionOfTerminal;
   sessionEnvFrom: (client: string) => Promise<Record<string, string[]>>;
   openSession: typeof openSession;
+  listSpaces?: typeof listSpaces; // with renameSpace: a space that held only this session keeps its name
+  renameSpace?: typeof renameSpace;
   copy?: (from: string, to: string) => Promise<void>; // the transcript file and its folder; default fs.cp
   sleep?: (ms: number) => Promise<void>;
   log?: (line: string) => void;
@@ -116,6 +118,9 @@ async function move(term: Terminal, to: string, ctx: FailoverCtx) {
   await copy(session.transcript, join(target.configDir, rel));
   await copy(session.transcript.slice(0, -6), join(target.configDir, rel.slice(0, -6))).catch(() => {}); // the subagents' folder, when there is one
 
+  // The app closes a space when its last terminal ends, and makes it again, unnamed, for the new session.
+  const spaceName = (await ctx.listSpaces?.().catch(() => []))?.find((x) => x.id === l["herdr.space"])?.name;
+
   // A name is unique among live terminals: the old one must end first.
   await ctx.run(hc(), ["kill", term.address]);
   const sleep = ctx.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
@@ -144,6 +149,7 @@ async function move(term: Terminal, to: string, ctx: FailoverCtx) {
     prompt: "",
     resume: session.session,
   });
+  if (spaceName) await ctx.renameSpace?.(l["herdr.space"], spaceName).catch(() => {});
   if (state) await ctx.updateState(join(ctx.workflows, state.folder, "state.md"), { fields: { account: to }, log: `moved to account ${to}: ${from} hit its spend limit` }, ctx.now).catch(() => {});
   ctx.log?.(`failover moved ${l.ticket} ${from} -> ${to} (${opened.address})`);
 }

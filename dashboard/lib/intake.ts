@@ -17,6 +17,7 @@ import {
   listSpaces,
   openSession,
   boardSpace,
+  moveSpace,
   openSpace,
   PLAN_TAB,
   readSpaces,
@@ -58,6 +59,7 @@ export type IntakeDeps = {
   listSpaces: typeof listSpaces;
   listBoards?: () => Promise<Board[]>; // left out: no boards, one space per work order
   openSpace: typeof openSpace;
+  moveSpace?: typeof moveSpace;
   openSession: typeof openSession;
   closeTab: typeof closeTab;
   sessionEnvFrom: (account: string) => Promise<Record<string, string[]>>;
@@ -81,6 +83,7 @@ export const intakeDeps = (): IntakeDeps & LinkDeps => ({
   listSpaces,
   listBoards,
   openSpace,
+  moveSpace,
   openSession,
   closeTab,
   sessionEnvFrom,

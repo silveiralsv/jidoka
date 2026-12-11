@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 import { listAccounts, repoAccounts } from "../lib/accounts";
 import { boardClientOf, boardOf, listBoards, type Board } from "../lib/boards";
 import { intakeRepo, readClientSettings, type ClientSettings } from "../lib/client-settings";
-import { closeTab, findSession, listSpaces, openSession, openSpace, type Role } from "../lib/herdr";
+import { closeTab, findSession, listSpaces, moveSpace, openSession, openSpace, renameSpace, type Role } from "../lib/herdr";
 import { intakeDeps, joinParent, planWorkOrder } from "../lib/intake";
 import { createLinear } from "../lib/linear";
 import { workflowsRoot } from "../lib/paths";
@@ -177,6 +177,7 @@ async function realCtx(dryRun: boolean, log: (line: string) => void): Promise<Ru
     findSession,
     listSpaces,
     openSpace,
+    moveSpace,
     openSession,
     closeTab,
     run: (cmd, args) => (cmd === "git" || cmd === "bash" ? slow : execRun)(cmd, args),
@@ -221,7 +222,7 @@ async function main(args: string[]) {
       for (const error of out.errors) console.log(JSON.stringify({ error }));
     } else {
       // A session stopped by its account's spend limit moves to the board's next account (runner/failover.ts).
-      await failover({ workflows: root, now: ctx.now, run: ctx.run, listBoards, readLimits, listAccounts, readStates, updateState, sessionOfTerminal, sessionEnvFrom, openSession, log }).catch((e) =>
+      await failover({ workflows: root, now: ctx.now, run: ctx.run, listBoards, readLimits, listAccounts, readStates, updateState, sessionOfTerminal, sessionEnvFrom, openSession, listSpaces, renameSpace, log }).catch((e) =>
         log(`error failover: ${firstLine(e)}`),
       );
     }

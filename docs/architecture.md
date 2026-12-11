@@ -117,16 +117,20 @@ The dashboard and the scheduler never call a model. Their only commands are
 
 ### Sessions
 
-A session that jidoka opens is a herdr-core terminal in a tab of its board's
-space: one space per board, for every Planner, Lead and chat of the board's
-accounts. An account in no board has one space per root work order.
+A session that jidoka opens is a herdr-core terminal in a tab of a Herdr
+space. A board has a head space, for its Planners and chats, and one space per
+ticket for its Lead, in the ticket's worktree: Herdr's sidebar lists a
+worktree's space under the first space on the repository's main checkout, so
+the tickets show under their board. An account in no board has one space per
+root work order.
 
 - labels: `herdr.space`, `role` (`planner`, `lead` or `chat`), `ticket`,
   `client`;
-- names: the space is the board's name (`Acme`); its first tab, `board`, is a
-  shell in the board's repository, so Herdr lists the space at the top level
-  and not under another space of that repository; then the tabs
-  `<TICKET> plano <short title>` and `<TICKET> <short title>`; with no board,
+- names: the head space is the board's name (`Acme`); its first tab, `board`,
+  is a shell in the board's repository, and a new head goes to the top of the
+  list, so the tickets' spaces are listed under it; a Planner's tab is
+  `<TICKET> plano <short title>`; a Lead's space is `<TICKET> <short title>`
+  and its tab `lead`; with no board,
   the space `<client> · <subject>` and the tabs `plano` and
   `<TICKET> <short title>`;
 - the terminal `plan-<ticket>` or `lead-<ticket>`;
@@ -179,8 +183,9 @@ The oldest work order starts first. To start a Lead, the scheduler:
 
 1. creates the worktree `<repo>-<ticket>` next to the repository (a detached
    checkout of the origin's default branch), or reuses it;
-2. opens the board's space, or reuses it (`.runner/spaces.json`); for a
-   client in no board, the root work order's space;
+2. opens the board's head space and the ticket's own space, or reuses them
+   (`.runner/spaces.json`); for a client in no board, the root work order's
+   space;
 3. writes `status: running`, `lead:` and `worktree:` to the state file;
 4. opens the Lead's session with its brief. When this fails, it sets the
    status back to `ready`.
@@ -257,7 +262,7 @@ shows. With no token, the session starts without the variable.
 | `<TICKET>/evidences/` | the evidence verifier | screenshots and logs |
 | `settings.json` | Configurações | `clients.<account>.{repos, maxParallel, autoIntake, onPrOpen.skill}` (an older `repos.<repo>.onPrOpen.skill` is read only) |
 | `.runner/lock` | the scheduler | the pid of the scheduler that runs |
-| `.runner/spaces.json` | the scheduler, "Planejar" | the Herdr space of each board (`board:<id>`), and of each root work order of an account in no board |
+| `.runner/spaces.json` | the scheduler, "Planejar" | the Herdr spaces: each board's head (`board:<id>`), each ticket's Lead space, and each root work order of an account in no board |
 | `.runner/runner.log` | the LaunchAgent | one line per action and per error |
 | `.usage/<account>/<session>.json` | the status line tap | the session's context, the account's 5-hour and week limits, the model and the folder |
 

@@ -21,9 +21,10 @@ export const reasonOf = (e: unknown) =>
     .replace(/\b([A-Z_][A-Z0-9_]*)=\S+/g, "$1=***")
     .trim();
 
-// <workflows>/.runner/spaces.json: the Herdr space sessions open in, by `board:<board id>` for the sessions of a
-// board's accounts (one space per board), else by root work order (an account in no board: one space per work order).
-// Written by the scheduler and by the dashboard.
+// <workflows>/.runner/spaces.json: the Herdr spaces jidoka opened. `board:<board id>`: the head space of a board, for
+// its Planners and chats. `<ticket>`: the space of that ticket's Lead, in its worktree (Herdr lists it under the head).
+// For an account in no board, `<root work order>`: the one space of its Planner and Leads. Written by the scheduler
+// and by the dashboard.
 // ponytail: read-modify-write; two processes that add an entry in the same instant can lose one (a lock file if it bites).
 const spacesFile = (workflows: string) => join(workflows, ".runner", "spaces.json");
 export async function readSpaces(workflows: string): Promise<Record<string, string>> {
@@ -44,6 +45,8 @@ export async function writeSpaces(workflows: string, map: Record<string, string>
 export const PLAN_TAB = "plano";
 // The first tab of a board's space: a shell in the board's repository.
 export const BOARD_TAB = "board";
+// The tab of a Lead in its ticket's own space.
+export const LEAD_TAB = "lead";
 
 // Trims, collapses whitespace and cuts at a word boundary to at most `max` characters, with no separator left at the end.
 function shorten(text: string, max: number) {
@@ -90,20 +93,26 @@ export const closeTab = async (tab: string) => {
 export const closeSpace = async (space: string) => {
   await act("space.close", { id: space, confirmed: "true" });
 };
+export const moveSpace = async (space: string, index: number) => {
+  await act("space.move", { id: space, index: String(index) });
+};
 export const renameSpace = async (space: string, name: string) => {
   await act("space.rename", { id: space, name });
 };
 
-// The one space of a board: every Planner, Lead and chat of its accounts opens there, each in its own tab. The space
-// spaces.json names while the app still has it, else an open space with the board's name (made by hand, or the file
-// was lost), else a new one in `folder`. A new space keeps its first tab, `board`, a shell in `folder`: Herdr's
-// sidebar reads a space's repository and branch from its first tab, and lists a space whose first tab is in a linked
-// worktree under another space of that repository. `placeholder` is always null (kept for the callers' shape).
+// The head space of a board: its Planners and chats open there, each in its own tab, and Herdr's sidebar lists the
+// spaces of its Leads under it. The sidebar reads a space's repository from its first tab, and lists a space whose
+// first tab is in a linked worktree under the FIRST space, in the list's order, that is on the repository's main
+// checkout. So a new head keeps its first tab, `board`, a shell in `folder` (the repository), and goes to the top of
+// the list. The space spaces.json names while the app still has it, else an open space with the board's name (made by
+// hand, or the file was lost), else a new one. `placeholder` is always null (kept for the callers' shape).
+// ponytail: one head per board, on the repository of its first session; the Leads of a board's other repositories are
+// listed under that repository's own first space, or alone. A head per board and repository if that bites.
 export async function boardSpace(
   workflows: string,
   board: { id: string; name: string },
   folder: string,
-  d: { listSpaces: typeof listSpaces; openSpace: typeof openSpace } = { listSpaces, openSpace },
+  d: { listSpaces: typeof listSpaces; openSpace: typeof openSpace; moveSpace?: typeof moveSpace } = { listSpaces, openSpace, moveSpace },
 ): Promise<{ space: string; placeholder: string | null }> {
   const key = `board:${board.id}`;
   const map = await readSpaces(workflows);
@@ -112,6 +121,8 @@ export async function boardSpace(
   const named = open.find((s) => s.name === board.name);
   const opened = named ? null : await d.openSpace({ name: board.name, folder, tab: BOARD_TAB });
   const space = named?.id ?? opened!.space;
+  // A space the sidebar could not move is only listed lower: the sessions still open.
+  if (opened) await d.moveSpace?.(space, 1).catch(() => {});
   await writeSpaces(workflows, { ...(await readSpaces(workflows)), [key]: space });
   return { space, placeholder: null };
 }
