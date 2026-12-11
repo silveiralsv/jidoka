@@ -208,7 +208,7 @@ async function main(args: string[]) {
       for (const error of out.errors) console.log(JSON.stringify({ error }));
     } else {
       // A session stopped by its account's spend limit moves to the board's next account (runner/failover.ts).
-      await failover({ workflows: root, now: ctx.now, run: ctx.run, listBoards, listAccounts, readStates, updateState, sessionOfTerminal, sessionEnvFrom, openSession, log }).catch((e) =>
+      await failover({ workflows: root, now: ctx.now, run: ctx.run, listBoards, readLimits, listAccounts, readStates, updateState, sessionOfTerminal, sessionEnvFrom, openSession, log }).catch((e) =>
         log(`error failover: ${firstLine(e)}`),
       );
     }

@@ -1,13 +1,18 @@
-// Account failover (board setting `accountFailover`, on unless false): a session that stops on its account's monthly
-// spend limit moves to the next account of its board, in the same space, with its whole conversation. Model-free: it
-// reads `hc get`, copies the transcript, and starts `claude --resume` on the other account.
+// Account failover (board setting `accountFailover`, on unless false): a session that stops on its account's limit
+// either waits or moves. Model-free: it reads `hc get` and the limits the status line writes, copies the transcript,
+// and starts `claude --resume` on the other account.
 //
-// A session moves once: the new terminal carries the label `moved`. `pending` until the session is ready, then one
-// message tells it to continue and the label becomes `done`. A moved session that hits the limit again stays where it
-// is (`stuck`): no move back. The 5-hour limit is not a reason to move: it resets by itself.
+// Claude Code shows the same "monthly spend limit" text for the 5-hour limit and for the week limit, so the text does
+// not say which one it is: the account's limits do.
+// - Week limit (week use at 100%): the session moves to the board's next account, in the same space, with its whole
+//   conversation, but only when that account has week limit left. A session moves once: the new terminal carries the
+//   label `moved`. `pending` until the session is ready, then one message tells it to continue and the label becomes
+//   `done`.
+// - Any other case (the 5-hour limit, or no account to move to): the session stays where it is. When the limit's
+//   reset time has passed, one message tells it to continue; the label `resumed` keeps it to one message per reset.
 //
 // Claude Code asks once, in the tab, whether a session of another account may continue ("This session belongs to
-// another account"). The scheduler presses no key there: the person answers, and the message goes after that.
+// another account"). The scheduler presses no key there, nor in the limit dialog: the person answers.
 import { cp, mkdir } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
 import type { Account } from "../lib/accounts";
@@ -17,7 +22,7 @@ import { hc, isLocal } from "../lib/sources/herdr";
 import type { Run } from "../lib/sources/run";
 import type { State } from "../lib/sources/states";
 import type { updateState } from "../lib/state-write";
-import type { sessionOfTerminal } from "../lib/usage-limits";
+import type { AccountLimits, sessionOfTerminal } from "../lib/usage-limits";
 
 export const SPEND_LIMIT = /monthly spend limit/i;
 export const CONTINUE =
@@ -32,13 +37,21 @@ export type Terminal = {
   status?: { state?: string; msg?: string } | null;
   foreground?: { argv?: string[] } | null;
 };
-export type Step = { type: "move"; term: Terminal; to: string } | { type: "nudge"; term: Terminal } | { type: "stuck"; term: Terminal };
+export const RESUME =
+  "The usage limit of this Claude account has reset. Messages and monitor events that arrived during the limit got no answer. Read the state file, handle any answer not yet processed, re-arm the PR watch if you had one, and continue from where you stopped.";
+export type Step =
+  | { type: "move"; term: Terminal; to: string }
+  | { type: "nudge"; term: Terminal }
+  | { type: "stuck"; term: Terminal }
+  | { type: "resume"; term: Terminal; key: string };
 
 const ROLES = new Set(["planner", "lead", "chat"]);
 const atLimit = (t: Terminal) => t.status?.state === "error" && SPEND_LIMIT.test(t.status.msg ?? "");
 
 // What to do with each live session. Pure.
-export function failoverSteps(terms: Terminal[], boards: Board[]): Step[] {
+export function failoverSteps(terms: Terminal[], boards: Board[], limits: AccountLimits[] = [], now = new Date()): Step[] {
+  const of = (account: string) => limits.find((x) => x.account === account);
+  const weekFull = (account: string) => (of(account)?.week?.used ?? 0) >= 100;
   return terms.flatMap((term): Step[] => {
     const l = term.labels ?? {};
     if (term.state !== "live" || !l.ticket || !l.client || !ROLES.has(l.role)) return [];
@@ -46,11 +59,18 @@ export function failoverSteps(terms: Terminal[], boards: Board[]): Step[] {
       if (atLimit(term)) return [{ type: "stuck", term }];
       return term.status?.state === "idle" || term.status?.state === "done" ? [{ type: "nudge", term }] : [];
     }
-    if (l.moved || !atLimit(term)) return [];
+    if (!atLimit(term)) return [];
     const board = boardOf(l.client, boards);
-    if (!board?.accountFailover) return [];
-    const to = board.accounts[(board.accounts.indexOf(l.client) + 1) % board.accounts.length];
-    return to === l.client ? [] : [{ type: "move", term, to }];
+    if (!l.moved && board?.accountFailover && weekFull(l.client)) {
+      const to = board.accounts[(board.accounts.indexOf(l.client) + 1) % board.accounts.length];
+      if (to !== l.client && !weekFull(to)) return [{ type: "move", term, to }];
+    }
+    // The session waits for the reset of the limit that stopped it: the week when it is full, else the 5 hours.
+    const mine = of(l.client);
+    const until = (weekFull(l.client) ? mine?.week?.resetsAt : mine?.fiveHour?.resetsAt) ?? null;
+    if (until && until > now) return [];
+    const key = String(until?.getTime() ?? 0);
+    return l.resumed === key ? [] : [{ type: "resume", term, key }];
   });
 }
 
@@ -59,6 +79,7 @@ export type FailoverCtx = {
   now: Date;
   run: Run;
   listBoards: () => Promise<Board[]>;
+  readLimits: (now?: Date) => Promise<AccountLimits[]>;
   listAccounts: () => Promise<Account[]>;
   readStates: () => Promise<State[]>;
   updateState: typeof updateState;
@@ -130,14 +151,13 @@ async function move(term: Terminal, to: string, ctx: FailoverCtx) {
 const setLabel = (ctx: FailoverCtx, address: string, value: string) => ctx.run(hc(), ["label", address, `moved=${value}`]);
 
 // One pass: every live local session, each step on its own; an error is one log line. A session that cannot move gets
-// `moved=stuck`, so the next pass does not try again.
+// `moved=stuck`, so the next pass does not try to move it again; it still continues after its limit resets.
 export async function failover(ctx: FailoverCtx): Promise<Step[]> {
   const boards = await ctx.listBoards();
-  if (!boards.some((b) => b.accountFailover && b.accounts.length > 1)) return [];
-  const ls = JSON.parse(await ctx.run(hc(), ["ls", "--json"])) as { terminals?: { address: string; state?: string }[] };
+    const ls = JSON.parse(await ctx.run(hc(), ["ls", "--json"])) as { terminals?: { address: string; state?: string }[] };
   const live = (ls.terminals ?? []).filter((t) => t.state === "live" && isLocal(t.address));
   const terms = await Promise.all(live.map(async (t) => ({ ...(JSON.parse(await ctx.run(hc(), ["get", t.address, "--json"])) as Terminal), address: t.address })));
-  const steps = failoverSteps(terms, boards);
+  const steps = failoverSteps(terms, boards, await ctx.readLimits(ctx.now), ctx.now);
   for (const s of steps) {
     const ticket = s.term.labels!.ticket;
     try {
@@ -146,6 +166,10 @@ export async function failover(ctx: FailoverCtx): Promise<Step[]> {
         await ctx.run(hc(), ["send", "--", s.term.address, CONTINUE]);
         await setLabel(ctx, s.term.address, "done");
         ctx.log?.(`failover continued ${ticket}`);
+      } else if (s.type === "resume") {
+        await ctx.run(hc(), ["send", "--", s.term.address, RESUME]);
+        await ctx.run(hc(), ["label", s.term.address, `resumed=${s.key}`]);
+        ctx.log?.(`failover resumed ${ticket}: the limit of ${s.term.labels!.client} reset`);
       } else {
         await setLabel(ctx, s.term.address, "stuck");
         ctx.log?.(`failover stuck ${ticket}: the other account is at its limit too`);

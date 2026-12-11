@@ -1,7 +1,8 @@
 // Account failover (runner/failover.ts): which sessions move, where to, and that a session moves once.
 import { describe, expect, it, vi } from "vitest";
 import type { Board } from "../lib/boards";
-import { CONTINUE, failover, failoverSteps, type FailoverCtx, type Terminal } from "../runner/failover";
+import type { AccountLimits } from "../lib/usage-limits";
+import { CONTINUE, failover, failoverSteps, RESUME, type FailoverCtx, type Terminal } from "../runner/failover";
 
 const board = (over: Partial<Board> = {}): Board => ({
   id: "acme", name: "Acme", accounts: ["claude-acme", "claude-acme2"], autoIntake: false, accountFailover: true, maxParallel: 3, onPrOpen: null, repos: {}, defaultRepos: [], ...over,
@@ -13,24 +14,53 @@ const term = (over: Partial<Terminal> = {}, labels: Record<string, string> = {})
   foreground: { argv: ["claude", "--dangerously-skip-permissions", "--effort", "high", "You are the Lead"] }, ...over,
 });
 
+const NOW = new Date("2026-12-10T12:00:00Z");
+const LATER = new Date("2026-12-10T15:00:00Z");
+const BEFORE = new Date("2026-12-10T11:00:00Z");
+const limits = (account: string, week: number, fiveHour = 100, fiveReset = LATER, weekReset = new Date("2026-12-13T12:00:00Z")): AccountLimits => ({
+  account, week: { used: week, resetsAt: weekReset }, fiveHour: { used: fiveHour, resetsAt: fiveReset }, at: NOW, stale: false,
+});
+// The session's account (claude-acme2) is at its week limit; the other account has week limit left.
+const WEEK_FULL = [limits("claude-acme", 40), limits("claude-acme2", 100)];
+
 describe("failoverSteps", () => {
-  it("moves a session at the monthly limit to the board's next account, around the end of the list", () => {
-    expect(failoverSteps([term()], [board()])).toEqual([{ type: "move", term: term(), to: "claude-acme" }]);
-    expect(failoverSteps([term({}, { client: "claude-acme" })], [board()])[0]).toMatchObject({ to: "claude-acme2" });
+  const steps = (t: Terminal, b: Board[] = [board()], l: AccountLimits[] = WEEK_FULL) => failoverSteps([t], b, l, NOW);
+  it("moves a session at the week limit to the board's next account, around the end of the list", () => {
+    expect(steps(term())).toEqual([{ type: "move", term: term(), to: "claude-acme" }]);
+    expect(steps(term({}, { client: "claude-acme" }), [board()], [limits("claude-acme", 100), limits("claude-acme2", 0)])[0]).toMatchObject({ type: "move", to: "claude-acme2" });
   });
-  it("moves nothing: one account, setting off, no board, another error, the 5-hour limit, a session moved before", () => {
-    const none = (t: Terminal, b: Board[]) => expect(failoverSteps([t], b)).toEqual([]);
+  it("the 5-hour limit moves nothing, even with the spend limit text: the session waits for the reset", () => {
+    const five = [limits("claude-acme", 40), limits("claude-acme2", 57)];
+    expect(steps(term(), [board()], five)).toEqual([]);
+    expect(steps(term({ status: { state: "error", msg: "You've hit your org's monthly spend limit · your 5-hour limit resets 1:30pm" } }), [board()], five)).toEqual([]);
+  });
+  it("moves nothing to an account that is at its week limit too: the session waits for its own reset", () => {
+    expect(steps(term(), [board()], [limits("claude-acme", 100), limits("claude-acme2", 100)])).toEqual([]);
+  });
+  it("continues a waiting session once its limit has reset, one message per reset", () => {
+    const reset = [limits("claude-acme", 40), limits("claude-acme2", 57, 0, BEFORE)];
+    const key = String(BEFORE.getTime());
+    expect(steps(term(), [board()], reset)).toEqual([{ type: "resume", term: term(), key }]);
+    expect(steps(term({}, { resumed: key }), [board()], reset)).toEqual([]);
+    expect(steps(term({}, { moved: "done" }), [board()], reset).map((s) => s.type)).toEqual(["resume"]);
+    expect(steps(term({}, { moved: "stuck" }), [board({ accounts: ["claude-acme2"] })], reset).map((s) => s.type)).toEqual(["resume"]);
+    expect(steps(term(), [board({ accountFailover: false })], reset).map((s) => s.type)).toEqual(["resume"]);
+    expect(steps(term(), [board()], []).map((s) => s.type)).toEqual(["resume"]); // limits unknown: one message
+    expect(steps(term({}, { resumed: "0" }), [board()], [])).toEqual([]);
+  });
+  it("moves nothing: one account, setting off, no board, another error, a session moved before", () => {
+    const none = (t: Terminal, b: Board[]) => expect(steps(t, b).filter((s) => s.type === "move")).toEqual([]);
     none(term(), [board({ accounts: ["claude-acme2"] })]);
     none(term(), [board({ accountFailover: false })]);
     none(term(), []);
-    none(term({ status: { state: "error", msg: "API Error: 500" } }), [board()]);
-    none(term({ status: { state: "error", msg: "You've hit your 5-hour limit · resets 10pm" } }), [board()]);
     none(term({}, { moved: "done" }), [board()]);
     none(term({}, { moved: "stuck" }), [board()]);
-    none(term({ state: "finished" }), [board()]);
+    expect(steps(term({ status: { state: "error", msg: "API Error: 500" } }))).toEqual([]);
+    expect(steps(term({ state: "finished" }))).toEqual([]);
+    expect(steps(term({ status: { state: "blocked", msg: "dialog open" } }))).toEqual([]);
   });
   it("a moved session: continue once it is ready, wait while its dialog is open, stuck when the limit hits again", () => {
-    const pending = (status: Terminal["status"]) => failoverSteps([term({ status }, { moved: "pending" })], [board()]).map((s) => s.type);
+    const pending = (status: Terminal["status"]) => steps(term({ status }, { moved: "pending" })).map((s) => s.type);
     expect(pending({ state: "idle" })).toEqual(["nudge"]);
     expect(pending({ state: "blocked", msg: "dialog open" })).toEqual([]);
     expect(pending({ state: "working" })).toEqual([]);
@@ -53,6 +83,7 @@ describe("failover", () => {
         return "{}";
       },
       listBoards: async () => [board()],
+      readLimits: async () => WEEK_FULL,
       listAccounts: async () => [
         { name: "claude-acme", configDir: "/Users/dev/.claude-acme", default: false },
         { name: "claude-acme2", configDir: "/Users/dev/.claude-acme2", default: false },
@@ -93,9 +124,11 @@ describe("failover", () => {
     expect(calls).toContainEqual(["send", "--", "t1", CONTINUE]);
     expect(calls).toContainEqual(["label", "t1", "moved=done"]);
   });
-  it("reads no terminal when no board has two accounts", async () => {
-    const { c, calls } = ctx([term()], { listBoards: async () => [board({ accounts: ["claude-acme2"] })] });
+  it("tells a session whose 5-hour limit reset to continue, and labels the reset", async () => {
+    const { c, calls } = ctx([term()], { readLimits: async () => [limits("claude-acme", 40), limits("claude-acme2", 57, 0, BEFORE)] });
     await failover(c);
-    expect(calls).toEqual([]);
+    expect(calls).toContainEqual(["send", "--", "t1", RESUME]);
+    expect(calls).toContainEqual(["label", "t1", `resumed=${BEFORE.getTime()}`]);
+    expect(calls.some((a) => a[0] === "kill")).toBe(false);
   });
 });
