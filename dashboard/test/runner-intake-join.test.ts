@@ -36,6 +36,7 @@ const issue = (identifier: string, o: { parent?: string | null; project?: string
   project: o.project ?? null,
   parent: o.parent ?? null,
   updatedAt: new Date("2026-12-07T12:00:00Z"),
+  priority: null,
 });
 const story = (id: number, o: { parent?: string | null; epic?: string | null } = {}) => ({
   identifier: `sc-${id}`,

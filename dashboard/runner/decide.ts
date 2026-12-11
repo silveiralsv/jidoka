@@ -21,6 +21,8 @@ export type Input = {
   weekUsed: (client: string) => number | null; // the account's week use in %, null when unknown
   // The group whose maxParallel a client's Leads share (the accounts of one board); default: each client its own.
   groupOf?: (client: string) => string;
+  // The ticket's priority in its tracker, 1 the most urgent; null or left out: none, after every ticket that has one.
+  priority?: (ticket: string) => number | null;
 };
 
 // A Planner runs while its work order is in one of these.
@@ -90,11 +92,12 @@ export function decide(input: Input): { actions: Action[]; waiting: Waiting[] } 
     if (client) used.set(groupOf(client), (used.get(groupOf(client)) ?? 0) + 1);
   }
 
-  // Work orders to start, oldest first.
+  // Work orders to start: the highest priority first, then the oldest.
+  const rank = (s: State) => input.priority?.(s.ticket) ?? Infinity;
   const runningParents = new Set<string>();
   const candidates = states
     .filter((s) => s.kind === "work_order" && (s.shape === "single" || s.shape === "child") && s.status === "ready" && !leads.has(s.ticket))
-    .sort(byAge);
+    .sort((a, b) => (rank(a) === rank(b) ? 0 : rank(a) - rank(b)) || byAge(a, b));
   for (const s of candidates) {
     const parent = s.shape === "child" && s.parent ? byTicket.get(s.parent) : undefined;
     if (parent && FINISHED.has(parent.status)) continue;

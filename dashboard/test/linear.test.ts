@@ -29,7 +29,7 @@ const Q_NOTIFICATIONS = `query Notifications($first: Int!, $after: String) {
 const Q_MY_TODO = `query MyTodo($first: Int!, $after: String) {
   issues(first: $first, after: $after, orderBy: updatedAt,
     filter: { assignee: { isMe: { eq: true } }, state: { type: { eq: "unstarted" } } }) {
-    nodes { id identifier title url createdAt updatedAt state { name type } team { key } project { name } parent { identifier } }
+    nodes { id identifier title url priority createdAt updatedAt state { name type } team { key } project { name } parent { identifier } }
     pageInfo { hasNextPage endCursor }
   }
 }`;
@@ -357,8 +357,8 @@ describe("myTodo", () => {
     expect(body.variables?.first).toBe(50);
     expect(body.variables?.after ?? null).toBeNull();
     expect(list).toEqual([
-      { id: "i-3", identifier: "ACM-3", title: "Ticket 3", url: "https://linear.app/acme/issue/ACM-3/ticket-3", team: "ACM", project: "Quotes redesign", parent: "ACM-1", updatedAt: new Date("2026-12-06T12:00:00.000Z") },
-      { id: "i-4", identifier: "ACM-4", title: "Ticket 4", url: "https://linear.app/acme/issue/ACM-4/ticket-4", team: "ACM", project: null, parent: null, updatedAt: new Date("2026-12-06T12:00:00.000Z") },
+      { id: "i-3", identifier: "ACM-3", title: "Ticket 3", url: "https://linear.app/acme/issue/ACM-3/ticket-3", team: "ACM", project: "Quotes redesign", parent: "ACM-1", updatedAt: new Date("2026-12-06T12:00:00.000Z"), priority: null },
+      { id: "i-4", identifier: "ACM-4", title: "Ticket 4", url: "https://linear.app/acme/issue/ACM-4/ticket-4", team: "ACM", project: null, parent: null, updatedAt: new Date("2026-12-06T12:00:00.000Z"), priority: null },
     ]);
   });
 

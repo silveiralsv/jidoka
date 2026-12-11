@@ -62,6 +62,7 @@ const issue = (identifier: string): TodoIssue => ({
   project: null,
   parent: null,
   updatedAt: new Date("2026-12-08T12:00:00Z"),
+  priority: null,
 });
 
 function watchDeps(extra: Record<string, unknown> = {}) {

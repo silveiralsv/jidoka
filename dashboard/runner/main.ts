@@ -30,12 +30,14 @@ import { readLimits, sessionOfTerminal, weekUsedOf } from "../lib/usage-limits";
 import { apply, type ApplyCtx } from "./apply";
 import { decide, type Action, type Input, type Waiting } from "./decide";
 import { failover } from "./failover";
+import { readPriorities } from "./priorities";
 import { watchIntake } from "./intake";
 
 export type RunCtx = ApplyCtx & {
   maxParallel: (group: string) => number;
   weekUsed: (client: string) => number | null;
   groupOf?: (client: string) => string; // decide's grouping: the accounts of one board share its maxParallel
+  priority?: (ticket: string) => number | null; // the ticket's priority in its tracker (runner/priorities.ts)
   dryRun?: boolean;
   log?: (line: string) => void; // one line per applied action and per error
 };
@@ -77,7 +79,7 @@ export async function runOnce(ctx: RunCtx): Promise<{ actions: Action[]; waiting
     if (s.status === "done" && s.pr && leads.has(s.ticket))
       prs[s.ticket] = await ctx.run("gh", ["pr", "view", s.pr, "--json", "state", "-q", ".state"]).then((o) => o.trim(), () => "");
 
-  const out = decide({ states, sessions, prs, clientOf: ctx.clientOf, groupOf: ctx.groupOf, maxParallel: ctx.maxParallel, weekUsed: ctx.weekUsed });
+  const out = decide({ states, sessions, prs, clientOf: ctx.clientOf, groupOf: ctx.groupOf, maxParallel: ctx.maxParallel, weekUsed: ctx.weekUsed, priority: ctx.priority });
   if (ctx.dryRun) return { ...out, errors: [] };
 
   const errors: string[] = [];
@@ -199,8 +201,18 @@ async function main(args: string[]) {
   }
 
   let lastIntake: number | null = null;
+  // The tickets' priorities, asked from the trackers as often as the intake watch; the last answer serves in between.
+  let lastPriorities: number | null = null;
+  let priority: (ticket: string) => number | null = () => null;
   const pass = async () => {
-    const ctx = await realCtx(dryRun, log);
+    if (dueIntake(lastPriorities, Date.now())) {
+      lastPriorities = Date.now();
+      priority = await readPriorities({ listBoards, listAccounts, boardToken, linearToken, shortcutToken, createLinear, createShortcut }).catch((e) => {
+        log(`error priorities: ${firstLine(e)}`);
+        return priority;
+      });
+    }
+    const ctx = { ...(await realCtx(dryRun, log)), priority };
     const out = await runOnce(ctx);
     if (dryRun) {
       for (const action of out.actions) console.log(JSON.stringify({ action }));

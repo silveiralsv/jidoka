@@ -28,7 +28,7 @@ const norm = (q: string) =>
 const Q_MY_TODO = `query MyTodo($first: Int!, $after: String) {
   issues(first: $first, after: $after, orderBy: updatedAt,
     filter: { assignee: { isMe: { eq: true } }, state: { type: { eq: "unstarted" } } }) {
-    nodes { id identifier title url createdAt updatedAt state { name type } team { key } project { name } parent { identifier } }
+    nodes { id identifier title url priority createdAt updatedAt state { name type } team { key } project { name } parent { identifier } }
     pageInfo { hasNextPage endCursor }
   }
 }`;
@@ -56,7 +56,7 @@ describe("B2 safety net: Linear myTodo with the new now option", () => {
     expect(norm(body.query)).toBe(norm(Q_MY_TODO));
     expect(body.variables).toEqual({ first: 50, after: null });
     expect(out).toEqual([
-      { id: "i-3", identifier: "ACM-3", title: "Ticket 3", url: node.url, team: "ACM", project: "Quotes redesign", parent: "ACM-1", updatedAt: new Date("2026-10-01T12:00:00.000Z") },
+      { id: "i-3", identifier: "ACM-3", title: "Ticket 3", url: node.url, team: "ACM", project: "Quotes redesign", parent: "ACM-1", updatedAt: new Date("2026-10-01T12:00:00.000Z"), priority: null },
     ]);
   });
 });
@@ -82,6 +82,6 @@ describe("B2 safety net: Shortcut myTodo with the new now option", () => {
     expect(String(f.mock.calls[0][0])).toBe("https://api.app.shortcut.com/api/v3/member");
     expect(String(f.mock.calls[1][0])).toBe("https://api.app.shortcut.com/api/v3/stories/search");
     expect(JSON.parse(String(f.mock.calls[1][1]!.body))).toEqual({ owner_ids: ["m-1"], workflow_state_types: ["unstarted"], archived: false });
-    expect(out).toEqual([{ identifier: "sc-101", title: "Fix the login", url: s.app_url, updatedAt: new Date("2026-09-01T12:00:00Z"), epic: "sc-epic-7", parent: null }]);
+    expect(out).toEqual([{ identifier: "sc-101", title: "Fix the login", url: s.app_url, updatedAt: new Date("2026-09-01T12:00:00Z"), epic: "sc-epic-7", parent: null, priority: null }]);
   });
 });

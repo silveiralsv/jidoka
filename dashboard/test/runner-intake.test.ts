@@ -37,6 +37,7 @@ const issue = (identifier: string, title = `Work on ${identifier}`): TodoIssue =
   project: null,
   parent: null,
   updatedAt: new Date("2026-12-07T12:00:00Z"),
+  priority: null,
 });
 
 function settings(clients: Record<string, unknown>) {
@@ -142,6 +143,14 @@ describe("watchIntake", () => {
     expect((await watch(d)).planned).toEqual([]);
     const all = planned(d).map((p) => p.ticket);
     expect(all).toEqual(["ACM-7201", "ACM-7202", "ACM-7203", "ACM-7204", "ACM-7205"]);
+  });
+
+  it("the highest priority gets the 3 plans first; a ticket with no priority comes last; ties keep myTodo's order", async () => {
+    const pri: Record<string, number | null> = { "ACM-7301": null, "ACM-7302": 3, "ACM-7303": 1, "ACM-7304": 3, "ACM-7305": 2 };
+    const d = deps({ [TOKEN_ACME]: Object.keys(pri).map((t) => ({ ...issue(t), priority: pri[t] })) });
+
+    expect((await watch(d)).planned).toEqual(["ACM-7303", "ACM-7305", "ACM-7302"]);
+    expect((await watch(d)).planned).toEqual(["ACM-7304", "ACM-7301"]);
   });
 
   it("the cap of 3 is per account: two accounts with auto intake can each start 3", async () => {

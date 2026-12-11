@@ -23,7 +23,7 @@ const Q_NOTIFICATIONS = `query Notifications($first: Int!, $after: String) {
 const Q_MY_TODO = `query MyTodo($first: Int!, $after: String) {
   issues(first: $first, after: $after, orderBy: updatedAt,
     filter: { assignee: { isMe: { eq: true } }, state: { type: { eq: "unstarted" } } }) {
-    nodes { id identifier title url createdAt updatedAt state { name type } team { key } project { name } parent { identifier } }
+    nodes { id identifier title url priority createdAt updatedAt state { name type } team { key } project { name } parent { identifier } }
     pageInfo { hasNextPage endCursor }
   }
 }`;
@@ -36,7 +36,7 @@ const qMyTasks = (doneSince: string) => `query MyTasks($first: Int!, $after: Str
       { state: { type: { in: ["triage", "backlog", "unstarted", "started"] } } },
       { state: { type: { eq: "completed" } }, updatedAt: { gte: ${JSON.stringify(doneSince)} } }
     ] }) {
-    nodes { id identifier title url updatedAt state { name type } team { key } project { name } parent { identifier } }
+    nodes { id identifier title url priority updatedAt state { name type } team { key } project { name } parent { identifier } }
     pageInfo { hasNextPage endCursor }
   }
 }`;
@@ -73,7 +73,8 @@ export type Notification = {
   url: string | null;
   comment: string | null; // at most 280 characters, then …
 };
-export type TodoIssue = { id: string; identifier: string; title: string; url: string; team: string; project: string | null; parent: string | null; updatedAt: Date };
+// `priority`: Linear's own, 1 urgent, 2 high, 3 medium, 4 low; null for "no priority" (Linear's 0).
+export type TodoIssue = { id: string; identifier: string; title: string; url: string; team: string; project: string | null; parent: string | null; updatedAt: Date; priority: number | null };
 export type LinearTask = Omit<TodoIssue, "updatedAt"> & { state: "backlog" | "todo" | "started" | "done"; stateName: string; updatedAt: Date };
 export type LinearRef = { kind: "issue"; workspace: string; identifier: string } | { kind: "project"; workspace: string; segment: string };
 export type Resolved =
@@ -100,7 +101,7 @@ type NotificationNode = {
   comment?: { body: string } | null;
   projectUpdate?: { body: string } | null;
 };
-type IssueNode = { id: string; identifier: string; title: string; url: string; updatedAt: string; team: { key: string }; project: Named; parent: { identifier: string } | null };
+type IssueNode = { id: string; identifier: string; title: string; url: string; updatedAt: string; priority?: number | null; team: { key: string }; project: Named; parent: { identifier: string } | null };
 type TaskNode = IssueNode & { state: { name: string; type: string } };
 
 // The task state of a Linear state type; canceled and duplicate are none.
@@ -216,6 +217,7 @@ export function createLinear(o: { token: string; fetch?: typeof fetch; now?: () 
     project: i.project?.name ?? null,
     parent: i.parent?.identifier ?? null,
     updatedAt: new Date(i.updatedAt),
+    priority: i.priority && i.priority >= 1 && i.priority <= 4 ? i.priority : null,
   });
 
   return {

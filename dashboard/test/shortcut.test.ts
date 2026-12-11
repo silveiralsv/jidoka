@@ -197,8 +197,8 @@ describe("myTodo", () => {
 
       expect(out).toEqual([
         // F2 (JIDOKA-FLUXO): each item also has epic and parent, null here
-        { identifier: "sc-101", title: "Fix the login", url: a.app_url, updatedAt: new Date("2026-12-07T12:00:00Z"), epic: null, parent: null },
-        { identifier: "sc-102", title: "Export contracts as PDF", url: b.app_url, updatedAt: new Date("2026-12-06T09:30:00Z"), epic: null, parent: null },
+        { identifier: "sc-101", title: "Fix the login", url: a.app_url, updatedAt: new Date("2026-12-07T12:00:00Z"), epic: null, parent: null, priority: null },
+        { identifier: "sc-102", title: "Export contracts as PDF", url: b.app_url, updatedAt: new Date("2026-12-06T09:30:00Z"), epic: null, parent: null, priority: null },
       ]);
     });
 

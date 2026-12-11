@@ -17,7 +17,9 @@ export class ShortcutError extends Error {
 }
 
 export type Member = { id: string; name: string; workspace: { name: string; urlKey: string } };
-export type TodoStory = { identifier: string; title: string; url: string; updatedAt: Date | null; epic: string | null; parent: string | null };
+// `priority`: the value of the workspace's "Priority" custom field, 1 for its first value (Highest) and up; null when
+// the story has none or the workspace has no such field.
+export type TodoStory = { identifier: string; title: string; url: string; updatedAt: Date | null; epic: string | null; parent: string | null; priority: number | null };
 export type ShortcutTask = TodoStory & { state: "backlog" | "todo" | "started" | "done"; stateName: string | null };
 export type ShortcutRef = { kind: "story" | "epic"; workspace: string; id: string };
 export type Resolved =
@@ -33,11 +35,13 @@ type Story = {
   epic_id?: number | null;
   parent_story_id?: number | null;
   workflow_state_id?: number;
+  custom_fields?: { field_id: string; value_id: string }[];
   started?: boolean;
   completed?: boolean;
 };
 type Epic = { id: number; name: string; app_url: string };
 type Workflow = { states: { id: number; name: string; type: string }[] };
+type CustomField = { canonical_name?: string | null; name: string; values?: { id: string; position: number }[] };
 
 // The task state of a workflow state type (compared lowercase).
 const STATE: Record<string, ShortcutTask["state"]> = { backlog: "backlog", unstarted: "todo", started: "started", done: "done" };
@@ -120,6 +124,19 @@ export function createShortcut(o: { token: string; fetch?: typeof fetch; now?: (
         throw e;
       }));
 
+  // The rank of each value of the "Priority" custom field by its id, asked once per client, and only when a story carries a custom
+  // field. A workspace without the field, or a failed ask, gives no priorities: the stories still list.
+  let ranks: Promise<Map<string, number>> | undefined;
+  const priorities = () =>
+    (ranks ??= call<CustomField[]>("GET", "custom-fields")
+      .then((fields) => {
+        const f = fields.find((x) => x.canonical_name === "priority") ?? fields.find((x) => x.name.toLowerCase() === "priority");
+        return new Map((f?.values ?? []).map((v) => [v.id, v.position + 1] as const));
+      })
+      .catch(() => new Map<string, number>()));
+  const ranksFor = async (stories: Story[]) => (stories.some((s) => s.custom_fields?.length) ? priorities() : new Map<string, number>());
+  const priorityOf = (s: Story, rank: Map<string, number>) => s.custom_fields?.map((c) => rank.get(c.value_id)).find((r) => r !== undefined) ?? null;
+
   return {
     member,
 
@@ -127,7 +144,8 @@ export function createShortcut(o: { token: string; fetch?: typeof fetch; now?: (
     async myTodo(): Promise<TodoStory[]> {
       const { id } = await member();
       const stories = await call<Story[]>("POST", "stories/search", { owner_ids: [id], workflow_state_types: ["unstarted"], archived: false });
-      return stories.filter((s) => !s.archived).map((s) => ({ ...ticket(s), updatedAt: s.updated_at ? new Date(s.updated_at) : null, ...parents(s) }));
+      const rank = await ranksFor(stories);
+      return stories.filter((s) => !s.archived).map((s) => ({ ...ticket(s), updatedAt: s.updated_at ? new Date(s.updated_at) : null, ...parents(s), priority: priorityOf(s, rank) }));
     },
 
     // Every story the token's member owns (RF1), in the API's order: one search for the four state types, not archived.
@@ -136,12 +154,13 @@ export function createShortcut(o: { token: string; fetch?: typeof fetch; now?: (
     async myTasks({ doneSince = new Date(now() - 14 * DAY) }: { doneSince?: Date } = {}): Promise<ShortcutTask[]> {
       const [{ id }, states] = await Promise.all([member(), workflowStates()]);
       const stories = await call<Story[]>("POST", "stories/search", { owner_ids: [id], workflow_state_types: ["backlog", "unstarted", "started", "done"], archived: false });
+      const rank = await ranksFor(stories);
       return stories.flatMap((s) => {
         const known = s.workflow_state_id === undefined ? undefined : states.get(s.workflow_state_id);
         const state = known?.state ?? (s.completed ? "done" : s.started ? "started" : "todo");
         const updatedAt = s.updated_at ? new Date(s.updated_at) : null;
         if (s.archived || (state === "done" && !(updatedAt && updatedAt >= doneSince))) return [];
-        return [{ ...ticket(s), updatedAt, ...parents(s), state, stateName: known?.name ?? null }];
+        return [{ ...ticket(s), updatedAt, ...parents(s), priority: priorityOf(s, rank), state, stateName: known?.name ?? null }];
       });
     },
 
