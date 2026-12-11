@@ -173,6 +173,7 @@ async function realCtx(dryRun: boolean, log: (line: string) => void): Promise<Ru
     postPrSkill,
     sessionEnvFrom,
     listAccounts,
+    boardOf: (client) => boardOf(client, boards),
     findSession,
     listSpaces,
     openSpace,

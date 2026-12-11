@@ -5,7 +5,9 @@ import { cache } from "react";
 import { knownRepos, listAccounts, type Account } from "./accounts";
 import { canSend } from "./auth";
 import { normRepo } from "./client-settings";
-import { closeTab, listSpaces, openSession, openSpace, spaceName, tabName } from "./herdr";
+import { boardOf, listBoards } from "./boards";
+import { workflowsRoot } from "./paths";
+import { boardSpace, closeTab, listSpaces, openSession, openSpace, spaceName, tabName } from "./herdr";
 import { sessionEnvFrom } from "./secrets";
 import { hc, isLocal, runCommand } from "./sources/herdr";
 import { readStates, type State } from "./sources/states";
@@ -260,12 +262,15 @@ export async function openChat(input: {
   const ticket = newTicket();
   const name = spaceName(account.name, "chats");
   try {
-    let space = (await listSpaces()).find((s) => s.name === name)?.id;
+    // The board's one space; an account in no board keeps its own `<account> · chats` space.
+    const board = boardOf(account.name, await listBoards());
+    let space = board ? undefined : (await listSpaces()).find((s) => s.name === name)?.id;
     let placeholder: string | null = null;
-    if (!space) ({ space, tab: placeholder } = await openSpace({ name, folder: repo }));
+    if (board) ({ space, placeholder } = await boardSpace(workflowsRoot(), board, repo));
+    else if (!space) ({ space, tab: placeholder } = await openSpace({ name, folder: repo }));
     const { address } = await openSession({
       space,
-      tab: tabName(null, title),
+      tab: tabName(null, board ? `chat ${title}` : title),
       name: ticket, // already `chat-<base36>`: terminalName would double the prefix
       cwd: repo,
       role: "chat",

@@ -5,7 +5,8 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Account } from "../lib/accounts";
-import { readSpaces, reasonOf, spaceName, tabName, terminalName, writeSpaces, type closeTab, type findSession, type listSpaces, type openSession, type openSpace } from "../lib/herdr";
+import type { Board } from "../lib/boards";
+import { boardSpace, readSpaces, reasonOf, spaceName, tabName, terminalName, writeSpaces, type closeTab, type findSession, type listSpaces, type openSession, type openSpace } from "../lib/herdr";
 import { hc } from "../lib/sources/herdr";
 import type { Run } from "../lib/sources/run";
 import { stateByTicket, type State } from "../lib/sources/states";
@@ -25,6 +26,7 @@ export type ApplyCtx = {
   postPrSkill: (account: string, repo: string) => string | null; // the post-PR skill of the client's repos
   sessionEnvFrom: (client: string) => Promise<Record<string, string[]>>; // the commands that set the client's session variables
   listAccounts: () => Promise<Account[]>;
+  boardOf?: (client: string) => Board | null; // the client's board: its sessions share one space
   findSession: typeof findSession;
   listSpaces: typeof listSpaces;
   openSpace: typeof openSpace;
@@ -72,11 +74,14 @@ async function startLead(ticket: string, ctx: ApplyCtx) {
 
   await worktree(ctx, repo, wt);
 
-  // The root's space while the app still has it, else a new one; its placeholder tab closes once the Lead is in.
+  // The board's space; for a client in no board, the root's space while the app still has it, else a new one. A new
+  // space's placeholder tab closes once the Lead is in.
+  const board = ctx.boardOf?.(client);
   const map = await readSpaces(ctx.workflows);
   let space = map[root];
   let placeholder: string | null = null;
-  if (!space || !(await ctx.listSpaces()).some((x) => x.id === space)) {
+  if (board) ({ space, placeholder } = await boardSpace(ctx.workflows, board, repo, ctx));
+  else if (!space || !(await ctx.listSpaces()).some((x) => x.id === space)) {
     const opened = await ctx.openSpace({ name: spaceName(client, rootTitle), folder: repo });
     space = opened.space;
     placeholder = opened.tab;

@@ -117,13 +117,17 @@ The dashboard and the scheduler never call a model. Their only commands are
 
 ### Sessions
 
-A session that jidoka opens is a herdr-core terminal in a tab of the work
-order's space:
+A session that jidoka opens is a herdr-core terminal in a tab of its board's
+space: one space per board, for every Planner, Lead and chat of the board's
+accounts. An account in no board has one space per root work order.
 
 - labels: `herdr.space`, `role` (`planner`, `lead` or `chat`), `ticket`,
   `client`;
-- names: the space `<client> · <subject>`, the tabs `plano` and
-  `<TICKET> <short title>`, the terminal `plan-<ticket>` or `lead-<ticket>`;
+- names: the space is the board's name (`Acme`), the tabs
+  `<TICKET> plano <short title>` and `<TICKET> <short title>`; with no board,
+  the space `<client> · <subject>` and the tabs `plano` and
+  `<TICKET> <short title>`;
+- the terminal `plan-<ticket>` or `lead-<ticket>`;
 - environment: `CLAUDE_CONFIG_DIR` of the client's account,
   `JIDOKA_WORKFLOWS`, `CLAUDE_CODE_FORCE_SESSION_PERSISTENCE=1` (the
   transcript stays), and `LINEAR_API_KEY` when the client has a token. The
@@ -173,7 +177,8 @@ The oldest work order starts first. To start a Lead, the scheduler:
 
 1. creates the worktree `<repo>-<ticket>` next to the repository (a detached
    checkout of the origin's default branch), or reuses it;
-2. opens the root work order's space, or reuses it (`.runner/spaces.json`);
+2. opens the board's space, or reuses it (`.runner/spaces.json`); for a
+   client in no board, the root work order's space;
 3. writes `status: running`, `lead:` and `worktree:` to the state file;
 4. opens the Lead's session with its brief. When this fails, it sets the
    status back to `ready`.
@@ -250,7 +255,7 @@ shows. With no token, the session starts without the variable.
 | `<TICKET>/evidences/` | the evidence verifier | screenshots and logs |
 | `settings.json` | Configurações | `clients.<account>.{repos, maxParallel, autoIntake, onPrOpen.skill}` (an older `repos.<repo>.onPrOpen.skill` is read only) |
 | `.runner/lock` | the scheduler | the pid of the scheduler that runs |
-| `.runner/spaces.json` | the scheduler, "Planejar" | the Herdr space of each root work order |
+| `.runner/spaces.json` | the scheduler, "Planejar" | the Herdr space of each board (`board:<id>`), and of each root work order of an account in no board |
 | `.runner/runner.log` | the LaunchAgent | one line per action and per error |
 | `.usage/<account>/<session>.json` | the status line tap | the session's context, the account's 5-hour and week limits, the model and the folder |
 

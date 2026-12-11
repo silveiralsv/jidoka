@@ -16,16 +16,19 @@ import {
   closeTab,
   listSpaces,
   openSession,
+  boardSpace,
   openSpace,
   PLAN_TAB,
   readSpaces,
   reasonOf,
   spaceName,
+  tabName,
   terminalName,
   writeSpaces,
 } from "./herdr";
 import { createLinear } from "./linear";
 import { findParent, type ParentRef } from "./parent-match";
+import { boardOf, listBoards, type Board } from "./boards";
 import { workflowsRoot } from "./paths";
 import { resolveLink, type LinkDeps, type PlanLinkError } from "./plan-link";
 import { linearToken, linearWorkspace, sessionEnvFrom, shortcutToken, shortcutWorkspace } from "./secrets";
@@ -53,6 +56,7 @@ export type IntakeDeps = {
   listAccounts: () => Promise<Account[]>;
   knownRepos: () => Promise<string[]>;
   listSpaces: typeof listSpaces;
+  listBoards?: () => Promise<Board[]>; // left out: no boards, one space per work order
   openSpace: typeof openSpace;
   openSession: typeof openSession;
   closeTab: typeof closeTab;
@@ -75,6 +79,7 @@ export const intakeDeps = (): IntakeDeps & LinkDeps => ({
   listAccounts,
   knownRepos,
   listSpaces,
+  listBoards,
   openSpace,
   openSession,
   closeTab,
@@ -175,13 +180,22 @@ export async function planWorkOrder(input: IntakeInput, deps: IntakeDeps = intak
   if (!file) return { error: "exists" };
 
   try {
-    // (b) the space, recorded before the session opens, so the scheduler's Leads find it.
-    const opened = await deps.openSpace({ name: spaceName(input.account, input.kind === "project" ? input.title : `${ticket} ${input.title}`), folder: repo });
-    await writeSpaces(deps.workflows, { ...(await readSpaces(deps.workflows)), [ticket]: opened.space });
-    // (c) the Planner, in the space's `plano` tab, on the chosen account.
+    // (b) the space, recorded before the session opens, so the scheduler's Leads find it: the board's one space, else
+    // (an account in no board) a space of the work order's own.
+    const board = boardOf(input.account, (await deps.listBoards?.()) ?? []);
+    let opened: { space: string; tab: string | null };
+    if (board) {
+      const b = await boardSpace(deps.workflows, board, repo, deps);
+      opened = { space: b.space, tab: b.placeholder };
+    } else {
+      opened = await deps.openSpace({ name: spaceName(input.account, input.kind === "project" ? input.title : `${ticket} ${input.title}`), folder: repo });
+      await writeSpaces(deps.workflows, { ...(await readSpaces(deps.workflows)), [ticket]: opened.space });
+    }
+    // (c) the Planner, on the chosen account: in the `plano` tab of the work order's own space, or in a tab of the
+    // board's space named with its ticket.
     const { address } = await deps.openSession({
       space: opened.space,
-      tab: PLAN_TAB,
+      tab: board ? tabName(ticket, `${PLAN_TAB} ${input.title}`) : PLAN_TAB,
       name: terminalName("planner", ticket),
       cwd: repo,
       role: "planner",
@@ -206,7 +220,7 @@ export async function planWorkOrder(input: IntakeInput, deps: IntakeDeps = intak
       }),
     });
     // (d) the placeholder tab the app opened with the space; an empty tab left behind is harmless.
-    await deps.closeTab(opened.tab).catch(() => {});
+    if (opened.tab) await deps.closeTab(opened.tab).catch(() => {});
     return { ok: true, id: ticket, address };
   } catch (e) {
     // The folder stays: a second request for the ticket is `exists` (a retry is a later feature).

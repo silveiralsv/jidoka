@@ -21,8 +21,9 @@ export const reasonOf = (e: unknown) =>
     .replace(/\b([A-Z_][A-Z0-9_]*)=\S+/g, "$1=***")
     .trim();
 
-// <workflows>/.runner/spaces.json: root work order -> the Herdr space its Planner and Leads open in. Written by the
-// scheduler and by the dashboard's Planejar.
+// <workflows>/.runner/spaces.json: the Herdr space sessions open in, by `board:<board id>` for the sessions of a
+// board's accounts (one space per board), else by root work order (an account in no board: one space per work order).
+// Written by the scheduler and by the dashboard.
 // ponytail: read-modify-write; two processes that add an entry in the same instant can lose one (a lock file if it bites).
 const spacesFile = (workflows: string) => join(workflows, ".runner", "spaces.json");
 export async function readSpaces(workflows: string): Promise<Record<string, string>> {
@@ -90,6 +91,26 @@ export const closeSpace = async (space: string) => {
 export const renameSpace = async (space: string, name: string) => {
   await act("space.rename", { id: space, name });
 };
+
+// The one space of a board: every Planner, Lead and chat of its accounts opens there, each in its own tab. The space
+// spaces.json names while the app still has it, else an open space with the board's name (made by hand, or the file
+// was lost), else a new one in `folder`, whose placeholder tab the caller closes once its session is in.
+export async function boardSpace(
+  workflows: string,
+  board: { id: string; name: string },
+  folder: string,
+  d: { listSpaces: typeof listSpaces; openSpace: typeof openSpace } = { listSpaces, openSpace },
+): Promise<{ space: string; placeholder: string | null }> {
+  const key = `board:${board.id}`;
+  const map = await readSpaces(workflows);
+  const open = await d.listSpaces();
+  if (map[key] && open.some((s) => s.id === map[key])) return { space: map[key], placeholder: null };
+  const named = open.find((s) => s.name === board.name);
+  const opened = named ? null : await d.openSpace({ name: board.name, folder });
+  const space = named?.id ?? opened!.space;
+  await writeSpaces(workflows, { ...(await readSpaces(workflows)), [key]: space });
+  return { space, placeholder: opened?.tab ?? null };
+}
 
 export type Session = {
   space: string; // the space it opens in (herdr.space label)
