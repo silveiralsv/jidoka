@@ -560,9 +560,9 @@
       },
       "accountFailover": {
         "label": "Trocar de conta no limite",
-        "hint": "Quando a conta de uma sessão chega no limite mensal.",
-        "on": "Ligado. A sessão continua na próxima conta do board, com a conversa inteira. Só com duas contas ou mais. Uma troca por sessão.",
-        "off": "Desligado. A sessão fica parada até o limite voltar."
+        "hint": "Quando a conta de uma sessão chega no limite da semana.",
+        "on": "Ligado. A sessão continua na próxima conta do board que tem limite livre, com a conversa inteira. Uma troca por sessão. No limite de 5 horas ela não troca: espera e continua sozinha.",
+        "off": "Desligado. A sessão espera e continua sozinha quando o limite zera."
       },
       "maxParallel": {
         "label": "Chats em paralelo",
