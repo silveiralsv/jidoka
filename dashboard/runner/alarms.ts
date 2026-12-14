@@ -29,7 +29,8 @@ export type AlarmInput = {
 };
 
 const ROLES = new Set(["planner", "lead", "chat"]);
-const ended = (t: Terminal) => t.status?.state === "done" || t.status?.state === "idle";
+// Not at work: its turn ended, or it waits at a dialog (`blocked`: the folder trust question, a permission prompt).
+const ended = (t: Terminal) => t.status?.state === "done" || t.status?.state === "idle" || t.status?.state === "blocked";
 
 // What holds now, each once: [id, kind, ticket, seen].
 function conditions(input: AlarmInput, now: Date): [string, AlarmKind, string | null, string][] {
