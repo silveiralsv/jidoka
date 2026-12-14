@@ -8,6 +8,7 @@
 //   conversation, but only when that account has week limit left. A session moves once: the new terminal carries the
 //   label `moved`. `pending` until the session is ready, then one message tells it to continue and the label becomes
 //   `done`.
+// - A session that ended its own turn with "usage limit" in its last message counts as stopped on the limit too.
 // - Any other case (the 5-hour limit, or no account to move to): the session stays where it is. When the limit's
 //   reset time has passed, one message tells it to continue; the label `resumed` keeps it to one message per reset.
 //
@@ -36,6 +37,7 @@ export type Terminal = {
   labels?: Record<string, string>;
   status?: { state?: string; msg?: string } | null;
   foreground?: { argv?: string[] } | null;
+  screen?: string; // `hc read`, only for a session whose turn ended
 };
 export const RESUME =
   "The usage limit of this Claude account has reset. Messages and monitor events that arrived during the limit got no answer. Read the state file, handle any answer not yet processed, re-arm the PR watch if you had one, and continue from where you stopped.";
@@ -47,6 +49,11 @@ export type Step =
 
 const ROLES = new Set(["planner", "lead", "chat"]);
 const atLimit = (t: Terminal) => t.status?.state === "error" && SPEND_LIMIT.test(t.status.msg ?? "");
+// A session can also end its turn by itself on the limit (its subagents fail, it writes "usage limit reached" and
+// stops): the terminal is then `done`, not `error`. The sign is that text in the last message on the screen.
+const ended = (t: Terminal) => t.status?.state === "done" || t.status?.state === "idle";
+export const SAID_LIMIT = /usage limit/i;
+const saidLimit = (t: Terminal) => ended(t) && SAID_LIMIT.test((t.screen ?? "").split(/^⏺/m).pop() ?? "");
 
 // What to do with each live session. Pure.
 export function failoverSteps(terms: Terminal[], boards: Board[], limits: AccountLimits[] = [], now = new Date()): Step[] {
@@ -57,9 +64,9 @@ export function failoverSteps(terms: Terminal[], boards: Board[], limits: Accoun
     if (term.state !== "live" || !l.ticket || !l.client || !ROLES.has(l.role)) return [];
     if (l.moved === "pending") {
       if (atLimit(term)) return [{ type: "stuck", term }];
-      return term.status?.state === "idle" || term.status?.state === "done" ? [{ type: "nudge", term }] : [];
+      return ended(term) ? [{ type: "nudge", term }] : [];
     }
-    if (!atLimit(term)) return [];
+    if (!atLimit(term) && !saidLimit(term)) return [];
     const board = boardOf(l.client, boards);
     if (!l.moved && board?.accountFailover && weekFull(l.client)) {
       const to = board.accounts[(board.accounts.indexOf(l.client) + 1) % board.accounts.length];
@@ -162,7 +169,13 @@ export async function failover(ctx: FailoverCtx): Promise<Step[]> {
   const boards = await ctx.listBoards();
     const ls = JSON.parse(await ctx.run(hc(), ["ls", "--json"])) as { terminals?: { address: string; state?: string }[] };
   const live = (ls.terminals ?? []).filter((t) => t.state === "live" && isLocal(t.address));
-  const terms = await Promise.all(live.map(async (t) => ({ ...(JSON.parse(await ctx.run(hc(), ["get", t.address, "--json"])) as Terminal), address: t.address })));
+  const terms = await Promise.all(
+    live.map(async (t) => {
+      const term = { ...(JSON.parse(await ctx.run(hc(), ["get", t.address, "--json"])) as Terminal), address: t.address };
+      if (term.labels?.ticket && ended(term)) term.screen = await ctx.run(hc(), ["read", t.address]).catch(() => "");
+      return term;
+    }),
+  );
   const steps = failoverSteps(terms, boards, await ctx.readLimits(ctx.now), ctx.now);
   for (const s of steps) {
     const ticket = s.term.labels!.ticket;
