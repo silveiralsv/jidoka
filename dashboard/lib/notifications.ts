@@ -93,6 +93,8 @@ export async function getNotifications(deps: Deps = DEFAULTS): Promise<Notificat
 }
 
 export const unreadCount = (groups: NotificationGroup[]) => groups.reduce((n, g) => n + g.items.filter((i) => !i.read).length, 0);
+// The Notificações badge (sidebar, tab bar): the unread notifications and the scheduler's alarms (lib/alarms.ts).
+export const badgeCount = (groups: NotificationGroup[], alarms: { length: number }) => unreadCount(groups) + alarms.length;
 
 // The Notificações page by client: the account's group ("all": every group; null: none), for the notifications and the
 // assigned tickets (lib/assigned.ts). The badge stays global.
@@ -118,7 +120,7 @@ type PlanError = "forbidden" | "not_found" | "unknown_account" | "no_account" | 
 // account's repo: a join of the parent that already has a plan (the parent read from Linear), else a plan that waits
 // for the user's approval. A Linear that refuses or does not answer plans nothing. A row of a board group (`board`):
 // the board's token, the account the user chose in the board, else the board's account with the most weekly limit
-// left, and the repo the board knows for the issue's team.
+// left, and the repo the board knows for the issue's team (an org board: none, its Planner picks it).
 export async function planNotificationItem(
   input: { account?: string; board?: string; id: string; headers: Headers | Record<string, string> },
   deps: PlanDeps = PLAN_DEFAULTS,
@@ -151,6 +153,6 @@ export async function planNotificationItem(
   }
   const title = n.title ?? n.ref;
   const plan = { ticket: n.ref, title, url: n.url, account: account!, request: `${title} ${n.url}`, autoIntake: false };
-  const where = board ? (repoFor(board, repoKey("linear", issue.team)) ?? { error: "unknown_repo" as const }) : repo!;
+  const where = board ? (board.home ? "" : (repoFor(board, repoKey("linear", issue.team)) ?? { error: "unknown_repo" as const })) : repo!;
   return joinOrPlan(plan, where, issue, states, deps);
 }

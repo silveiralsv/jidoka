@@ -95,6 +95,11 @@ export function formatters(locale: Locale) {
       if (min < 1440) return `${Math.floor(min / 60)}h${String(min % 60).padStart(2, "0")}`;
       return `${Math.floor(min / 1440)}d ${Math.floor((min % 1440) / 60)}h`;
     },
+    // How long since `d`, in whole units: "42 min", "3 h", "2 d" (an alarm's "for 42 min").
+    duration: (d: Date, now = new Date()) => {
+      const min = Math.max(0, Math.floor((now.getTime() - d.getTime()) / 60000));
+      return min < 60 ? `${min} min` : min < 1440 ? `${Math.floor(min / 60)} h` : `${Math.floor(min / 1440)} d`;
+    },
     // The date of a list row (relTime), and its exact date for the hover.
     ago: (d: Date | null, now = new Date()) => relTime(d, now, locale),
     exact: (d: Date) => exact.format(d),

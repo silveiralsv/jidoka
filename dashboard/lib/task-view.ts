@@ -20,7 +20,8 @@ export type LinePart =
 const TRACKERS = ["linear", "shortcut"] as const;
 
 // The second line of a row. Unplanned: the tracker's state name, then the parent. Planned: what needs the user, why it
-// waits, the PR in review, how long it runs, the plan's score while planning. Done: nothing.
+// waits (not with an alarm: the alarm already says it), the PR in review, how long it runs, the plan's score while
+// planning. Done: nothing.
 export function secondLine(task: Task): LinePart[] {
   if (task.status === "done") return [];
   const s = task.second;
@@ -33,7 +34,7 @@ export function secondLine(task: Task): LinePart[] {
   }
   const out: LinePart[] = [];
   if (task.need) out.push({ kind: "need", need: task.need });
-  if (task.waits) out.push({ kind: "waits", waits: task.waits });
+  if (task.waits && task.need?.reason !== "alarm") out.push({ kind: "waits", waits: task.waits });
   if (task.status === "in_review" && s.pr) out.push({ kind: "pr", number: s.pr.number });
   if (task.status === "in_progress" && !task.need && !task.waits && task.updatedAt) out.push({ kind: "running", since: task.updatedAt });
   if (task.status === "planning" && s.score !== null) out.push({ kind: "score", score: s.score });
@@ -89,9 +90,10 @@ export const visibleGroups = <G extends { status: TaskStatus }>(groups: G[], { s
 // Planejar: a Backlog or Todo task with no work order.
 export const canPlan = (task: Task) => (task.status === "backlog" || task.status === "todo") && task.workOrder === null;
 
-// The row's one action: the plan tab to approve, the asks block to answer, the task page when blocked.
+// The row's one action: the plan tab to approve, the asks block to answer, the task page when blocked; none for an
+// alarm (Notificações lists it).
 export function needLink(task: Task, query: LinkQuery): { reason: Need["reason"]; href: string } | null {
-  if (!task.need) return null;
+  if (!task.need || task.need.reason === "alarm") return null;
   const reason = task.need.reason;
   if (reason === "approve") return { reason, href: href(taskHref(task.id), query, { tab: "plan" }) };
   return { reason, href: reason === "answer" ? `${href(taskHref(task.id), query)}#needs-you` : href(taskHref(task.id), query) };

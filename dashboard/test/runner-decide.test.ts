@@ -193,13 +193,14 @@ describe("decide: start work orders", () => {
     for (const parent of ["cancelled", "done"]) expect(starts(decide(input(family({ parent }))).actions)).toEqual([]);
   });
 
-  it("AC16: a work order whose repo has no client waits with reason `no_account`", () => {
+  // board-org-alarms AC6 changed ACM-9861: a work order with no repo now waits with `no_repo`, not `no_account`.
+  it("AC16: a work order whose repo has no client waits with reason `no_account`; one with no repo with `no_repo` (AC6)", () => {
     const out = decide(input([wo("ACM-9860", { repo: "/Users/dev/www/app-gama" }), wo("ACM-9861", { repo: null })]));
 
     expect(starts(out.actions)).toEqual([]);
     expect(out.waiting.map((w) => [w.ticket, w.reason]).sort()).toEqual([
       ["ACM-9860", "no_account"],
-      ["ACM-9861", "no_account"],
+      ["ACM-9861", "no_repo"],
     ]);
   });
 

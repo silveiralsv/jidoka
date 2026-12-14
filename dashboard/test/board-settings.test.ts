@@ -156,6 +156,9 @@ describe("RF6 / RF7: getBoardSettings", () => {
         ],
         defaultRepos: [],
         repos: { "linear:ACM": "/Users/dev/www/app-alfa" },
+        orgs: [], // board-org-alarms AC8: an old board has no orgs, no home and no repos found
+        home: null,
+        found: [],
       },
       {
         id: "beta",
@@ -171,6 +174,9 @@ describe("RF6 / RF7: getBoardSettings", () => {
         ],
         defaultRepos: [],
         repos: {},
+        orgs: [],
+        home: null,
+        found: [],
       },
     ]);
   });

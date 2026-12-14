@@ -4,6 +4,7 @@
 // writes to a tracker (RNF3), and nothing returns a token's text (RNF2). The Tasks screen, the task page, the sidebar
 // and planTask (lib/plan-task.ts) read it.
 import type { Wait } from "../runner/decide";
+import { readAlarms } from "./alarms";
 import { boardOf, listBoards, scopeOf, type Board } from "./boards";
 import { keptFor } from "./kept";
 import { createLinear, LinearError, type LinearTask } from "./linear";
@@ -97,8 +98,9 @@ async function feedsOf(boards: Board[]): Promise<Feed[]> {
 export async function listTasks(deps: Partial<TaskDeps> = {}, filter: TaskFilter = {}): Promise<TaskList> {
   const d = { ...DEFAULTS, ...deps };
   const boards = await listBoards();
-  const [feeds, files, tree] = await Promise.all([feedsOf(boards), readStates(), listWorkOrders()]);
   const now = d.now();
+  const [feeds, files, tree, alarms] = await Promise.all([feedsOf(boards), readStates(), listWorkOrders(), readAlarms(new Date(now))]);
+  const alarmed = new Set(alarms.flatMap((a) => (a.ticket ? [key(a.ticket)] : [])));
   const doneSince = new Date(now - DONE_MS);
 
   const answers = await Promise.all(
@@ -172,7 +174,8 @@ export async function listTasks(deps: Partial<TaskDeps> = {}, filter: TaskFilter
         account,
         parent,
         project: isProject ? { total: 0, done: 0, active: 0, waiting: 0, paused: canResume(state), pausable: canPause(state) } : null, // counted below
-        need: order && status !== "done" ? needOf(order.w) : null, // a done task needs nobody (AC7)
+        // A done task needs nobody (AC7); a scheduler alarm on its ticket, when nothing else, needs the user.
+        need: order && status !== "done" ? (needOf(order.w) ?? (alarmed.has(key(id)) || alarmed.has(key(order.w.ticket)) ? { reason: "alarm" } : null)) : null,
         waits: order?.w.waits ?? null,
         second: state
           ? { kind: "work_order", raw: state.status, pr: prOf(state.pr), asks: state.asks.length, score: state.score }

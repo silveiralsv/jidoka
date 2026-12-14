@@ -46,6 +46,8 @@ const board = (id: string, o: Partial<Board> = {}): Board => ({
   onPrOpen: null,
   repos: {},
   defaultRepos: [],
+  orgs: [],
+  home: null,
   ...o,
 });
 const ACME = board("acme", { accounts: ["claude-acme", "claude-acme2"], repos: { "linear:ACM": ALFA }, defaultRepos: [ALFA, ALFA_API] });

@@ -46,6 +46,8 @@ const board = (id: string, o: Partial<Board> = {}): Board => ({
   onPrOpen: null,
   repos: {},
   defaultRepos: [],
+  orgs: [],
+  home: null,
   ...o,
 });
 const ACME = board("acme", {

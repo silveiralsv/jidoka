@@ -1,9 +1,12 @@
 // The settings side of a board (RF6, RF7): settings.json `boards.<id> = { name, accounts: string[], autoIntake,
-// maxParallel, onPrOpen: { skill }, repos: { "<source>:<scope>": "<path>" }, defaultRepos: string[] }`, next to the
-// per-account `clients` (lib/client-settings.ts), with its file rules: a read never throws (a missing or broken file
-// gives no board, a value of the wrong type its default), a write is the owner's only, keeps every other key, and is
-// refused on a broken file, which is never overwritten. An account is in one board at most. A board's tokens are in the
-// secrets file (lib/secrets.ts). The scheduler, the notifications, planTask and the Settings page read them.
+// maxParallel, onPrOpen: { skill }, repos: { "<source>:<scope>": "<path>" }, defaultRepos: string[], orgs: string[],
+// home: string | null }`, next to the per-account `clients` (lib/client-settings.ts), with its file rules: a read never
+// throws (a missing or broken file gives no board, a value of the wrong type its default), a write is the owner's only,
+// keeps every other key, and is refused on a broken file, which is never overwritten. An account is in one board at
+// most. A board's tokens are in the secrets file (lib/secrets.ts). The scheduler, the notifications, planTask and the
+// Settings page read them.
+import { readdir, stat } from "node:fs/promises";
+import { join } from "node:path";
 import {
   isAccount,
   isObj,
@@ -21,6 +24,7 @@ import {
 } from "./client-settings";
 import { canSend } from "./auth";
 import { removeBoardToken, type Tracker } from "./secrets";
+import type { Run } from "./sources/run";
 
 export type Board = {
   id: string;
@@ -32,11 +36,16 @@ export type Board = {
   onPrOpen: string | null;
   repos: Record<string, string>; // "<source>:<scope>" -> the repo a ticket of that team or project is planned in
   defaultRepos: string[];
+  // An org board (`home` set): its repos are the checkouts of `home` whose GitHub origin is one of `orgs` (reposOf), and
+  // the Planner picks one per ticket; `repos` and `defaultRepos` are left aside. Without `home`: today's rules.
+  orgs: string[];
+  home: string | null;
 };
 export type BoardError = "forbidden" | "bad_input" | "unknown_account" | "unknown_skill" | "unknown_board" | "account_taken" | "invalid_settings";
 type Result = Promise<{ ok: true } | { error: BoardError }>;
 
 const ID = /^[a-z0-9][a-z0-9-]*$/;
+const ORG = /^[A-Za-z0-9][A-Za-z0-9-]*$/; // a GitHub organization or user name
 
 // The boards of a parsed settings.json, ordered by name. An entry that is not an object, has no name or whose id is not
 // an id is skipped; own keys only, so `__proto__` is never a board. Values are kept as written.
@@ -58,6 +67,8 @@ export function boardsFrom(file: unknown): Board[] {
           onPrOpen: skillOf(own(b, "onPrOpen")),
           repos: Object.fromEntries(repos),
           defaultRepos: strings(b.defaultRepos),
+          orgs: strings(b.orgs),
+          home: typeof b.home === "string" ? b.home : null,
         },
       ];
     })
@@ -101,14 +112,41 @@ export function pickAccount(board: Board, weekUsed: (account: string) => number 
 // The account a new Lead of a repo runs on. The repo's own account (`clientOf`) only says which board the repo is on:
 // the Lead goes to that board's account with the most weekly limit left (pickAccount), the same rule as a new ticket.
 // With every account of the board at its limit the repo's own account stays, so the work order waits on
-// `account_limit`. A repo whose account is on no board keeps that account.
+// `account_limit`. A repo whose account is on no board keeps that account. A repo no account ran yet goes to the board
+// whose found repos (`found`: reposOf per board id) list it.
 export const boardClientOf =
-  (clientOf: (repo: string | null) => string | null, boards: Board[], weekUsed: (account: string) => number | null) =>
+  (clientOf: (repo: string | null) => string | null, boards: Board[], weekUsed: (account: string) => number | null, found: Record<string, { path: string }[]> = {}) =>
   (repo: string | null): string | null => {
     const own = clientOf(repo);
-    const board = own ? boardOf(own, boards) : null;
+    const board = own ? boardOf(own, boards) : repo ? boards.find((b) => found[b.id]?.some((r) => r.path === repo)) : null;
     return board ? (pickAccount(board, weekUsed) ?? own) : own;
   };
+
+// GitHub's https and ssh origin forms; the owner is group 1.
+const GITHUB = /^(?:https:\/\/github\.com\/|git@github\.com:)([^/]+)\/[^/]+$/i;
+
+// The repos of an org board: the direct subfolders of `home` that are main checkouts (a `.git` folder; a linked
+// worktree has a `.git` file) whose GitHub origin owner is one of `orgs`, in any case; `org` is the board's spelling.
+// Sorted by name. Model-free and read-only: one `git remote get-url origin` per checkout through `run`; a folder that
+// fails is skipped. No home, no orgs or a missing home: [].
+export async function reposOf(board: Board, deps: { run: Run }): Promise<{ name: string; path: string; org: string }[]> {
+  const { home, orgs } = board;
+  if (!home || !orgs.length) return [];
+  const dirs = await readdir(home, { withFileTypes: true }).catch(() => []);
+  const found = await Promise.all(
+    dirs
+      .filter((d) => d.isDirectory())
+      .map(async (d) => {
+        const path = join(home, d.name);
+        if (!(await stat(join(path, ".git")).then((s) => s.isDirectory(), () => false))) return [];
+        const origin = await deps.run("git", ["-C", path, "remote", "get-url", "origin"]).catch(() => "");
+        const owner = GITHUB.exec(origin.trim())?.[1]?.toLowerCase();
+        const org = orgs.find((o) => o.toLowerCase() === owner);
+        return org ? [{ name: d.name, path, org }] : [];
+      }),
+  );
+  return found.flat().sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+}
 
 export const repoKey = (source: Tracker, scope: string) => `${source}:${scope}`;
 
@@ -177,6 +215,8 @@ export async function saveBoard(input: {
   accountFailover?: boolean;
   maxParallel?: number;
   onPrOpen?: string | null;
+  orgs?: string[];
+  home?: string | null;
   headers: RequestHeaders;
 }): Result {
   if (!canSend(input.headers)) return { error: "forbidden" };
@@ -202,6 +242,17 @@ export async function saveBoard(input: {
     );
     if ("error" in accounts) return accounts;
     fields.accounts = accounts;
+  }
+  // `orgs`: GitHub names, [] allowed. `home`: an existing folder that is not the home itself (repoPath), or null: the
+  // board is no org board any more.
+  if (input.orgs !== undefined) {
+    if (!Array.isArray(input.orgs) || !input.orgs.every((o) => typeof o === "string" && ORG.test(o))) return { error: "bad_input" };
+    fields.orgs = input.orgs;
+  }
+  if (input.home !== undefined) {
+    const home = input.home === null ? null : repoPath(input.home, []);
+    if (input.home !== null && !home) return { error: "bad_input" };
+    fields.home = home;
   }
   if (!Object.keys(fields).length) return { error: "bad_input" };
   return updateBoard(input.id, (board) => ({ ...board, ...fields }));

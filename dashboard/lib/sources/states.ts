@@ -111,7 +111,7 @@ const GATE_NO = /gate\s+(\w+)\s+said\s+no/gi;
 
 export function toState(text: string, folder: string): State {
   const s = parseState(text, folder);
-  const path = (v?: string) => (v ? expandHome(v.split(" ")[0]) : null);
+  const path = (v?: string | null) => (v ? expandHome(v.split(" ")[0]) : null);
   const score = Number(s.score);
   return {
     ticket: s.ticket ?? folder,
@@ -130,7 +130,7 @@ export function toState(text: string, folder: string): State {
     auto: s.auto === "true",
     parent: some(s.parent),
     space: s.space || null,
-    repo: path(s.repo),
+    repo: path(some(s.repo)), // `none`: an org board's work order before its Planner picks the repo
     worktree: path(s.worktree),
     lead: some(s.lead),
     account: some(s.account),

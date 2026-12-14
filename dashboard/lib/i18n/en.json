@@ -104,7 +104,8 @@
         "one": "A question for you",
         "other": "{n} questions for you"
       },
-      "blocked": "Blocked: see why"
+      "blocked": "Blocked: see why",
+      "alarm": "Scheduler alarm"
     },
     "needAction": {
       "approve": "Approve plan",
@@ -117,7 +118,8 @@
         "other": "approved · waits for {ids} to finish"
       },
       "parent_on_hold": "approved · its project is paused",
-      "parent_not_approved": "waits for its project's plan"
+      "parent_not_approved": "waits for its project's plan",
+      "no_repo": "No repository: the plan has not chosen one yet."
     },
     "repo": {
       "title": "Which repo?",
@@ -273,7 +275,8 @@
         "other": "waits for {ids} to finish"
       },
       "parent_on_hold": "waits: the parent is paused",
-      "parent_not_approved": "waits for the parent's plan approval"
+      "parent_not_approved": "waits for the parent's plan approval",
+      "no_repo": "No repository: the plan has not chosen one yet."
     }
   },
   "chats": {
@@ -573,6 +576,25 @@
         "hint": "A skill that runs on every PR this board opens.",
         "note": "The task stays in In review until the PR is merged."
       },
+      "org": {
+        "label": "GitHub organizations",
+        "hint": "The repositories of these organizations belong to this board.",
+        "add": "Add organization…",
+        "note": "The name as it is on GitHub: github.com/acme-io. A board can have more than one.",
+        "remove": "Remove {org}"
+      },
+      "home": {
+        "label": "Repositories folder",
+        "hint": "Where the checkouts are. The Planner opens in this folder.",
+        "placeholder": "~/www"
+      },
+      "found": {
+        "label": "Repositories found",
+        "hint": "Checkouts of the folder whose origin is in one of the organizations. Read only.",
+        "planner": "The Planner picks the repository when it reads the ticket. A ticket that touches more than one repository becomes children, one per repository.",
+        "empty": "No checkout of these organizations in the folder.",
+        "emptyHint": "{home} has no repository whose origin is in {orgs}. Clone a repository into this folder or change the folder above."
+      },
       "memory": {
         "label": "Remembered repos",
         "hint": "Plan asks a team's or a project's repo once and remembers it here.",
@@ -679,6 +701,57 @@
       "none": "From Linear · nothing new",
       "one": "From Linear · 1 unread",
       "other": "From Linear · {n} unread"
+    },
+    "alarmCount": {
+      "one": "1 alarm",
+      "other": "{n} alarms"
+    },
+    "alarms": {
+      "title": "Scheduler alarms",
+      "chip": "stopped > 30 min",
+      "hint": "Something stopped with no known reason. The alarm goes away by itself when the cause ends.",
+      "hintMobile": "Stopped for more than 30 min with no known reason. The alarm goes away by itself when the cause ends.",
+      "openTask": "Open task",
+      "openLog": "See log",
+      "since": "since {time}",
+      "scheduler": "Scheduler",
+      "kind": {
+        "lead_stopped": {
+          "title": "Lead stopped for {duration}",
+          "text": "The session ended its turn, but the work order is still in progress.",
+          "role": "Lead"
+        },
+        "planner_stopped": {
+          "title": "Planner stopped for {duration}",
+          "text": "The session ended its turn, but the plan was not delivered.",
+          "role": "Planner"
+        },
+        "no_session": {
+          "title": "No session for {duration}",
+          "text": "The work order is in progress and no session is open.",
+          "role": "No session"
+        },
+        "session_error": {
+          "title": "Session error for {duration}",
+          "text": "The session stopped on an error that is not the account's limit.",
+          "role": "Session"
+        },
+        "repeated_error": {
+          "title": "Error repeating for {duration}",
+          "text": "The scheduler had the same error in two passes in a row.",
+          "role": "Error"
+        },
+        "no_repo": {
+          "title": "No repository for {duration}",
+          "text": "The plan is approved, but it did not choose the repository.",
+          "role": "No repository"
+        },
+        "scheduler_silent": {
+          "title": "Scheduler not running for {duration}",
+          "text": "The scheduler's last pass was at {time}.",
+          "role": "All boards"
+        }
+      }
     },
     "workspace": "Linear · {name}",
     "noToken": "This account has no Linear token.",

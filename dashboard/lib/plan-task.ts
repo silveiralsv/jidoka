@@ -2,7 +2,8 @@
 // task is found again in the synced list by its id (never a title or URL from the browser) and planned on its board:
 // on the account the user chose in the board, else the board's account with the most weekly limit left; in the repo
 // the user chose (then remembered for the task's team or project), else the one the board remembers, else the
-// board's only default repo, else the user is asked. A task whose parent already has a plan joins it, with no repo.
+// board's only default repo, else the user is asked. An org board (with `home`) never asks and remembers nothing: the
+// Planner picks the repo. A task whose parent already has a plan joins it, with no repo.
 // A plan the user asked for always waits for approval (autoIntake false).
 import { canSend } from "./auth";
 import { listBoards, pickAccount, rememberRepo, repoFor, repoKey, type Board } from "./boards";
@@ -60,8 +61,12 @@ export async function planTask(
   // The repo: the user's (an existing folder, or one the board has), else the board's for the key, else a question.
   const key = repoKey(task.source.split(":")[0] as Tracker, task.scope);
   const options = [...new Set([...board.defaultRepos, ...Object.values(board.repos)].map(normRepo))];
-  const chosen = input.repo === undefined ? null : repoPath(input.repo, options);
-  const repo = input.repo !== undefined ? (chosen ?? { error: "unknown_repo" as const }) : (repoFor(board, key) ?? { needs: "repo" as const, options });
+  const chosen = board.home || input.repo === undefined ? null : repoPath(input.repo, options);
+  const repo = board.home
+    ? ""
+    : input.repo !== undefined
+      ? (chosen ?? { error: "unknown_repo" as const })
+      : (repoFor(board, key) ?? { needs: "repo" as const, options });
 
   const plan = { ticket: task.id, title: task.title, url: task.url, account, request: `${task.title} ${task.url}`, autoIntake: false };
   const r = await joinOrPlan(plan, repo, { parent: task.parent?.id }, await deps.readStates(), deps);

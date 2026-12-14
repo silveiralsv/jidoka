@@ -99,8 +99,8 @@ The Planner checks the [`auto-intake`](./skills/auto-intake/SKILL.md) gates and 
 | **Work orders** | The work orders by client, with the seven statuses, what needs you, the filters, and "Planejar". A work order page shows `goal.md`, `plan.md`, the Paper link, the child tickets and the chats, with the controls to approve, stop, pause and answer. |
 | **Chats** | The Claude sessions in Herdr, by account: the messages (from the transcript), the context use, a box to send a message, and a new chat. Select text in a goal or a plan to quote it in a message. |
 | **Custos** | The list-price cost of the transcripts, by agent, space, skill, model and ticket. It is an estimate, not your bill. |
-| **Configurações** | Per client: the repositories, the Linear token, auto intake, the chats in parallel, and the skill a Lead runs when its pull request opens. Also the owner's tailnet devices. |
-| **Notificações** | The Linear notifications of each client, and its Todo tickets that have no work order yet, with "Planejar". |
+| **Configurações** | Per client: the repositories, the Linear token, auto intake, the chats in parallel, and the skill a Lead runs when its pull request opens. A board can name its GitHub organizations and the folder of their checkouts: the Planner then picks the repository of each ticket. Also the owner's tailnet devices. |
+| **Notificações** | The scheduler's alarms first (a session or a work order that stopped with no known reason for 30 minutes), then the Linear notifications of each client, and its Todo tickets that have no work order yet, with "Planejar". |
 
 The sidebar shows the week limit of each account. These numbers come from the status line tap, `bin/jidoka-statusline.mjs`.
 
@@ -123,7 +123,8 @@ jidoka reads the accounts from the machine. Each `~/.claude*` folder with a `pro
 - sets a parent to `running` when its first child starts, and to `done` when every child is done;
 - closes the Planner's tab when the plan is finished, and the Lead's tab when its pull request is merged;
 - removes the worktrees of merged pull requests, but never one with changes or a running process;
-- runs the auto-intake watch.
+- runs the auto-intake watch;
+- records its alarms in `.runner/alarms.json` for the dashboard.
 
 It runs as a LaunchAgent. See [dashboard/runner/README.md](./dashboard/runner/README.md).
 

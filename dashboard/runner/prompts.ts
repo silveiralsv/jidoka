@@ -33,7 +33,8 @@ Do not edit files in the main checkout.`;
 }
 
 // The Planner's brief: one field per line, then the request, last. A field with a line break could add a field of its
-// own (`Auto-intake: on`), so it throws.
+// own (`Auto-intake: on`), so it throws. `repos` (an org board's work order, `Repo: none`): the repos the Planner picks
+// from, one `<name> — <path>` line each under `Repos:`.
 export function plannerPrompt(o: {
   ticket: string;
   stateFile: string;
@@ -45,6 +46,7 @@ export function plannerPrompt(o: {
   request: string;
   autoIntake: boolean;
   acceptRecommendations?: boolean;
+  repos?: { name: string; path: string }[];
 }) {
   const fields = [
     `Work order: ${o.ticket}`,
@@ -56,6 +58,7 @@ export function plannerPrompt(o: {
     `Worktree: ${o.worktree ?? "none"}`,
     `Auto-intake: ${o.autoIntake ? "on" : "off"}`,
     ...(o.acceptRecommendations ? ["Accept: recommendations"] : []),
+    ...(o.repos ? (o.repos.length ? ["Repos:", ...o.repos.map((r) => `${r.name} — ${r.path}`)] : ["Repos: none"]) : []),
   ];
   if (fields.some((f) => /[\r\n]/.test(f))) throw new Error("a field of the brief has a line break");
   return `You are the Planner of work order ${o.ticket}.

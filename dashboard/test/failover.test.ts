@@ -5,7 +5,7 @@ import type { AccountLimits } from "../lib/usage-limits";
 import { CONTINUE, failover, failoverSteps, RESUME, type FailoverCtx, type Terminal } from "../runner/failover";
 
 const board = (over: Partial<Board> = {}): Board => ({
-  id: "acme", name: "Acme", accounts: ["claude-acme", "claude-acme2"], autoIntake: false, accountFailover: true, maxParallel: 3, onPrOpen: null, repos: {}, defaultRepos: [], ...over,
+  id: "acme", name: "Acme", accounts: ["claude-acme", "claude-acme2"], autoIntake: false, accountFailover: true, maxParallel: 3, onPrOpen: null, repos: {}, defaultRepos: [], orgs: [], home: null, ...over,
 });
 const LIMIT = { state: "error", msg: "You've hit your org's monthly spend limit · run /usage-credits" };
 const term = (over: Partial<Terminal> = {}, labels: Record<string, string> = {}): Terminal => ({

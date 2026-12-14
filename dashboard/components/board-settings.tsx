@@ -1,8 +1,10 @@
 "use client";
 // Configurações per board (RF6, RF7; AC10): the form of one board (name, its two sources, its Claude accounts, auto
 // intake, chats in parallel, the skill a PR runs; Salvar saves them), its token rows (each saved, changed or removed on
-// its own; a token is only sent: a password field, emptied after each try, never shown back), the repos the board
-// remembers per team or project (read only; Esquecer drops one), Excluir board with a confirm; the Novo board dialog
+// its own; a token is only sent: a password field, emptied after each try, never shown back), its GitHub organizations
+// and the folder of their checkouts (an org board: the repos found there, read only, and the Planner picks one per
+// ticket), the repos an old board remembers per team or project (read only; Esquecer drops one), Excluir board with a
+// confirm; the Novo board dialog
 // (name, the token checked with its tracker before anything is created, the accounts); and the migration from the
 // per-account configuration when there is no board. `canEdit` false (a visitor who may not write): every control is
 // disabled.
@@ -173,6 +175,9 @@ export function BoardForm({ board, accounts: all, skills, canEdit }: { board: Bo
   const [accountFailover, setAccountFailover] = useState(board.accountFailover);
   const [maxParallel, setMaxParallel] = useState(board.maxParallel);
   const [onPrOpen, setOnPrOpen] = useState(board.onPrOpen);
+  const [orgs, setOrgs] = useState(board.orgs);
+  const [org, setOrg] = useState(""); // the add field
+  const [home, setHome] = useState(board.home ?? "");
   const [confirm, setConfirm] = useState(false);
   const week = (n: string) => all.find((a) => a.name === n)?.weekFree ?? null;
   const addable = all.filter((a) => a.board === null && !accounts.includes(a.name));
@@ -186,6 +191,13 @@ export function BoardForm({ board, accounts: all, skills, canEdit }: { board: Bo
     ...(accountFailover !== board.accountFailover ? { accountFailover } : {}),
     ...(maxParallel !== board.maxParallel ? { maxParallel } : {}),
     ...(onPrOpen !== board.onPrOpen ? { onPrOpen } : {}),
+    ...(orgs.join() !== board.orgs.join() ? { orgs } : {}),
+    ...((home.trim() || null) !== board.home ? { home: home.trim() || null } : {}),
+  };
+  const addOrg = () => {
+    const name = org.trim();
+    if (name && !orgs.some((o) => o.toLowerCase() === name.toLowerCase())) setOrgs([...orgs, name]);
+    setOrg("");
   };
   const dirty = Object.keys(changed).length > 0;
   const off = !canEdit || save.pending;
@@ -280,7 +292,93 @@ export function BoardForm({ board, accounts: all, skills, canEdit }: { board: Bo
         </Select>
         <span className="text-xs leading-4 text-muted-foreground">{t("settings.board.onPrOpen.note")}</span>
       </Row>
-      {(repos.length > 0 || board.defaultRepos.length > 0) && (
+      <Row label={t("settings.board.org.label")} hint={t("settings.board.org.hint")}>
+        <div className="flex flex-wrap items-center gap-2">
+          {orgs.map((o) => (
+            <span key={o} className="flex h-[30px] items-center gap-2 rounded-sm border bg-muted pr-2 pl-2.5 font-mono text-xs leading-4">
+              {o}
+              <button
+                type="button"
+                disabled={off}
+                onClick={() => setOrgs(orgs.filter((x) => x !== o))}
+                aria-label={t("settings.board.org.remove", { org: o })}
+                className="text-muted-foreground hover:text-foreground disabled:opacity-40"
+              >
+                <XIcon className="size-3" />
+              </button>
+            </span>
+          ))}
+          <input
+            value={org}
+            onChange={(e) => setOrg(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter") return;
+              e.preventDefault();
+              addOrg();
+            }}
+            onBlur={addOrg}
+            disabled={off}
+            placeholder={t("settings.board.org.add")}
+            aria-label={t("settings.board.org.add")}
+            autoComplete="off"
+            spellCheck={false}
+            className="h-[30px] w-[200px] rounded-sm border border-dashed bg-background px-2.5 font-mono text-[13px] leading-4 outline-none placeholder:font-sans focus-visible:border-foreground disabled:opacity-60"
+          />
+        </div>
+        <p className="text-xs leading-[18px] text-neutral-700">{t("settings.board.org.note")}</p>
+      </Row>
+      <Row label={t("settings.board.home.label")} hint={t("settings.board.home.hint")}>
+        <input
+          value={home}
+          onChange={(e) => setHome(e.target.value)}
+          disabled={off}
+          placeholder={t("settings.board.home.placeholder")}
+          aria-label={t("settings.board.home.label")}
+          autoComplete="off"
+          spellCheck={false}
+          className={cn(FIELD, "w-full font-mono md:max-w-[320px]")}
+        />
+      </Row>
+      {board.home && (
+        <Row label={t("settings.board.found.label")} hint={t("settings.board.found.hint")}>
+          {board.found.length ? (
+            <ul className="flex flex-col">
+              {board.found.map((r) => (
+                <li key={r.path} className="flex min-h-8 items-center gap-3 py-1 font-mono text-[13px] leading-4 md:py-0">
+                  <span className="flex min-w-0 grow flex-col gap-0.5 md:flex-row md:items-center md:gap-3">
+                    <span className="truncate md:w-28 md:shrink-0">{r.name}</span>
+                    <span className="truncate text-xs text-muted-foreground md:text-[13px]" title={r.path}>
+                      {r.path}
+                    </span>
+                  </span>
+                  <span className="shrink-0 text-xs text-muted-foreground">{r.org}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div className="flex flex-col gap-1 rounded-md border border-dashed px-4 py-3.5">
+              <span className="text-sm leading-5 font-medium">{t("settings.board.found.empty")}</span>
+              <span className="text-[13px] leading-5 text-muted-foreground">
+                {/* The folder and the organizations in the code font: the text's placeholders are marked, then filled. */}
+                {t("settings.board.found.emptyHint", { home: "\u0000home\u0000", orgs: "\u0000orgs\u0000" })
+                  .split("\u0000")
+                  .map((part, i) =>
+                    i % 2 ? (
+                      <span key={i} className="font-mono">
+                        {part === "home" ? board.home : board.orgs.join(", ") || "—"}
+                      </span>
+                    ) : (
+                      part
+                    ),
+                  )}
+              </span>
+            </div>
+          )}
+          <p className="text-xs leading-[18px] text-neutral-700">{t("settings.board.found.planner")}</p>
+        </Row>
+      )}
+      {/* An old board (no folder of repos) keeps the repos it remembers per team or project. */}
+      {!board.home && (repos.length > 0 || board.defaultRepos.length > 0) && (
         <Row label={t("settings.board.memory.label")} hint={t("settings.board.memory.hint")}>
           {repos.length > 0 && (
             <ul className="flex flex-col">
@@ -327,7 +425,7 @@ export function BoardForm({ board, accounts: all, skills, canEdit }: { board: Bo
         )}
         <div className="flex flex-wrap items-center gap-3 md:justify-end">
           <Outcome result={save.result} />
-          <span className="text-xs leading-4 text-muted-foreground">{t("settings.board.noRepos")}</span>
+          {!board.home && <span className="text-xs leading-4 text-muted-foreground">{t("settings.board.noRepos")}</span>}
           <Button disabled={off || !dirty || !name.trim()} onClick={() => save.run(() => saveBoardAction({ id: board.id, ...changed }))} className="h-[34px] rounded-sm px-4 text-[13px]">
             {t("settings.board.save")}
           </Button>

@@ -2,6 +2,8 @@
 // first (nothing written, no Herdr call), then writes `<workflows>/<ticket>/state.md` (status planning), opens the
 // space `<client> · <ticket> <title>` (a project: `<client> · <title>`, shape parent) in the repo, records it in .runner/spaces.json, starts the Planner in the space's
 // `plano` tab on the account, and closes the placeholder tab. A failed space or session marks the state `failed`.
+// An org board's work order (no repo, the account's board has `home`): `repo: none`, the Planner runs in `home` and its
+// brief lists the board's repos (reposOf); it picks the repo.
 // joinParent: a ticket whose parent already has a plan (lib/parent-match.ts) becomes a `ready` child of that parent, with
 // no Planner, space or session (RF3); the scheduler holds it until the parent is approved (runner/decide.ts).
 import { existsSync } from "node:fs";
@@ -29,11 +31,12 @@ import {
 } from "./herdr";
 import { createLinear } from "./linear";
 import { findParent, type ParentRef } from "./parent-match";
-import { boardOf, listBoards, type Board } from "./boards";
+import { boardOf, listBoards, reposOf, type Board } from "./boards";
 import { workflowsRoot } from "./paths";
 import { resolveLink, type LinkDeps, type PlanLinkError } from "./plan-link";
 import { linearToken, linearWorkspace, sessionEnvFrom, shortcutToken, shortcutWorkspace } from "./secrets";
 import { createShortcut } from "./shortcut";
+import { execRun, type Run } from "./sources/run";
 import { readStates, type State } from "./sources/states";
 import { stamp, updateState } from "./state-write";
 
@@ -63,6 +66,7 @@ export type IntakeDeps = {
   openSession: typeof openSession;
   closeTab: typeof closeTab;
   sessionEnvFrom: (account: string) => Promise<Record<string, string[]>>;
+  run?: Run; // reposOf's git calls; default the real runner
 };
 export type IntakeError = "bad_input" | "unknown_account" | "unknown_repo" | "exists" | "hc_failed";
 export type IntakeResult = { ok: true; id: string; address: string } | { error: IntakeError };
@@ -175,20 +179,23 @@ export async function planWorkOrder(input: IntakeInput, deps: IntakeDeps = intak
   if (badInput(input)) return { error: "bad_input" };
   const account = (await deps.listAccounts()).find((a) => a.name === input.account);
   if (!account) return { error: "unknown_account" };
+  const board = boardOf(input.account, (await deps.listBoards?.()) ?? []);
+  // No repo on an org board: the Planner works in the board's `home` and picks the repo.
+  const home = input.repo === "" && board?.home ? board.home : null;
   const repo = typeof input.repo === "string" ? normRepo(input.repo) : "";
-  if (!repo.startsWith("/") || repo === normRepo(homedir()) || !(await deps.knownRepos()).some((r) => normRepo(r) === repo)) return { error: "unknown_repo" };
+  if (!home && (!repo.startsWith("/") || repo === normRepo(homedir()) || !(await deps.knownRepos()).some((r) => normRepo(r) === repo))) return { error: "unknown_repo" };
+  const cwd = home ?? repo;
   const { ticket } = input;
   // (a) the state file.
-  const file = await writeNew(deps, ticket, stateText(input, repo, deps.now));
+  const file = await writeNew(deps, ticket, stateText(input, home ? "none" : repo, deps.now));
   if (!file) return { error: "exists" };
 
   try {
     // (b) the space, recorded before the session opens, so the scheduler's Leads find it: the board's one space, else
     // (an account in no board) a space of the work order's own.
-    const board = boardOf(input.account, (await deps.listBoards?.()) ?? []);
     let opened: { space: string; tab: string | null };
     if (board) {
-      const b = await boardSpace(deps.workflows, board, repo, deps);
+      const b = await boardSpace(deps.workflows, board, cwd, deps);
       opened = { space: b.space, tab: b.placeholder };
     } else {
       opened = await deps.openSpace({ name: spaceName(input.account, input.kind === "project" ? input.title : `${ticket} ${input.title}`), folder: repo });
@@ -200,7 +207,7 @@ export async function planWorkOrder(input: IntakeInput, deps: IntakeDeps = intak
       space: opened.space,
       tab: board ? tabName(ticket, `${PLAN_TAB} ${input.title}`) : PLAN_TAB,
       name: terminalName("planner", ticket),
-      cwd: repo,
+      cwd,
       role: "planner",
       ticket,
       client: input.account,
@@ -216,10 +223,11 @@ export async function planWorkOrder(input: IntakeInput, deps: IntakeDeps = intak
         title: input.title,
         url: input.url,
         type: input.type ?? "feature",
-        repo,
+        repo: home ? "none" : repo,
         worktree: null,
         request: input.request,
         autoIntake: input.autoIntake === true,
+        repos: home ? await reposOf(board!, { run: deps.run ?? execRun }) : undefined,
       }),
     });
     // (d) the placeholder tab the app opened with the space; an empty tab left behind is harmless.

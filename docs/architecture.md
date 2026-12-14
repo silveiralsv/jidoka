@@ -171,9 +171,12 @@ A Lead starts for a work order when all of these are true:
 - no live Lead has its ticket;
 - its parent is not `done` or `cancelled`, and not `on_hold`;
 - every ticket in `depends_on` is `done` or `cancelled`;
+- it has a repository (`repo:` is not `none`); a work order of an org board
+  gets one from its Planner, and waits as `no_repo` until then;
 - its repository has a client: the account that ran the repository most, or,
   when that account is in a board, the board's account with the most week
-  limit left;
+  limit left; a repository no account ran yet goes to the org board whose
+  folder has it;
 - the client's account used less than 100% of its week limit;
 - the client has a free place: fewer live Leads than
   `clients.<account>.maxParallel` (3 by default). A Lead whose work order is
@@ -231,6 +234,31 @@ Planner's brief says `Auto-intake: on`, so a plan with a score of 8 or more
 and no criterion at 0 runs after the veto window. A plan from "Planejar"
 always waits for the user.
 
+A board with auto intake on does the same with its own tokens, at most 3 per
+board, in the repository it remembers for the ticket's team or project. An
+org board (`boards.<id>.orgs`, the GitHub organizations, and `.home`, the
+folder of their checkouts) asks for no repository: every Todo ticket gets a
+Planner in `home` with `Repo: none` and the board's repositories under
+`Repos:` (the main checkouts of `home` whose GitHub `origin` owner is one of
+`orgs`, read with `git remote get-url origin`). The Planner picks one, or
+splits the work into one child per repository. "Planejar" does the same for
+an org board's task.
+
+### Alarms
+
+Each pass also records what stopped with no known reason, in
+`.runner/alarms.json`: a Lead or a Planner whose turn ended while its work
+order still runs or plans, a session in an error that is not the account's
+limit, a running work order with no live session, a ready work order with no
+repository, and the same error line for a ticket in two passes in a row (an
+intake error: in two intake watches in a row). A condition becomes an alarm
+after 30 minutes (a repeated error at once) and goes away by itself when it
+stops. What waits for the person (an open ask, a plan to approve, the veto
+window, a session waiting for its limit to reset) is never an alarm. The
+dashboard reads the file, never writes it: Notificações lists the alarms
+first, they count in its badge, a task with one needs you on Tasks, and a
+file older than 5 minutes is the alarm "scheduler not running".
+
 ## 5. Secrets
 
 The Linear tokens live in one file: `JIDOKA_SECRETS`, else
@@ -262,6 +290,7 @@ shows. With no token, the session starts without the variable.
 | `<TICKET>/evidences/` | the evidence verifier | screenshots and logs |
 | `settings.json` | Configurações | `clients.<account>.{repos, maxParallel, autoIntake, onPrOpen.skill}` (an older `repos.<repo>.onPrOpen.skill` is read only) |
 | `.runner/lock` | the scheduler | the pid of the scheduler that runs |
+| `.runner/alarms.json` | the scheduler | the alarms, and the first time each condition was seen |
 | `.runner/spaces.json` | the scheduler, "Planejar" | the Herdr spaces: each board's head (`board:<id>`), each ticket's Lead space, and each root work order of an account in no board |
 | `.runner/runner.log` | the LaunchAgent | one line per action and per error |
 | `.usage/<account>/<session>.json` | the status line tap | the session's context, the account's 5-hour and week limits, the model and the folder |

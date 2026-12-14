@@ -14,7 +14,13 @@ request of each finished Lead (`gh pr view`). Then it:
 - at most every 15 minutes (never in a dry run), for each client with auto intake on, opens a Planner for up to 3 of the
   Todo tickets assigned to its Linear token's user that have no work order yet, on the client's first repo
   (`runner/intake.ts`); a ticket whose parent already has a plan opens no Planner and joins that parent as a `ready`
-  child, held until the parent's plan is approved.
+  child, held until the parent's plan is approved. A board with GitHub organizations and a folder of their checkouts
+  (`boards.<id>.orgs`, `.home`) asks for no repo: its Planner opens in that folder, picks the repo from the list in
+  its brief, and writes it to the state file; until then the work order waits with `no_repo`;
+- records its alarms in `<root>/.runner/alarms.json` (`runner/alarms.ts`): a Lead or Planner stopped while its work
+  order runs or plans, a session in an error that is not the limit, a running work order with no session, a work
+  order with no repo, the same error line twice in a row. Each becomes an alarm after 30 minutes (a repeated error at
+  once), with one log line `alarm <kind> <ticket>`, and goes away by itself. The dashboard shows them in Notificações.
 
 - moves a session that stopped on its account's monthly spend limit to the next account of its board
   (`runner/failover.ts`; board setting `accountFailover`, on unless `false`): it copies the transcript to the other
