@@ -62,6 +62,26 @@ export function resetOf(account: string, limits: AccountLimits[]): Date | null {
   return ((mine?.week?.used ?? 0) >= 100 ? mine?.week?.resetsAt : mine?.fiveHour?.resetsAt) ?? null;
 }
 
+// The Leads that take no place in their board's parallel limit (decide's `stopped`): stopped on their account's limit,
+// with the reset still ahead, while another account of the board has room in both windows. Without this the board
+// waits out a 5-hour window with an account free. When the limit resets the stopped Leads continue, so the board runs
+// over its limit until some of them finish. Pure.
+export function stoppedLeads(terms: Terminal[], boards: Board[], limits: AccountLimits[], now = new Date()): Set<string> {
+  const used = (account: string) => {
+    const l = limits.find((x) => x.account === account);
+    return Math.max(l?.week?.used ?? 0, l?.fiveHour?.used ?? 0);
+  };
+  return new Set(
+    terms.flatMap((t) => {
+      const l = t.labels ?? {};
+      if (t.state !== "live" || l.role !== "lead" || !l.ticket || !l.client || !onLimit(t)) return [];
+      const until = resetOf(l.client, limits);
+      if (!until || until <= now) return [];
+      return boardOf(l.client, boards)?.accounts.some((a) => a !== l.client && used(a) < 100) ? [l.ticket] : [];
+    }),
+  );
+}
+
 // What to do with each live session. Pure.
 export function failoverSteps(terms: Terminal[], boards: Board[], limits: AccountLimits[] = [], now = new Date()): Step[] {
   const of = (account: string) => limits.find((x) => x.account === account);

@@ -32,7 +32,7 @@ import { fiveHourUsedOf, readLimits, sessionOfTerminal, weekUsedOf } from "../li
 import { recordAlarms } from "./alarms";
 import { apply, type ApplyCtx } from "./apply";
 import { decide, type Action, type Input, type Waiting } from "./decide";
-import { failover, readTerminals } from "./failover";
+import { failover, readTerminals, stoppedLeads } from "./failover";
 import { readPriorities } from "./priorities";
 import { watchIntake } from "./intake";
 
@@ -41,6 +41,7 @@ export type RunCtx = ApplyCtx & {
   weekUsed: (client: string) => number | null;
   groupOf?: (client: string) => string; // decide's grouping: the accounts of one board share its maxParallel
   priority?: (ticket: string) => number | null; // the ticket's priority in its tracker (runner/priorities.ts)
+  stopped?: Set<string>; // Leads that take no place (runner/failover.ts stoppedLeads)
   dryRun?: boolean;
   log?: (line: string) => void; // one line per applied action and per error
 };
@@ -84,7 +85,7 @@ export async function runOnce(ctx: RunCtx): Promise<{ actions: Action[]; waiting
     if (s.status === "done" && s.pr && leads.has(s.ticket))
       prs[s.ticket] = await ctx.run("gh", ["pr", "view", s.pr, "--json", "state", "-q", ".state"]).then((o) => o.trim(), () => "");
 
-  const out = decide({ states, sessions, prs, clientOf: ctx.clientOf, groupOf: ctx.groupOf, maxParallel: ctx.maxParallel, weekUsed: ctx.weekUsed, priority: ctx.priority });
+  const out = decide({ states, sessions, prs, clientOf: ctx.clientOf, groupOf: ctx.groupOf, maxParallel: ctx.maxParallel, weekUsed: ctx.weekUsed, priority: ctx.priority, stopped: ctx.stopped });
   if (ctx.dryRun) return { ...out, errors: [] };
 
   const errors: string[] = [];
@@ -224,7 +225,12 @@ async function main(args: string[]) {
         return priority;
       });
     }
-    const ctx = { ...(await realCtx(dryRun, log)), priority };
+    const base = await realCtx(dryRun, log);
+    // The live terminals are read once per pass: for the places (a Lead stopped on its limit), failover and the alarms.
+    let termsError: string | null = null;
+    const terms = await readTerminals(base.run).catch((e) => void (termsError = firstLine(e)));
+    const stopped = terms ? stoppedLeads(terms, await listBoards(), await readLimits(), base.now) : undefined;
+    const ctx = { ...base, priority, stopped };
     const out = await runOnce(ctx);
     if (dryRun) {
       for (const action of out.actions) console.log(JSON.stringify({ action }));
@@ -238,9 +244,8 @@ async function main(args: string[]) {
       if (line.startsWith("error ")) errors.push(line.slice("error ".length));
       log(line);
     };
-    // A session stopped by its account's spend limit moves to the board's next account (runner/failover.ts). The live
-    // terminals are read once, for failover and the alarms.
-    const terms = await readTerminals(ctx.run).catch((e) => void logError(`error failover: ${firstLine(e)}`));
+    // A session stopped by its account's spend limit moves to the board's next account (runner/failover.ts).
+    if (termsError) logError(`error failover: ${termsError}`);
     if (terms)
       await failover({ workflows: root, now: ctx.now, run: ctx.run, listBoards, readLimits, listAccounts, readStates, updateState, sessionOfTerminal, sessionEnvFrom, openSession, listSpaces, renameSpace, log: logError }, terms).catch((e) =>
         logError(`error failover: ${firstLine(e)}`),

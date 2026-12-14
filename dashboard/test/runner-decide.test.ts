@@ -97,6 +97,13 @@ describe("decide: start work orders", () => {
     }
   });
 
+  it("stack: true on the parent: a dependency whose pull request is open no longer holds the work order; a running one does", () => {
+    const stacked = (a: string) => family({ parent: "running", a, b: "done" }).map((s) => (s.shape === "parent" ? { ...s, stack: true } : s));
+    expect(starts(decide(input(stacked("pr_open"), { sessions: [lead(A)] })).actions)).toEqual([C]);
+    const out = decide(input(stacked("running"), { sessions: [lead(A)] }));
+    expect(out.waiting).toEqual([{ ticket: C, reason: "dependency", ids: [A] }]);
+  });
+
   it("AC16: a dependency without a state file holds the work order", () => {
     const out = decide(input([wo("ACM-9810", { dependsOn: ["ACM-9999"] })]));
 
@@ -395,5 +402,14 @@ describe("decide: idempotent (AC17)", () => {
     const out1 = decide(mid);
     expect(starts(out1.actions)).toEqual([C]);
     expect(starts(decide(applied(mid, out1)).actions)).toEqual([]);
+  });
+});
+
+describe("a Lead stopped on its account's limit", () => {
+  const states = [wo("ACM-1", { status: "implementing", repo: ALFA }), wo("ACM-2", { status: "implementing", repo: ALFA }), wo("ACM-3", { status: "ready", repo: ALFA })];
+  const sessions = [lead("ACM-1"), lead("ACM-2")];
+  it("takes a place by default, and none when it is in `stopped`", () => {
+    expect(starts(decide(input(states, { sessions })).actions)).toEqual([]);
+    expect(starts(decide(input(states, { sessions, stopped: new Set(["ACM-1"]) })).actions)).toEqual(["ACM-3"]);
   });
 });

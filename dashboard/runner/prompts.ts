@@ -11,6 +11,7 @@ export function leadPrompt(o: {
   repo: string;
   worktree: string;
   postPrSkill?: string | null;
+  stack?: { ticket: string; branch: string; pr: string | null }; // the open pull request this work is stacked on
 }) {
   return `You are the Lead for ${o.ticket}.
 Run /orchestrated-development. Report only through the state file (status and Log); send no message to another session.
@@ -23,7 +24,12 @@ URL: ${o.url ?? "none"}
 Type: ${o.type ?? "feature"}
 Repo: ${o.repo}
 Worktree: ${o.worktree}
-${o.postPrSkill ? `Post-PR skill: /${o.postPrSkill}\n` : ""}
+${o.postPrSkill ? `Post-PR skill: /${o.postPrSkill}\n` : ""}${
+    o.stack
+      ? `Base branch: ${o.stack.branch}
+Stacked on ${o.stack.ticket}${o.stack.pr ? ` (${o.stack.pr})` : ""}, which is not merged yet. The worktree starts at that branch. Open your pull request against \`${o.stack.branch}\`, not the default branch, and say so in its description. When that pull request merges, rebase on the default branch and retarget yours to it.\n`
+      : ""
+  }
 Request:
 ${o.title}${o.url ? ` ${o.url}` : ""}
 
