@@ -11,7 +11,7 @@ import { hc } from "../lib/sources/herdr";
 import type { Run } from "../lib/sources/run";
 import { stateByTicket, type State } from "../lib/sources/states";
 import type { updateState } from "../lib/state-write";
-import type { Action } from "./decide";
+import { stackBase, type Action } from "./decide";
 import { leadPrompt } from "./prompts";
 
 // The only place that names the sweep script.
@@ -36,10 +36,12 @@ export type ApplyCtx = {
   run: Run;
 };
 
-// `<repo>-<ticket>`, next to the repo: reused when it exists, else a detached checkout of the origin's default branch.
-async function worktree(ctx: ApplyCtx, repo: string, path: string) {
+// `<repo>-<ticket>`, next to the repo: reused when it exists, else a detached checkout of the origin's default branch,
+// or of `base` (a stacked work order: the branch of the pull request it builds on).
+async function worktree(ctx: ApplyCtx, repo: string, path: string, base?: string) {
   if (existsSync(path)) return;
   await ctx.run("git", ["-C", repo, "fetch", "-q", "origin"]);
+  if (base) return void (await ctx.run("git", ["-C", repo, "worktree", "add", "--detach", path, `origin/${base}`]));
   const head = () => ctx.run("git", ["-C", repo, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"]).then((s) => s.trim());
   // A repo without origin/HEAD (made with `git remote add`) gets it from the remote once.
   const ref = await head().catch(async () => {
@@ -73,7 +75,10 @@ async function startLead(ticket: string, ctx: ApplyCtx) {
   const rootTitle = rootState?.title ?? s.title ?? ticket;
   const stateFile = join(ctx.workflows, s.folder, "state.md");
 
-  await worktree(ctx, repo, wt);
+  // Stacked on a dependency whose pull request is open: start from that pull request's branch.
+  const on = stackBase(s, byTicket).map((d) => byTicket.get(d)!).find((d) => d.worktree);
+  const base = on ? (await ctx.run("git", ["-C", on.worktree!, "branch", "--show-current"])).trim() : "";
+  await worktree(ctx, repo, wt, base || undefined);
 
   // A client of a board: the board's head space first (Herdr lists the ticket's space under it), then a space of the
   // ticket's own, in its worktree. A client in no board: the root's one space. Either one while the app still has it,
@@ -114,6 +119,7 @@ async function startLead(ticket: string, ctx: ApplyCtx) {
         repo,
         worktree: wt,
         postPrSkill: ctx.postPrSkill(client, repo),
+        stack: on && base ? { ticket: on.ticket, branch: base, pr: on.pr } : undefined,
       }),
     });
   } catch (e) {

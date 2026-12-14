@@ -72,5 +72,7 @@ describe("RF6 / RF7: the Lead's brief", () => {
   it("RF7: `Post-PR skill: /<skill>` only when the repo has one", () => {
     expect(leadPrompt({ ...o, postPrSkill: "pr-babysit" }).split("\n").filter((l) => l.startsWith("Post-PR skill:"))).toEqual(["Post-PR skill: /pr-babysit"]);
     for (const postPrSkill of [undefined, null, ""]) expect(leadPrompt({ ...o, postPrSkill })).not.toMatch(/Post-PR skill/);
+    expect(leadPrompt(o)).not.toMatch(/Base branch/);
+    expect(leadPrompt({ ...o, stack: { ticket: "ACM-1", branch: "alex/acm-1", pr: "https://github.com/acme-io/app-alfa/pull/7" } }).split("\n")).toContain("Base branch: alex/acm-1");
   });
 });

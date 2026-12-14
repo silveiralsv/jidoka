@@ -37,11 +37,20 @@ export type Wait = { reason: "dependency"; ids: string[] } | { reason: "parent_o
 // write one: `repo: none`). Null for any other state, and for a child of a
 // finished parent (decide skips it; it gets a plan of its own). `byTicket`: stateByTicket of the states. Pure; the
 // Work orders list shows the same reason (lib/work-orders.ts).
+// Stacked pull requests (`stack: true` on the work order or its parent): a dependency whose pull request is open no
+// longer holds the work order back; its Lead branches from that pull request's branch (runner/apply.ts). The
+// dependencies it stacks on, in `depends_on` order.
+export function stackBase(s: State, byTicket: Map<string, State>): string[] {
+  const parent = s.shape === "child" && s.parent ? byTicket.get(s.parent) : undefined;
+  if (!s.stack && !parent?.stack) return [];
+  return s.dependsOn.filter((d) => byTicket.get(d)?.status === "pr_open");
+}
+
 export function waitOf(s: State, byTicket: Map<string, State>): Wait | null {
   if (s.kind !== "work_order" || (s.shape !== "single" && s.shape !== "child") || s.status !== "ready") return null;
   const parent = s.shape === "child" && s.parent ? byTicket.get(s.parent) : undefined;
   if (parent && FINISHED.has(parent.status)) return null;
-  const ids = s.dependsOn.filter((d) => !FINISHED.has(byTicket.get(d)?.status ?? ""));
+  const ids = s.dependsOn.filter((d) => !FINISHED.has(byTicket.get(d)?.status ?? "") && !stackBase(s, byTicket).includes(d));
   if (ids.length) return { reason: "dependency", ids };
   if (parent?.status === "on_hold") return { reason: "parent_on_hold" };
   if (parent && PLANNING.has(parent.status)) return { reason: "parent_not_approved" };

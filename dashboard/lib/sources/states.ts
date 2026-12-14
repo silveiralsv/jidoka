@@ -23,6 +23,7 @@ export type State = {
   kind: string | null; // "work_order" for a jidoka v2 work order; null for a v1 state file
   shape: string | null; // a work order's single | parent | child
   dependsOn: string[]; // a child's `depends_on` tickets; [] for none
+  stack?: boolean; // `stack: true` (on the work order or its parent): do not wait for a dependency's pull request to merge
   planner: string | null; // the Planner's terminal name
   score: number | null; // the Planner's score, 0-10; null for none
   scoreLines: string[]; // the bullets of "## Score": "<criterion> <points>: <text>"
@@ -120,6 +121,7 @@ export function toState(text: string, folder: string): State {
     kind: s.kind || null,
     shape: s.shape || null,
     dependsOn: some(s.depends_on)?.split(/[\s,]+/).filter(Boolean) ?? [],
+    stack: s.stack === "true",
     planner: some(s.planner),
     score: some(s.score) && Number.isFinite(score) ? score : null,
     scoreLines: bullets(text, "Score"),

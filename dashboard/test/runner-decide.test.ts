@@ -97,6 +97,13 @@ describe("decide: start work orders", () => {
     }
   });
 
+  it("stack: true on the parent: a dependency whose pull request is open no longer holds the work order; a running one does", () => {
+    const stacked = (a: string) => family({ parent: "running", a, b: "done" }).map((s) => (s.shape === "parent" ? { ...s, stack: true } : s));
+    expect(starts(decide(input(stacked("pr_open"), { sessions: [lead(A)] })).actions)).toEqual([C]);
+    const out = decide(input(stacked("running"), { sessions: [lead(A)] }));
+    expect(out.waiting).toEqual([{ ticket: C, reason: "dependency", ids: [A] }]);
+  });
+
   it("AC16: a dependency without a state file holds the work order", () => {
     const out = decide(input([wo("ACM-9810", { dependsOn: ["ACM-9999"] })]));
 
