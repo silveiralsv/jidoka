@@ -180,6 +180,7 @@ describe("AC9: planner_stopped", () => {
   it("AC9: a live Planner `done` or `idle` while its work order is still planning", async () => {
     expect(kinds(await after(planner("done"), 31))).toEqual([["planner_stopped", "ACM-2"]]);
     expect(kinds(await after(planner("idle"), 31))).toEqual([["planner_stopped", "ACM-2"]]);
+    expect(kinds(await after(planner("blocked"), 31))).toEqual([["planner_stopped", "ACM-2"]]); // waits at a dialog
   });
 
   it("AC9: never while it waits for the person: an open `## Needs you` item", async () => {
