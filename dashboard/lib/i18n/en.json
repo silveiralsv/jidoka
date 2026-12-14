@@ -560,9 +560,9 @@
       },
       "accountFailover": {
         "label": "Switch account at the limit",
-        "hint": "When a session's account reaches its monthly limit.",
-        "on": "On. The session continues on the board's next account, with its whole conversation. Needs two accounts or more. One switch per session.",
-        "off": "Off. The session stays stopped until the limit resets."
+        "hint": "When a session's account reaches its week limit.",
+        "on": "On. The session continues on the board's next account that has limit left, with its whole conversation. One switch per session. At the 5-hour limit it does not switch: it waits and continues by itself.",
+        "off": "Off. The session waits and continues by itself when the limit resets."
       },
       "maxParallel": {
         "label": "Chats in parallel",

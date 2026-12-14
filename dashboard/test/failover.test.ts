@@ -138,3 +138,19 @@ describe("failover", () => {
     expect(calls.some((a) => a[0] === "kill")).toBe(false);
   });
 });
+
+describe("a session that ended its own turn on the limit", () => {
+  const reset = [limits("claude-acme", 40), limits("claude-acme2", 12, 5, BEFORE)];
+  const waiting = [limits("claude-acme", 40), limits("claude-acme2", 57)];
+  const SAID = "⏺ Bash(pnpm test)\n  ⎿  ok\n⏺ Your usage limit was reached, so I stopped ACM-1 partway through.\n  The PR is not merged.\n❯ \n";
+  const done = (screen: string, labels: Record<string, string> = {}) => term({ status: { state: "done", msg: "The state file has the list." }, screen }, labels);
+  it("continues after the reset, one message per reset, and waits before it", () => {
+    expect(failoverSteps([done(SAID)], [board()], reset, NOW).map((s) => s.type)).toEqual(["resume"]);
+    expect(failoverSteps([done(SAID, { resumed: String(BEFORE.getTime()) })], [board()], reset, NOW)).toEqual([]);
+    expect(failoverSteps([done(SAID)], [board()], waiting, NOW)).toEqual([]);
+  });
+  it("leaves a session alone when the text is not in its last message, or its turn has not ended", () => {
+    expect(failoverSteps([done(`${SAID}⏺ The pull request is open.\n❯ \n`)], [board()], reset, NOW)).toEqual([]);
+    expect(failoverSteps([term({ status: { state: "working" }, screen: SAID })], [board()], reset, NOW)).toEqual([]);
+  });
+});
