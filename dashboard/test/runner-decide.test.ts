@@ -404,3 +404,12 @@ describe("decide: idempotent (AC17)", () => {
     expect(starts(decide(applied(mid, out1)).actions)).toEqual([]);
   });
 });
+
+describe("a Lead stopped on its account's limit", () => {
+  const states = [wo("ACM-1", { status: "implementing", repo: ALFA }), wo("ACM-2", { status: "implementing", repo: ALFA }), wo("ACM-3", { status: "ready", repo: ALFA })];
+  const sessions = [lead("ACM-1"), lead("ACM-2")];
+  it("takes a place by default, and none when it is in `stopped`", () => {
+    expect(starts(decide(input(states, { sessions })).actions)).toEqual([]);
+    expect(starts(decide(input(states, { sessions, stopped: new Set(["ACM-1"]) })).actions)).toEqual(["ACM-3"]);
+  });
+});

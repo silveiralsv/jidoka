@@ -23,6 +23,9 @@ export type Input = {
   groupOf?: (client: string) => string;
   // The ticket's priority in its tracker, 1 the most urgent; null or left out: none, after every ticket that has one.
   priority?: (ticket: string) => number | null;
+  // Lead tickets that take no place: stopped on their account's limit while the board has another account with room
+  // (runner/failover.ts stoppedLeads).
+  stopped?: Set<string>;
 };
 
 // A Planner runs while its work order is in one of these.
@@ -94,12 +97,13 @@ export function decide(input: Input): { actions: Action[]; waiting: Waiting[] } 
     }
   }
 
-  // Places taken per group of clients: live Leads, but not one whose work order waits on its pull request.
+  // Places taken per group of clients: live Leads, but not one whose work order waits on its pull request, nor one
+  // stopped on its account's limit while the board has another account with room.
   const leads = new Set(sessions.filter((x) => x.role === "lead").map((x) => x.ticket));
   const used = new Map<string, number>();
   for (const ticket of leads) {
     const s = byTicket.get(ticket);
-    const client = s && s.status !== "pr_open" ? clientOf(s.repo) : null;
+    const client = s && s.status !== "pr_open" && !input.stopped?.has(ticket) ? clientOf(s.repo) : null;
     if (client) used.set(groupOf(client), (used.get(groupOf(client)) ?? 0) + 1);
   }
 

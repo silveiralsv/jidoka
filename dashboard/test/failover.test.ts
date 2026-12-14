@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Board } from "../lib/boards";
 import type { AccountLimits } from "../lib/usage-limits";
-import { CONTINUE, failover, failoverSteps, RESUME, type FailoverCtx, type Terminal } from "../runner/failover";
+import { CONTINUE, failover, failoverSteps, RESUME, stoppedLeads, type FailoverCtx, type Terminal } from "../runner/failover";
 
 const board = (over: Partial<Board> = {}): Board => ({
   id: "acme", name: "Acme", accounts: ["claude-acme", "claude-acme2"], autoIntake: false, accountFailover: true, maxParallel: 3, onPrOpen: null, repos: {}, defaultRepos: [], orgs: [], home: null, ...over,
@@ -152,5 +152,24 @@ describe("a session that ended its own turn on the limit", () => {
   it("leaves a session alone when the text is not in its last message, or its turn has not ended", () => {
     expect(failoverSteps([done(`${SAID}⏺ The pull request is open.\n❯ \n`)], [board()], reset, NOW)).toEqual([]);
     expect(failoverSteps([term({ status: { state: "working" }, screen: SAID })], [board()], reset, NOW)).toEqual([]);
+  });
+});
+
+// A Lead stopped on its account's limit takes no place while another account of the board has room.
+describe("stoppedLeads", () => {
+  const five = (acme: number, acme2 = 100) => [limits("claude-acme", 40, acme), limits("claude-acme2", 57, acme2)];
+  const of = (t: Terminal, l: AccountLimits[], b: Board[] = [board()]) => [...stoppedLeads([t], b, l, NOW)];
+  it("frees the place of a Lead on its 5-hour limit when the other account has room", () => {
+    expect(of(term(), five(30))).toEqual(["ACM-1"]);
+  });
+  it("keeps the place when no other account has room, in the week or the 5 hours", () => {
+    expect(of(term(), five(100))).toEqual([]);
+    expect(of(term(), [limits("claude-acme", 100, 0), limits("claude-acme2", 57)])).toEqual([]);
+    expect(of(term(), five(30), [board({ accounts: ["claude-acme2"] })])).toEqual([]);
+  });
+  it("keeps the place of a Lead that works, of one whose limit has reset, and of a Planner", () => {
+    expect(of(term({ status: { state: "working" } }), five(30))).toEqual([]);
+    expect(of(term(), [limits("claude-acme", 40, 30), limits("claude-acme2", 57, 100, BEFORE)])).toEqual([]);
+    expect(of(term({}, { role: "planner" }), five(30))).toEqual([]);
   });
 });
