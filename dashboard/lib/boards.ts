@@ -97,13 +97,17 @@ export function uniqueId(base: string, taken: Set<string>): string {
 
 // ---------- pure rules ----------
 
-// The account a new ticket of the board goes to: the one with the most weekly limit left (`weekUsed` is the percent
-// used; unknown counts as 0), a tie to the board's order. An account at 100% or more is never picked.
-export function pickAccount(board: Board, weekUsed: (account: string) => number | null): string | null {
+// The account a new ticket of the board goes to: the one with the most room in its tightest limit, the week or the 5
+// hours (`weekUsed` and `fiveHourUsed` are the percent used; unknown counts as 0), a tie to the board's order. An
+// account at 100% or more of its week is never picked. One with only its 5 hours full is picked last: its session
+// waits for the reset and continues by itself (runner/failover.ts).
+export function pickAccount(board: Board, weekUsed: (account: string) => number | null, fiveHourUsed: (account: string) => number | null = () => null): string | null {
   let best: string | null = null;
-  let least = 100;
+  let least = Infinity;
   for (const account of board.accounts) {
-    const used = weekUsed(account) ?? 0;
+    const week = weekUsed(account) ?? 0;
+    if (week >= 100) continue;
+    const used = Math.max(week, fiveHourUsed(account) ?? 0);
     if (used < least) [best, least] = [account, used];
   }
   return best;
@@ -115,11 +119,11 @@ export function pickAccount(board: Board, weekUsed: (account: string) => number 
 // `account_limit`. A repo whose account is on no board keeps that account. A repo no account ran yet goes to the board
 // whose found repos (`found`: reposOf per board id) list it.
 export const boardClientOf =
-  (clientOf: (repo: string | null) => string | null, boards: Board[], weekUsed: (account: string) => number | null, found: Record<string, { path: string }[]> = {}) =>
+  (clientOf: (repo: string | null) => string | null, boards: Board[], weekUsed: (account: string) => number | null, found: Record<string, { path: string }[]> = {}, fiveHourUsed?: (account: string) => number | null) =>
   (repo: string | null): string | null => {
     const own = clientOf(repo);
     const board = own ? boardOf(own, boards) : repo ? boards.find((b) => found[b.id]?.some((r) => r.path === repo)) : null;
-    return board ? (pickAccount(board, weekUsed) ?? own) : own;
+    return board ? (pickAccount(board, weekUsed, fiveHourUsed) ?? own) : own;
   };
 
 // GitHub's https and ssh origin forms; the owner is group 1.

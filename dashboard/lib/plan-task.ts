@@ -12,7 +12,7 @@ import { intakeDeps, joinOrPlan, joinParent, planWorkOrder, type IntakeInput, ty
 import type { Tracker } from "./secrets";
 import { readStates, type State } from "./sources/states";
 import { listTasks, type Task } from "./tasks";
-import { readLimits, weekUsedOf, type AccountLimits } from "./usage-limits";
+import { fiveHourUsedOf, readLimits, weekUsedOf, type AccountLimits } from "./usage-limits";
 
 export type PlanTaskDeps = {
   listTasks: () => Promise<{ tasks: Task[] }>;
@@ -55,7 +55,8 @@ export async function planTask(
   if (!board || !task.source || task.scope === null) return { error: "not_found" };
 
   if (input.account !== undefined && !board.accounts.includes(input.account)) return { error: "unknown_account" };
-  const account = input.account ?? pickAccount(board, weekUsedOf(await deps.readLimits()));
+  const limits = input.account ? [] : await deps.readLimits();
+  const account = input.account ?? pickAccount(board, weekUsedOf(limits), fiveHourUsedOf(limits));
   if (!account) return { error: "no_account" };
 
   // The repo: the user's (an existing folder, or one the board has), else the board's for the key, else a question.

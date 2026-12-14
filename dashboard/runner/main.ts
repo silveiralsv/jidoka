@@ -28,7 +28,7 @@ import { hc, isLocal } from "../lib/sources/herdr";
 import { execRun, runFor, type Run } from "../lib/sources/run";
 import { readStates } from "../lib/sources/states";
 import { stamp, updateState } from "../lib/state-write";
-import { readLimits, sessionOfTerminal, weekUsedOf } from "../lib/usage-limits";
+import { fiveHourUsedOf, readLimits, sessionOfTerminal, weekUsedOf } from "../lib/usage-limits";
 import { recordAlarms } from "./alarms";
 import { apply, type ApplyCtx } from "./apply";
 import { decide, type Action, type Input, type Waiting } from "./decide";
@@ -170,7 +170,7 @@ async function realCtx(dryRun: boolean, log: (line: string) => void): Promise<Ru
   // A Lead runs on its board's account with the most weekly limit left, not on the account that ran the repo most; a
   // repo no account ran yet, on the org board whose folder has it.
   const found = Object.fromEntries(await Promise.all(boards.map(async (b) => [b.id, await reposOf(b, { run: execRun })] as const)));
-  const clientOf = boardClientOf(repoClient, boards, weekUsed, found);
+  const clientOf = boardClientOf(repoClient, boards, weekUsed, found, fiveHourUsedOf(limits));
   return {
     workflows: workflowsRoot(),
     now: new Date(),
@@ -262,6 +262,7 @@ async function main(args: string[]) {
         listBoards,
         boardToken,
         weekUsed: ctx.weekUsed,
+        fiveHourUsed: fiveHourUsedOf(await readLimits()),
       }).catch((e) => ({ planned: [], joined: [], errors: [firstLine(e)] }));
       for (const t of intake.planned) log(`intake planned ${t}`);
       for (const t of intake.joined) log(`intake joined ${t}`);

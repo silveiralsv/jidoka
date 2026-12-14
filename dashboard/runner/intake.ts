@@ -38,6 +38,7 @@ export type WatchDeps = {
   listBoards?: () => Promise<Board[]>; // left out or []: no boards
   boardToken?: (board: string, tracker: Tracker) => Promise<string | null>;
   weekUsed?: (account: string) => number | null; // the account's week use in %, null when unknown
+  fiveHourUsed?: (account: string) => number | null; // the same for its 5-hour window
 };
 type Out = { planned: string[]; joined: string[]; errors: string[] };
 // A ticket of either tracker: Linear's carries its team, Shortcut's its epic.
@@ -83,7 +84,7 @@ export async function watchIntake(d: WatchDeps): Promise<Out> {
       out.errors.push(`${board.id}: auto intake is on, but the board has no usable Linear or Shortcut token`);
       continue;
     }
-    const account = pickAccount(board, d.weekUsed ?? (() => null));
+    const account = pickAccount(board, d.weekUsed ?? (() => null), d.fiveHourUsed);
     if (!account) {
       out.errors.push(`${board.id}: no account with weekly limit left`);
       continue;

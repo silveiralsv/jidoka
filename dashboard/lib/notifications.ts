@@ -13,7 +13,7 @@ import { joinOrPlan, joinParent, planWorkOrder, type IntakeInput, type IntakeRes
 import { createLinear, LinearError, type Notification } from "./linear";
 import { boardToken, boardWorkspace, linearToken, linearWorkspace, shortcutToken, type Tracker } from "./secrets";
 import { readStates, stateByTicket, type State } from "./sources/states";
-import { readLimits, weekUsedOf, type AccountLimits } from "./usage-limits";
+import { fiveHourUsedOf, readLimits, weekUsedOf, type AccountLimits } from "./usage-limits";
 
 export type NotificationItem = Notification & { workOrder: string | null }; // the folder of the issue's work order
 export type NotificationGroup = {
@@ -148,7 +148,8 @@ export async function planNotificationItem(
   let account = input.account;
   if (board) {
     if (account !== undefined && !board.accounts.includes(account)) return { error: "unknown_account" };
-    account ??= pickAccount(board, weekUsedOf((await deps.readLimits?.()) ?? [])) ?? undefined;
+    const limits = (await deps.readLimits?.()) ?? [];
+    account ??= pickAccount(board, weekUsedOf(limits), fiveHourUsedOf(limits)) ?? undefined;
     if (!account) return { error: "no_account" };
   }
   const title = n.title ?? n.ref;
