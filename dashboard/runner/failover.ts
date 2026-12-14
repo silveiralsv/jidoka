@@ -76,7 +76,7 @@ export function stoppedLeads(terms: Terminal[], boards: Board[], limits: Account
       const l = t.labels ?? {};
       if (t.state !== "live" || l.role !== "lead" || !l.ticket || !l.client || !onLimit(t)) return [];
       const until = resetOf(l.client, limits);
-      if (!until || until <= now) return [];
+      if (!until || until <= now || used(l.client) < 100) return []; // its limit is over: failover continues it
       return boardOf(l.client, boards)?.accounts.some((a) => a !== l.client && used(a) < 100) ? [l.ticket] : [];
     }),
   );
@@ -99,9 +99,12 @@ export function failoverSteps(terms: Terminal[], boards: Board[], limits: Accoun
       const to = board.accounts[(board.accounts.indexOf(l.client) + 1) % board.accounts.length];
       if (to !== l.client && !weekFull(to)) return [{ type: "move", term, to }];
     }
-    // The session waits for the reset of the limit that stopped it.
+    // The session waits for the reset of the limit that stopped it, while its account is still at that limit. Another
+    // session of the account that works after the reset moves the window on: the reset time is then the next one, in
+    // the future, with the account free. The session continues then, not at the next reset.
     const until = resetOf(l.client, limits);
-    if (until && until > now) return [];
+    const full = weekFull(l.client) || (of(l.client)?.fiveHour?.used ?? 0) >= 100;
+    if (full && until && until > now) return [];
     const key = String(until?.getTime() ?? 0);
     return l.resumed === key ? [] : [{ type: "resume", term, key }];
   });

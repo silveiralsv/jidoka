@@ -173,3 +173,15 @@ describe("stoppedLeads", () => {
     expect(of(term({}, { role: "planner" }), five(30))).toEqual([]);
   });
 });
+
+describe("a reset that another session of the account already used", () => {
+  // The 18:30 reset passed, another session worked, and the limits now show the next window: 8% used, reset later.
+  const next = [limits("claude-acme", 40, 30), limits("claude-acme2", 57, 8, LATER)];
+  it("continues the stopped session, once per window, and gives its place back", () => {
+    const key = String(LATER.getTime());
+    expect(failoverSteps([term()], [board()], next, NOW)).toEqual([{ type: "resume", term: term(), key }]);
+    expect(failoverSteps([term({}, { resumed: String(BEFORE.getTime()) })], [board()], next, NOW).map((s) => s.type)).toEqual(["resume"]);
+    expect(failoverSteps([term({}, { resumed: key })], [board()], next, NOW)).toEqual([]);
+    expect([...stoppedLeads([term()], [board()], next, NOW)]).toEqual([]);
+  });
+});
