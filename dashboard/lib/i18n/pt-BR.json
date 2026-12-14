@@ -552,7 +552,7 @@
         "hint": "Quem roda as tasks deste board.",
         "free": "{n}% livre",
         "add": "Adicionar conta",
-        "rule": "Com duas contas, cada task vai para a que tem mais limite livre na semana quando você clica Planejar. Você troca a conta na task, se quiser.",
+        "rule": "Com duas contas, cada task vai para a que tem mais folga no limite mais apertado, o da semana ou o de 5 horas, quando você clica Planejar. Você troca a conta na task, se quiser.",
         "taken": "no board {board}"
       },
       "autoIntake": {

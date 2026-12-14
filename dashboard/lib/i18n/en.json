@@ -552,7 +552,7 @@
         "hint": "Who runs the tasks of this board.",
         "free": "{n}% free",
         "add": "Add account",
-        "rule": "With two accounts, each task goes to the one with the most weekly limit left when you click Plan. You can change the account on the task.",
+        "rule": "With two accounts, each task goes to the one with the most room in its tightest limit, the week or the 5 hours, when you click Plan. You can change the account on the task.",
         "taken": "in board {board}"
       },
       "autoIntake": {

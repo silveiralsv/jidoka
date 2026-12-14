@@ -107,6 +107,12 @@ export function weekUsedOf(limits: AccountLimits[]): (account: string) => number
   return (account) => week.get(account) ?? null;
 }
 
+// The same for the 5-hour window.
+export function fiveHourUsedOf(limits: AccountLimits[]): (account: string) => number | null {
+  const five = new Map(limits.map((l) => [l.account, l.fiveHour?.used ?? null]));
+  return (account) => five.get(account) ?? null;
+}
+
 // The context of a session, from whichever account folder has its file.
 export async function sessionUsage(sessionId: string): Promise<SessionUsage | null> {
   if (!SAFE_ID.test(sessionId)) return null;

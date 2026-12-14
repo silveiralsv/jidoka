@@ -6,7 +6,7 @@ import { cache } from "react";
 import { waitOf, type Wait } from "../runner/decide";
 import { repoAccounts } from "./accounts";
 import { boardClientOf, listBoards } from "./boards";
-import { readLimits, weekUsedOf } from "./usage-limits";
+import { fiveHourUsedOf, readLimits, weekUsedOf } from "./usage-limits";
 import { workflowsRoot } from "./paths";
 import { readPlans } from "./sources/plans";
 import { readStates, stateByTicket, type State } from "./sources/states";
@@ -45,7 +45,7 @@ export const listWorkOrders = cache(async (): Promise<WorkOrder[]> => {
   const [files, repoClient, boards, limits] = await Promise.all([readStates(), repoAccounts(), listBoards(), readLimits()]);
   // A started work order is on its state file's `account`; before that, on the account the scheduler would start its
   // Lead on (runner/main.ts realCtx), not the one that ran the repo most.
-  const clientOf = boardClientOf(repoClient, boards, weekUsedOf(limits));
+  const clientOf = boardClientOf(repoClient, boards, weekUsedOf(limits), {}, fiveHourUsedOf(limits));
   const states = files.filter(isTicket);
   // A child's `parent:` names the state whose folder it is, else the state of that ticket (stateByTicket); with
   // neither, a parent made from its children, whose id and ticket are the `parent:` value.

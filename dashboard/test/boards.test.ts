@@ -583,3 +583,17 @@ describe("AC9: rememberRepo", () => {
       same();
     });
 });
+
+describe("pickAccount weighs the 5-hour window too", () => {
+  const pick = async (week: Record<string, number>, five: Record<string, number>) =>
+    (await boards()).pickAccount(board({ accounts: ["claude-acme", "claude-acme2"] }), (a: string) => week[a] ?? null, (a: string) => five[a] ?? null);
+
+  it("the account with the most room in its tightest limit", async () => {
+    expect(await pick({ "claude-acme": 24, "claude-acme2": 40 }, { "claude-acme": 100, "claude-acme2": 10 })).toBe("claude-acme2");
+    expect(await pick({ "claude-acme": 24, "claude-acme2": 5 }, { "claude-acme": 0, "claude-acme2": 60 })).toBe("claude-acme");
+  });
+  it("an account with only its 5 hours full is picked when every other is at its week limit, never one at its week limit", async () => {
+    expect(await pick({ "claude-acme": 24, "claude-acme2": 100 }, { "claude-acme": 100, "claude-acme2": 0 })).toBe("claude-acme");
+    expect(await pick({ "claude-acme": 100, "claude-acme2": 100 }, {})).toBeNull();
+  });
+});

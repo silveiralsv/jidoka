@@ -26,7 +26,7 @@ import { boardHref, href, readQuery, taskHref, type SearchParams } from "@/lib/q
 import { TASK_STATUSES, type TaskStatus } from "@/lib/task-status";
 import { canPlan, childKind, needLink, nest, projectKids, secondLine, statusCounts, toggleSource, toggleStatus, visibleGroups, type ChildKind, type LinePart } from "@/lib/task-view";
 import { groupTasks, listTasks, type Task } from "@/lib/tasks";
-import { readLimits, weekUsedOf } from "@/lib/usage-limits";
+import { fiveHourUsedOf, readLimits, weekUsedOf } from "@/lib/usage-limits";
 import { cn } from "@/lib/utils";
 
 const CHECK = (
@@ -61,7 +61,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   const owner = mayWrite(Object.fromEntries(h));
   const used = weekUsedOf(limits);
   // The account a new plan of each board goes to: the bar says it.
-  const accounts = Object.fromEntries(boards.map((b) => [b.id, pickAccount(b, used)]));
+  const accounts = Object.fromEntries(boards.map((b) => [b.id, pickAccount(b, used, fiveHourUsedOf(limits))]));
   const names = Object.fromEntries(boards.map((b) => [b.id, b.name]));
   const board = boards.find((b) => b.id === query.board);
   const boardLabel = board?.name ?? t("boards.all");
