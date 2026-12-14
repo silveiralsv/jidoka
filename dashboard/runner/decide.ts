@@ -9,7 +9,7 @@ export type Action =
   | { type: "close_session"; ticket: string; role: "planner" | "lead"; address: string; reason: "plan finished" | "done" | "cancelled" }
   | { type: "sweep_worktrees"; repo: string };
 
-export type Reason = "dependency" | "limit" | "account_limit" | "parent_on_hold" | "parent_not_approved" | "no_account" | "pr_closed";
+export type Reason = "dependency" | "limit" | "account_limit" | "parent_on_hold" | "parent_not_approved" | "no_repo" | "no_account" | "pr_closed";
 export type Waiting = { ticket: string; reason: Reason; ids?: string[] };
 
 export type Input = {
@@ -29,11 +29,12 @@ export type Input = {
 const PLANNING = new Set(["planning", "designing", "waiting_approval"]);
 const FINISHED = new Set(["done", "cancelled"]);
 
-export type Wait = { reason: "dependency"; ids: string[] } | { reason: "parent_on_hold" } | { reason: "parent_not_approved" };
+export type Wait = { reason: "dependency"; ids: string[] } | { reason: "parent_on_hold" } | { reason: "parent_not_approved" } | { reason: "no_repo" };
 
 // Why a ready single or child waits, from the state files only (no sessions, limits or accounts): its `depends_on`
 // tickets that are not finished (no state file: not finished), else a parent on hold, else a parent whose plan is not
-// approved yet (a child joined after the plan is written ready at once). Null for any other state, and for a child of a
+// approved yet (a child joined after the plan is written ready at once), else no repo yet (an org board's Planner did not
+// write one: `repo: none`). Null for any other state, and for a child of a
 // finished parent (decide skips it; it gets a plan of its own). `byTicket`: stateByTicket of the states. Pure; the
 // Work orders list shows the same reason (lib/work-orders.ts).
 export function waitOf(s: State, byTicket: Map<string, State>): Wait | null {
@@ -44,6 +45,7 @@ export function waitOf(s: State, byTicket: Map<string, State>): Wait | null {
   if (ids.length) return { reason: "dependency", ids };
   if (parent?.status === "on_hold") return { reason: "parent_on_hold" };
   if (parent && PLANNING.has(parent.status)) return { reason: "parent_not_approved" };
+  if (!s.repo) return { reason: "no_repo" };
   return null;
 }
 

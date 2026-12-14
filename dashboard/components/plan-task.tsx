@@ -1,8 +1,8 @@
 "use client";
 // Planejar of one task (a Tasks row, the task page): planTaskAction({ id }) opens its Planner on the board's account.
 // A task of a team or project its board has no repo for asks which one (RepoChoice): the repos the board knows, or
-// another folder; the board remembers the choice for the next task of that team or project. `canEdit` false (a visitor
-// who may not write): disabled.
+// another folder; the board remembers the choice for the next task of that team or project. An org board never asks
+// (lib/plan-task.ts): its Planner picks the repo. `canEdit` false (a visitor who may not write): disabled.
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { planTaskAction } from "@/app/actions";

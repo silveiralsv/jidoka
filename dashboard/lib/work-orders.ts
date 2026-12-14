@@ -106,7 +106,8 @@ export const listWorkOrders = cache(async (): Promise<WorkOrder[]> => {
   return [...states.filter((s) => !s.parent).map(build), ...synthesized];
 });
 
-export type Need = { reason: "approve" } | { reason: "answer"; count: number } | { reason: "blocked" };
+// `alarm`: a scheduler alarm on its ticket (lib/alarms.ts), set by listTasks when needOf gives nothing.
+export type Need = { reason: "approve" } | { reason: "answer"; count: number } | { reason: "blocked" } | { reason: "alarm" };
 
 // What one work order needs from the user, from its own state (a child's need is the child's), the first that holds: a
 // plan to approve, its open asks, blocked. A parent without a state file (rawStatus "") is blocked only through a

@@ -104,7 +104,8 @@
         "one": "Pergunta para você",
         "other": "{n} perguntas para você"
       },
-      "blocked": "Bloqueado: veja o motivo"
+      "blocked": "Bloqueado: veja o motivo",
+      "alarm": "Alarme do scheduler"
     },
     "needAction": {
       "approve": "Aprovar plano",
@@ -117,7 +118,8 @@
         "other": "aprovado · espera {ids} terminarem"
       },
       "parent_on_hold": "aprovado · o projeto está em pausa",
-      "parent_not_approved": "espera o plano do projeto"
+      "parent_not_approved": "espera o plano do projeto",
+      "no_repo": "Sem repositório: o plano ainda não escolheu um."
     },
     "repo": {
       "title": "Em qual repo?",
@@ -273,7 +275,8 @@
         "other": "espera {ids} terminar"
       },
       "parent_on_hold": "espera: o pai está pausado",
-      "parent_not_approved": "espera a aprovação do plano do pai"
+      "parent_not_approved": "espera a aprovação do plano do pai",
+      "no_repo": "Sem repositório: o plano ainda não escolheu um."
     }
   },
   "chats": {
@@ -573,6 +576,25 @@
         "hint": "Skill que roda em toda PR que este board abrir.",
         "note": "A task fica em In review até a PR ser mergeada."
       },
+      "org": {
+        "label": "Organizações do GitHub",
+        "hint": "Os repositórios destas organizações são deste board.",
+        "add": "Adicionar organização…",
+        "note": "O nome como está no GitHub: github.com/acme-io. Um board pode ter mais de uma.",
+        "remove": "Remover {org}"
+      },
+      "home": {
+        "label": "Pasta dos repositórios",
+        "hint": "Onde ficam os checkouts. O Planner abre nesta pasta.",
+        "placeholder": "~/www"
+      },
+      "found": {
+        "label": "Repositórios encontrados",
+        "hint": "Checkouts da pasta cujo origin é de uma das organizações. Só leitura.",
+        "planner": "O Planner escolhe o repositório quando lê o ticket. Um ticket que mexe em mais de um repositório vira filhos, um por repositório.",
+        "empty": "Nenhum checkout destas organizações na pasta.",
+        "emptyHint": "Em {home} não há repositório com origin em {orgs}. Clone um repositório nesta pasta ou mude a pasta acima."
+      },
       "memory": {
         "label": "Repos lembrados",
         "hint": "O Planejar pergunta o repo de um time ou projeto uma vez e lembra aqui.",
@@ -679,6 +701,57 @@
       "none": "Do Linear · nada novo",
       "one": "Do Linear · 1 não lida",
       "other": "Do Linear · {n} não lidas"
+    },
+    "alarmCount": {
+      "one": "1 alarme",
+      "other": "{n} alarmes"
+    },
+    "alarms": {
+      "title": "Alarmes do scheduler",
+      "chip": "parado > 30 min",
+      "hint": "Algo parou sem motivo conhecido. O alarme some sozinho quando a causa acaba.",
+      "hintMobile": "Parado há mais de 30 min sem motivo conhecido. O alarme some sozinho quando a causa acaba.",
+      "openTask": "Abrir task",
+      "openLog": "Ver log",
+      "since": "desde {time}",
+      "scheduler": "Scheduler",
+      "kind": {
+        "lead_stopped": {
+          "title": "Lead parado {ago}",
+          "text": "A sessão terminou o turno, mas a work order ainda está em andamento.",
+          "role": "Lead"
+        },
+        "planner_stopped": {
+          "title": "Planner parado {ago}",
+          "text": "A sessão terminou o turno, mas o plano não foi entregue.",
+          "role": "Planner"
+        },
+        "no_session": {
+          "title": "Sem sessão {ago}",
+          "text": "A work order está em andamento e nenhuma sessão está aberta.",
+          "role": "Sem sessão"
+        },
+        "session_error": {
+          "title": "Sessão com erro {ago}",
+          "text": "A sessão parou num erro que não é o limite da conta.",
+          "role": "Sessão"
+        },
+        "repeated_error": {
+          "title": "Erro repetido {ago}",
+          "text": "O scheduler teve o mesmo erro em duas passadas seguidas.",
+          "role": "Erro"
+        },
+        "no_repo": {
+          "title": "Sem repositório {ago}",
+          "text": "O plano está aprovado, mas não escolheu o repositório.",
+          "role": "Sem repositório"
+        },
+        "scheduler_silent": {
+          "title": "Scheduler sem rodar {ago}",
+          "text": "O último ciclo do scheduler foi às {time}.",
+          "role": "Todos os boards"
+        }
+      }
     },
     "workspace": "Linear · {name}",
     "noToken": "Esta conta não tem token do Linear.",

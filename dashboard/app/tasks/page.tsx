@@ -5,7 +5,7 @@
 // action; a Backlog or Todo row has Planejar, and the owner can check several and plan them from the bar
 // (components/plan-many.tsx), each on its board's account with the most weekly limit left. A ticket that is not
 // assigned to the user is planned from its link (?plan=<url> opens the bar). Below md the statuses are chips and the
-// board is a menu next to the title.
+// board is a menu next to the title. A task with a scheduler alarm needs the user too: its line says what stopped.
 import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
 import { headers } from "next/headers";
 import Link from "next/link";
@@ -16,6 +16,7 @@ import { PlanTask } from "@/components/plan-task";
 import { ScrollRow } from "@/components/query-controls";
 import { ParentButton } from "@/components/work-order-actions";
 import { SourceBadge, StatusIcon, trackerName } from "@/components/task-bits";
+import { readAlarms } from "@/lib/alarms";
 import { mayWrite } from "@/lib/auth";
 import { listBoards, pickAccount } from "@/lib/boards";
 import { getClientSettings } from "@/lib/client-settings";
@@ -46,7 +47,7 @@ const KID_ICON: Record<ChildKind, TaskStatus> = { you: "in_progress", running: "
 export default async function TasksPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const query = readQuery(await searchParams);
   // The list as filtered; the board's tasks of the chosen sources (the menu's counts, the chips); all of the board.
-  const [{ t, fmt }, shown, scoped, every, boards, limits, settings, h] = await Promise.all([
+  const [{ t, fmt }, shown, scoped, every, boards, limits, settings, h, alarms] = await Promise.all([
     getI18n(),
     listTasks({}, query),
     listTasks({}, { board: query.board, sources: query.sources }),
@@ -55,6 +56,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
     readLimits(),
     getClientSettings(),
     headers(),
+    readAlarms(),
   ]);
   const owner = mayWrite(Object.fromEntries(h));
   const used = weekUsedOf(limits);
@@ -75,11 +77,12 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   const filtered = query.statuses.length > 0 || query.sources.length > 0 || query.needs;
   const link = (q: Partial<typeof query>) => href("/tasks", { ...query, ...q });
   const plan = query.get("plan");
-  // The Planejar bar's accounts: each with its repos and its board's (default and remembered ones).
+  // The Planejar bar's accounts: each with its repos and its board's (default and remembered ones). An org board's
+  // account has none: its Planner picks the repo.
   const planAccounts = settings.accounts.map((a) => {
     const b = boards.find((x) => x.accounts.includes(a.name));
-    const repos = [...new Set([...a.repos.map((r) => r.path), ...(b ? [...b.defaultRepos, ...Object.values(b.repos)] : [])])];
-    return { name: a.name, repos, week: used(a.name), workspace: a.linear.workspace };
+    const repos = b?.home ? [] : [...new Set([...a.repos.map((r) => r.path), ...(b ? [...b.defaultRepos, ...Object.values(b.repos)] : [])])];
+    return { name: a.name, repos, week: used(a.name), workspace: a.linear.workspace, org: !!b?.home };
   });
   const picks: PlanPick[] = owner
     ? shown.tasks.filter(canPlan).map((task) => ({ key: `task:${task.id}`, account: "", kind: "task" as const, joins: null, ticket: task.id, board: task.board }))
@@ -102,8 +105,15 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
     ));
   const statusLabel = query.statuses.length ? query.statuses.map((s) => t(`tasks.status.${s}`)).join(", ") : t("tasks.filters.all");
 
+  // What a task needs, in words; an alarm says what stopped and since when, as Notificações does.
+  const alarmOf = new Map(alarms.flatMap((a) => (a.ticket ? [[a.ticket.toUpperCase(), a] as const] : [])));
+  const needWords = (need: NonNullable<Task["need"]>, task: Task) => {
+    if (need.reason === "answer") return plural("tasks.need.answer", need.count);
+    const a = need.reason === "alarm" ? alarmOf.get(task.id.toUpperCase()) : undefined;
+    return a ? t(`notifications.alarms.kind.${a.kind}.title`, { ago: fmt.ago(a.since), duration: fmt.duration(a.since) }) : t(`tasks.need.${need.reason}`);
+  };
   // A part of a row's second line, in words.
-  const part = (p: LinePart): ReactNode => {
+  const part = (p: LinePart, task: Task): ReactNode => {
     switch (p.kind) {
       case "state":
         return t("tasks.line.state", { state: p.state, tracker: trackerName(p.tracker) });
@@ -113,9 +123,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
         return t("tasks.line.noParent");
       case "need":
         return (
-          <span className={cn("font-medium", AMBER)}>
-            {p.need.reason === "answer" ? plural("tasks.need.answer", p.need.count) : t(`tasks.need.${p.need.reason}`)}
-          </span>
+          <span className={cn("font-medium", AMBER)}>{needWords(p.need, task)}</span>
         );
       case "waits":
         return p.waits.reason === "dependency" ? t(`tasks.waits.dependency.${p.waits.ids.length === 1 ? "one" : "other"}`, { ids: p.waits.ids.join(", ") }) : t(`tasks.waits.${p.waits.reason}`);
@@ -128,7 +136,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
     }
   };
 
-  const needText = (task: Task) => (task.need!.reason === "answer" ? plural("tasks.need.answer", task.need!.count) : t(`tasks.need.${task.need!.reason}`));
+  const needText = (task: Task) => needWords(task.need!, task);
   const needAction = (task: Task) => {
     const action = needLink(task, query);
     return (
@@ -165,7 +173,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
               ? parts.map((p, i) => (
                   <span key={i}>
                     {i > 0 && " · "}
-                    {part(p)}
+                    {part(p, task)}
                   </span>
                 ))
               : kind === "waiting" && t("tasks.project.queue")}
@@ -326,7 +334,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
               {parts.map((p, i) => (
                 <span key={i}>
                   {i > 0 && " · "}
-                  {part(p)}
+                  {part(p, task)}
                 </span>
               ))}
             </>

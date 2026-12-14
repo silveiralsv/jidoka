@@ -54,6 +54,13 @@ const atLimit = (t: Terminal) => t.status?.state === "error" && SPEND_LIMIT.test
 const ended = (t: Terminal) => t.status?.state === "done" || t.status?.state === "idle";
 export const SAID_LIMIT = /usage limit/i;
 const saidLimit = (t: Terminal) => ended(t) && SAID_LIMIT.test((t.screen ?? "").split(/^⏺/m).pop() ?? "");
+// A session stopped on its account's limit: the spend-limit error, or a turn it ended itself on the limit.
+export const onLimit = (t: Terminal) => atLimit(t) || saidLimit(t);
+// When the limit that stopped an account's session resets: the week's when its week is full, else the 5 hours'.
+export function resetOf(account: string, limits: AccountLimits[]): Date | null {
+  const mine = limits.find((x) => x.account === account);
+  return ((mine?.week?.used ?? 0) >= 100 ? mine?.week?.resetsAt : mine?.fiveHour?.resetsAt) ?? null;
+}
 
 // What to do with each live session. Pure.
 export function failoverSteps(terms: Terminal[], boards: Board[], limits: AccountLimits[] = [], now = new Date()): Step[] {
@@ -66,15 +73,14 @@ export function failoverSteps(terms: Terminal[], boards: Board[], limits: Accoun
       if (atLimit(term)) return [{ type: "stuck", term }];
       return ended(term) ? [{ type: "nudge", term }] : [];
     }
-    if (!atLimit(term) && !saidLimit(term)) return [];
+    if (!onLimit(term)) return [];
     const board = boardOf(l.client, boards);
     if (!l.moved && board?.accountFailover && weekFull(l.client)) {
       const to = board.accounts[(board.accounts.indexOf(l.client) + 1) % board.accounts.length];
       if (to !== l.client && !weekFull(to)) return [{ type: "move", term, to }];
     }
-    // The session waits for the reset of the limit that stopped it: the week when it is full, else the 5 hours.
-    const mine = of(l.client);
-    const until = (weekFull(l.client) ? mine?.week?.resetsAt : mine?.fiveHour?.resetsAt) ?? null;
+    // The session waits for the reset of the limit that stopped it.
+    const until = resetOf(l.client, limits);
     if (until && until > now) return [];
     const key = String(until?.getTime() ?? 0);
     return l.resumed === key ? [] : [{ type: "resume", term, key }];
@@ -163,20 +169,26 @@ async function move(term: Terminal, to: string, ctx: FailoverCtx) {
 
 const setLabel = (ctx: FailoverCtx, address: string, value: string) => ctx.run(hc(), ["label", address, `moved=${value}`]);
 
-// One pass: every live local session, each step on its own; an error is one log line. A session that cannot move gets
-// `moved=stuck`, so the next pass does not try to move it again; it still continues after its limit resets.
-export async function failover(ctx: FailoverCtx): Promise<Step[]> {
-  const boards = await ctx.listBoards();
-    const ls = JSON.parse(await ctx.run(hc(), ["ls", "--json"])) as { terminals?: { address: string; state?: string }[] };
+// The live local terminals as `hc get` gives them, with the screen (`hc read`) of a ticket's session whose turn ended.
+// The scheduler reads them once per pass, for failover and the alarms (runner/alarms.ts).
+export async function readTerminals(run: Run): Promise<Terminal[]> {
+  const ls = JSON.parse(await run(hc(), ["ls", "--json"])) as { terminals?: { address: string; state?: string }[] };
   const live = (ls.terminals ?? []).filter((t) => t.state === "live" && isLocal(t.address));
-  const terms = await Promise.all(
+  return Promise.all(
     live.map(async (t) => {
-      const term = { ...(JSON.parse(await ctx.run(hc(), ["get", t.address, "--json"])) as Terminal), address: t.address };
-      if (term.labels?.ticket && ended(term)) term.screen = await ctx.run(hc(), ["read", t.address]).catch(() => "");
+      const term = { ...(JSON.parse(await run(hc(), ["get", t.address, "--json"])) as Terminal), address: t.address };
+      if (term.labels?.ticket && ended(term)) term.screen = await run(hc(), ["read", t.address]).catch(() => "");
       return term;
     }),
   );
-  const steps = failoverSteps(terms, boards, await ctx.readLimits(ctx.now), ctx.now);
+}
+
+// One pass: every live local session (`terms`, else read now), each step on its own; an error is one log line. A
+// session that cannot move gets `moved=stuck`, so the next pass does not try to move it again; it still continues after
+// its limit resets.
+export async function failover(ctx: FailoverCtx, terms?: Terminal[]): Promise<Step[]> {
+  const boards = await ctx.listBoards();
+  const steps = failoverSteps(terms ?? (await readTerminals(ctx.run)), boards, await ctx.readLimits(ctx.now), ctx.now);
   for (const s of steps) {
     const ticket = s.term.labels!.ticket;
     try {

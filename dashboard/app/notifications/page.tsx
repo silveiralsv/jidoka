@@ -4,13 +4,16 @@
 // row says the status of the task it is about, or "Sem task": a task opens its page; an issue with no work order can be
 // planned (the owner checks rows and plans them in one click, components/plan-many.tsx, or opens the Planejar bar of
 // Tasks with its link). The client filter (?client) keeps the account's groups; the unread badge of the nav stays
-// global. Every row ends with its date, the exact one on hover.
-import { ChevronRightIcon, InfoIcon } from "lucide-react";
+// global. Every row ends with its date, the exact one on hover. The scheduler's alarms (AC10) come first, in their own
+// group: what it saw, since when, and a link to the task (or the Log); they count in the badge and the header.
+import { ChevronRightIcon, InfoIcon, TriangleAlertIcon } from "lucide-react";
 import { headers } from "next/headers";
 import Link from "next/link";
 import { ClientChip, ClientPills } from "@/components/client-filter";
 import { PickRow, PlanMany, type PlanPick } from "@/components/plan-many";
 import { SourceBadge, StatusIcon } from "@/components/task-bits";
+import { notificationSummary } from "@/components/unread-badge";
+import { readAlarms, type Alarm } from "@/lib/alarms";
 import { mayWrite } from "@/lib/auth";
 import { getBoardSettings } from "@/lib/board-settings";
 import { getI18n } from "@/lib/i18n/server";
@@ -36,14 +39,15 @@ const plannable = (n: NotificationItem) => n.kind === "issue" && !!n.ref && !!n.
 
 export default async function NotificationsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const query = readQuery(await searchParams);
-  const [{ t, fmt }, all, list, h] = await Promise.all([getI18n(), getNotifications(), listTasks(), headers()]);
-  const { boards } = await getBoardSettings({ listTasks: async () => list });
+  const [{ t, fmt }, all, list, h, alarms] = await Promise.all([getI18n(), getNotifications(), listTasks(), headers(), readAlarms()]);
+  // Only the boards' sources are read here: no git call for an org board's repos (`run` answers nothing).
+  const { boards } = await getBoardSettings({ listTasks: async () => list, run: async () => "" });
   // With boards, an account in no board and with no token of its own has nothing to say here.
   const groups = filterNotifications(all, query.client).filter((g) => g.board || g.state !== "no_token" || !boards.length);
   const owner = mayWrite(Object.fromEntries(h));
   const unread = unreadCount(groups);
   const now = new Date();
-  const summary = t(`notifications.summary.${unread === 0 ? "none" : unread === 1 ? "one" : "other"}`, { n: unread });
+  const summary = notificationSummary(t, unread, alarms.length);
   const taskOf = (ref: string | null) => (ref ? (list.tasks.find((x) => x.id.toUpperCase() === ref.toUpperCase()) ?? null) : null);
   // A board with no Linear token has no group: one line says why (Shortcut has no notifications, or no source).
   const hints =
@@ -75,6 +79,63 @@ export default async function NotificationsPage({ searchParams }: { searchParams
           </Link>
         )}
       </p>
+    );
+  };
+
+  // An alarm: the ticket (else "Scheduler"), what stopped and since when, why in words, what the scheduler saw (the
+  // role, the task's status), and a link that only opens a page. The scheduler's own line is only the tooltip. Its own
+  // row, not a PickRow: it is never picked. Below md the lines stack under the ticket; from md they are the columns of
+  // the notification rows, the icon in the dot's lane.
+  const AMBER = "text-[#B45309]";
+  const alarmRow = (a: Alarm) => {
+    const task = taskOf(a.ticket);
+    const k = `notifications.alarms.kind.${a.kind}`;
+    const seen = [t(`${k}.role`), a.ticket && task && t(`tasks.status.${task.status}`)].filter(Boolean).join(" · ");
+    const open = a.ticket ? href(taskHref(a.ticket), query) : "/log";
+    return (
+      <div
+        key={a.id}
+        className={cn("flex flex-col gap-1 border-t border-warning/30 px-4 py-3 first:border-t-0 md:h-[60px] md:flex-row md:items-center md:gap-0 md:py-0 md:pr-4", owner ? "md:pl-0" : "md:pl-3")}
+      >
+        <div className="flex items-center md:contents">
+          {owner && <span className="hidden w-7 shrink-0 md:block" />}
+          <span className="flex w-6 shrink-0">
+            <TriangleAlertIcon className={cn("size-3.5", AMBER)} aria-hidden />
+          </span>
+          <span className="w-[96px] shrink-0 truncate font-mono text-[13px] leading-4">
+            {a.ticket ? (
+              <Link href={open} prefetch={false} className="underline underline-offset-2">
+                {a.ticket}
+              </Link>
+            ) : (
+              <span className="text-muted-foreground">{t("notifications.alarms.scheduler")}</span>
+            )}
+          </span>
+          <time
+            dateTime={a.since.toISOString()}
+            title={fmt.exact(a.since)}
+            className="ml-auto shrink-0 text-xs leading-4 whitespace-nowrap text-muted-foreground md:order-last md:ml-0 md:w-28 md:text-right"
+          >
+            {t("notifications.alarms.since", { time: fmt.when(a.since, now) })}
+          </time>
+        </div>
+        <div className="flex min-w-0 grow flex-col gap-0.5 pl-6 md:pr-4 md:pl-0">
+          <p className="text-sm leading-5 font-medium wrap-anywhere md:truncate">{t(`${k}.title`, { ago: fmt.ago(a.since, now), duration: fmt.duration(a.since, now) })}</p>
+          <p title={a.seen || undefined} className="text-xs leading-4 text-muted-foreground max-md:line-clamp-2 md:truncate">
+            {t(`${k}.text`, { time: fmt.time(a.since) })}
+          </p>
+          <p className={cn("text-xs leading-4 md:hidden", AMBER)}>{seen}</p>
+        </div>
+        <span className={cn("hidden w-[180px] shrink-0 items-center gap-1.5 text-[13px] leading-4 md:flex", AMBER)}>
+          <span className="size-1.5 shrink-0 rounded-full bg-warning" />
+          <span className="truncate">{seen}</span>
+        </span>
+        <div className="flex pt-1 pl-6 md:min-w-[150px] md:shrink-0 md:justify-end md:pt-0 md:pl-0">
+          <Link href={open} prefetch={false} className={cn(ACTION, "border-foreground bg-background")}>
+            {t(a.ticket ? "notifications.alarms.openTask" : "notifications.alarms.openLog")}
+          </Link>
+        </div>
+      </div>
     );
   };
 
@@ -171,6 +232,21 @@ export default async function NotificationsPage({ searchParams }: { searchParams
           </span>
         </p>
       </div>
+      {alarms.length > 0 && (
+        <details open className="group flex min-w-0 flex-col">
+          <summary className="flex min-w-0 cursor-pointer list-none items-center gap-2.5 [&::-webkit-details-marker]:hidden">
+            <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground transition-transform group-open:rotate-90" />
+            <h2 className="shrink-0 text-[15px] leading-5 font-semibold">{t("notifications.alarms.title")}</h2>
+            <span className={cn("hidden shrink-0 rounded-sm bg-warning/15 px-1.5 font-mono text-xs leading-5 md:inline", AMBER)}>{t("notifications.alarms.chip")}</span>
+            <span className="ml-auto shrink-0 font-mono text-xs leading-4 text-muted-foreground">{alarms.length}</span>
+          </summary>
+          <p className="pt-1 pb-3 pl-6 text-[13px] leading-5 text-muted-foreground">
+            <span className="md:hidden">{t("notifications.alarms.hintMobile")}</span>
+            <span className="max-md:hidden">{t("notifications.alarms.hint")}</span>
+          </p>
+          <div className="flex flex-col rounded-lg border border-warning/40 bg-warning/7">{alarms.map(alarmRow)}</div>
+        </details>
+      )}
       {groups.length ? (
         // A checked row of a folded group still counts in the bar.
         <PlanMany picks={picks} canEdit={owner} query={{ days: query.days, client: query.client }}>

@@ -1,7 +1,8 @@
 "use client";
 // The "Planejar" bar of the Tasks list (a ticket that is not assigned to the user): paste a link (resolvePlanLink says
 // what it is and which account it suggests), pick model and effort, the client (an account, with its week usage) and,
-// when that account has more than one, the repo; Planejar creates the work order and opens its task page. Below md the controls are stacked, and the
+// when that account has more than one, the repo (none for an account of an org board: its Planner picks the repo);
+// Planejar creates the work order and opens its task page. Below md the controls are stacked, and the
 // page's "Planejar" button shows them. `canEdit` false (a visitor who may not write): the bar is disabled and says why.
 import { useRouter } from "next/navigation";
 import { useEffect, useEffectEvent, useRef, useState, useTransition } from "react";
@@ -14,7 +15,7 @@ import type { PlanLink } from "@/lib/plan-link";
 import { parseShortcutUrl } from "@/lib/shortcut";
 import { cn } from "@/lib/utils";
 
-export type PlanAccount = { name: string; repos: string[]; week: number | null; workspace: string | null };
+export type PlanAccount = { name: string; repos: string[]; week: number | null; workspace: string | null; org?: boolean };
 
 const MODELS = ["opus", "sonnet", "haiku"];
 const base = (path: string) => path.split("/").at(-1) ?? path;
@@ -37,7 +38,7 @@ export function PlanBar({
 }) {
   const { t, fmt } = useI18n();
   const router = useRouter();
-  const first = accounts.find((a) => a.name === initialAccount) ?? accounts.find((a) => a.repos.length) ?? accounts[0];
+  const first = accounts.find((a) => a.name === initialAccount) ?? accounts.find((a) => a.repos.length || a.org) ?? accounts[0];
   const [url, setUrl] = useState(initialUrl);
   const [link, setLink] = useState<PlanLink | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -202,11 +203,11 @@ export function PlanBar({
             </Select>
           )}
         </div>
-        <Button onClick={submit} disabled={!canEdit || !link || !account || !repo || pending} title={locked} className="h-10 rounded-md px-3.5 text-sm md:h-8">
+        <Button onClick={submit} disabled={!canEdit || !link || !account || (!repo && !chosen?.org) || pending} title={locked} className="h-10 rounded-md px-3.5 text-sm md:h-8">
           {pending ? t("planLink.planning") : t("planLink.submit")}
         </Button>
       </div>
-      {(locked || resolving || error || link || (chosen && !chosen.repos.length)) && (
+      {(locked || resolving || error || link || (chosen && !chosen.repos.length && !chosen.org)) && (
         <div className="flex flex-col gap-0.5 text-[13px] leading-[18px]">
           {locked && <p className="text-muted-foreground">{locked}</p>}
           {resolving && <p className="text-muted-foreground">{t("planLink.resolving")}</p>}
@@ -218,7 +219,7 @@ export function PlanBar({
                 : t("planLink.otherAccount", { suggested: suggested ?? "", account: account ?? "" })}
             </p>
           )}
-          {chosen && !chosen.repos.length && (
+          {chosen && !chosen.repos.length && !chosen.org && (
             <p className="text-muted-foreground">
               {t("planLink.noRepo", { account: chosen.name })}
             </p>

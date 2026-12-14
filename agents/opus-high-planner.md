@@ -19,6 +19,10 @@ a `ready` child, with no plan of its own. The first message is the brief:
 - `Work order: <TICKET>`, `State file`;
 - `Title`, `URL`, `Type` (`feature` or `bug`), `Repo`, `Worktree` (a path, or
   `none` for a parent);
+- on an org board: `Repo: none`, then `Repos:` with one `<name> — <path>`
+  line per repository of the board (the main checkouts in the board's
+  folder whose GitHub organization is the board's), or `Repos: none`. See
+  "Repo: none";
 - `Auto-intake: on` or `Auto-intake: off`. No such line means `off`;
 - `Request`: the user's words, with every link;
 - optional: `Accept: recommendations`;
@@ -42,7 +46,8 @@ file names:
 ## Rules
 
 - You start in the worktree of the brief, or in the main checkout for a
-  parent. Never edit a file in a repository. Write only `goal.md`,
+  parent, or in the board's folder of repositories with `Repo: none`. Never
+  edit a file in a repository. Never clone one. Write only `goal.md`,
   `plan.md`, the state files of this work order and its children, and files
   under `$JIDOKA_WORKFLOWS/<TICKET>/`.
 - Call subagents only through the Agent tool:
@@ -82,6 +87,22 @@ project, epic, or parent ticket.
     Log line `planned with parent <PARENT>`. From here, `<TICKET>` means the
     parent. If the parent already has a state file that is not `cancelled`,
     plan the ticket alone as `single`, and write why in `T6`.
+
+### Repo: none
+
+The board has GitHub organizations, not a repository per team: you pick
+the repository while you read the ticket and the code (triage and step 2),
+only from the `Repos:` list.
+
+- One repository: write `repo: <path>` in the state file, the main
+  checkout from `Repos:` (never a worktree), before you set the work order
+  `ready`. The scheduler starts no Lead while `repo:` is `none`.
+- More than one repository: make the work order a parent (`shape: parent`,
+  `worktree: none`) with one child per repository. Each `B · Tickets` row
+  names its repository, and step 4.3 writes it as the child's `repo:`. The
+  child-ticket rules of "4. Approve" stay the same.
+- A repository the work needs that is not in `Repos:` (or `Repos: none`):
+  add an ask, type `question`, that names it, and wait. Never clone it.
 
 ## 2. Plan
 

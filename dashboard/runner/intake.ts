@@ -9,8 +9,9 @@
 // Boards (RF6): each board with `autoIntake` on plans the Todo tickets of its own tokens the same way, at most 3 per
 // board per call, on the board account with the most weekly limit left (pickAccount) and in the repo the board knows
 // for the ticket's team or project (repoFor); a ticket with no known repo is not planned and is one line "needs a
-// repo" until the user picks one. The accounts of a board never take the per-account path; with no boards the watch
-// is exactly the per-account one (RNF6).
+// repo" until the user picks one. An org board (with `home`) plans every such ticket with no repo (`repo: ""`): its
+// Planner picks the repo. The accounts of a board never take the per-account path; with no boards the watch is exactly
+// the per-account one (RNF6).
 import type { Account } from "../lib/accounts";
 import { pickAccount, repoFor, repoKey, scopeOf, type Board } from "../lib/boards";
 import type { ClientSettings } from "../lib/client-settings";
@@ -41,7 +42,8 @@ export type WatchDeps = {
 type Out = { planned: string[]; joined: string[]; errors: string[] };
 // A ticket of either tracker: Linear's carries its team, Shortcut's its epic.
 type Todo = { identifier: string; title: string; url: string; team?: string; epic?: string | null; parent?: string | null; project?: string | null; priority?: number | null };
-// What plans: an account in no board (`name` is the account), or a board (`name` is its id).
+// What plans: an account in no board (`name` is the account), or a board (`name` is its id). `repoOf`: null when the
+// ticket needs a repo first; "" for the Planner to pick.
 type Unit = { name: string; account: string; repoOf: (tracker: Tracker, t: Todo) => string | null; trackers: { tracker: Tracker; todo: () => Promise<Todo[]> }[] };
 
 const PER_ACCOUNT = 3;
@@ -86,7 +88,8 @@ export async function watchIntake(d: WatchDeps): Promise<Out> {
       out.errors.push(`${board.id}: no account with weekly limit left`);
       continue;
     }
-    await intakeOf({ name: board.id, account, repoOf: (tracker, t) => repoFor(board, repoKey(tracker, scopeOf(t))), trackers: sources }, states, taken, d, out);
+    const repoOf = board.home ? () => "" : (tracker: Tracker, t: Todo) => repoFor(board, repoKey(tracker, scopeOf(t))) || null;
+    await intakeOf({ name: board.id, account, repoOf, trackers: sources }, states, taken, d, out);
   }
   return out;
 }
@@ -110,7 +113,7 @@ async function intakeOf(unit: Unit, states: State[], taken: Set<string>, d: Watc
       if (taken.has(issue.identifier)) continue;
       const parent = findParent(issue, states);
       const repo = unit.repoOf(tracker, issue);
-      if (!parent && !repo) {
+      if (!parent && repo === null) {
         out.errors.push(`${unit.name} ${issue.identifier}: needs a repo`);
         continue;
       }

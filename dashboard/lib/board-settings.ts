@@ -1,15 +1,16 @@
 // The Settings page per board (RF6, RF7; AC10, AC12): each board with its accounts' weekly limit left, its two sources
-// (the token's last 4 characters and workspace, the tasks it brings) and its rules; and the writers of a board's
-// tokens: check a token with its tracker, store it, remove it, and create a board with its first token. A token is
-// checked with the tracker before anything is written, and a workspace of a tracker belongs to one board. No result,
-// log or error carries a token: only its last 4 characters.
+// (the token's last 4 characters and workspace, the tasks it brings), its rules and an org board's repos (reposOf);
+// and the writers of a board's tokens: check a token with its tracker, store it, remove it, and create a board with its
+// first token. A token is checked with the tracker before anything is written, and a workspace of a tracker belongs to
+// one board. No result, log or error carries a token: only its last 4 characters.
 import { listAccounts } from "./accounts";
 import { canSend } from "./auth";
-import { boardOf, createBoard, deleteBoard, listBoards, newBoardInput, type BoardError } from "./boards";
+import { boardOf, createBoard, deleteBoard, listBoards, newBoardInput, reposOf, type BoardError } from "./boards";
 import { readSkills, tokenOf, trackerError, type RequestHeaders, type Skill, type TokenError } from "./client-settings";
 import { createLinear } from "./linear";
 import { boardTokenStatus, boardWorkspace, removeBoardToken, setBoardToken, type TokenStatus, type Tracker, type Workspace } from "./secrets";
 import { createShortcut } from "./shortcut";
+import { execRun, type Run } from "./sources/run";
 import { listTasks, type Source } from "./tasks";
 import { readLimits, weekUsedOf, type AccountLimits } from "./usage-limits";
 
@@ -25,6 +26,9 @@ export type BoardView = {
   sources: SourceView[]; // linear, then shortcut
   defaultRepos: string[];
   repos: Record<string, string>;
+  orgs: string[];
+  home: string | null;
+  found: { name: string; path: string; org: string }[]; // reposOf: the org board's repos, read only
 };
 
 const TRACKERS: Tracker[] = ["linear", "shortcut"];
@@ -32,7 +36,7 @@ const isTracker = (v: unknown): v is Tracker => v === "linear" || v === "shortcu
 
 // Each board in listBoards order, the accounts of this machine in no board, and the installed skills. Reads only.
 export async function getBoardSettings(
-  deps: { listTasks?: () => Promise<{ sources: Source[] }>; readLimits?: () => Promise<AccountLimits[]> } = {},
+  deps: { listTasks?: () => Promise<{ sources: Source[] }>; readLimits?: () => Promise<AccountLimits[]>; run?: Run } = {},
 ): Promise<{ boards: BoardView[]; freeAccounts: string[]; skills: Skill[] }> {
   const [boards, accounts, skills, { sources }, limits] = await Promise.all([
     listBoards(),
@@ -62,6 +66,9 @@ export async function getBoardSettings(
     ),
     defaultRepos: b.defaultRepos,
     repos: b.repos,
+    orgs: b.orgs,
+    home: b.home,
+    found: await reposOf(b, { run: deps.run ?? execRun }),
   });
   return { boards: await Promise.all(boards.map(view)), freeAccounts: accounts.map((a) => a.name).filter((n) => !boardOf(n, boards)), skills };
 }

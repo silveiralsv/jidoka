@@ -8,13 +8,15 @@
 // write nothing and take no lock. Otherwise: a pass at start, every 60 s (a merged PR or a dead session changes no
 // file), and ~2 s after a change to a `<ticket>/state.md` or the root's `settings.json`, the only files that change a
 // decision. A pass that is not a dry run also runs the auto-intake watch (runner/intake.ts), at most once every 15
-// minutes: one log line per planned or joined ticket and per error.
+// minutes: one log line per planned or joined ticket and per error; and records the alarms (runner/alarms.ts) in
+// .runner/alarms.json: one log line per new alarm.
 import { realpathSync, watch } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { listAccounts, repoAccounts } from "../lib/accounts";
-import { boardClientOf, boardOf, listBoards, type Board } from "../lib/boards";
+import { readAlarms } from "../lib/alarms";
+import { boardClientOf, boardOf, listBoards, reposOf, type Board } from "../lib/boards";
 import { intakeRepo, readClientSettings, type ClientSettings } from "../lib/client-settings";
 import { closeTab, findSession, listSpaces, moveSpace, openSession, openSpace, renameSpace, type Role } from "../lib/herdr";
 import { intakeDeps, joinParent, planWorkOrder } from "../lib/intake";
@@ -27,9 +29,10 @@ import { execRun, runFor, type Run } from "../lib/sources/run";
 import { readStates } from "../lib/sources/states";
 import { stamp, updateState } from "../lib/state-write";
 import { readLimits, sessionOfTerminal, weekUsedOf } from "../lib/usage-limits";
+import { recordAlarms } from "./alarms";
 import { apply, type ApplyCtx } from "./apply";
 import { decide, type Action, type Input, type Waiting } from "./decide";
-import { failover } from "./failover";
+import { failover, readTerminals } from "./failover";
 import { readPriorities } from "./priorities";
 import { watchIntake } from "./intake";
 
@@ -44,6 +47,8 @@ export type RunCtx = ApplyCtx & {
 
 const ROLES = new Set<string>(["planner", "lead", "chat"]);
 const firstLine = (e: unknown) => (e instanceof Error ? e.message : String(e)).split(/\r?\n/)[0];
+// The ticket an error line names: `<action or board> <ticket>: <reason>`, else none.
+const ticketOf = (line: string) => /^\S+ ([A-Za-z0-9][A-Za-z0-9._-]*):/.exec(line)?.[1] ?? null;
 const label = (a: Action) => `${a.type} ${a.type === "sweep_worktrees" ? a.repo : a.ticket}`;
 
 // The live local terminals with a work-order role and a ticket. Throws when `hc ls` fails or prints no list, and when
@@ -162,8 +167,10 @@ async function realCtx(dryRun: boolean, log: (line: string) => void): Promise<Ru
   const [repoClient, settings, limits, boards] = await Promise.all([repoAccounts(), readClientSettings(), readLimits(), listBoards()]);
   const { groupOf, maxParallel, postPrSkill } = boardRules(boards, settings);
   const weekUsed = weekUsedOf(limits);
-  // A Lead runs on its board's account with the most weekly limit left, not on the account that ran the repo most.
-  const clientOf = boardClientOf(repoClient, boards, weekUsed);
+  // A Lead runs on its board's account with the most weekly limit left, not on the account that ran the repo most; a
+  // repo no account ran yet, on the org board whose folder has it.
+  const found = Object.fromEntries(await Promise.all(boards.map(async (b) => [b.id, await reposOf(b, { run: execRun })] as const)));
+  const clientOf = boardClientOf(repoClient, boards, weekUsed, found);
   return {
     workflows: workflowsRoot(),
     now: new Date(),
@@ -203,6 +210,9 @@ async function main(args: string[]) {
   }
 
   let lastIntake: number | null = null;
+  // The error lines of the last two intake watches: a line in both is a repeated error (an alarm) until a watch is
+  // without it.
+  let intakeErrors: [string[], string[]] = [[], []];
   // The tickets' priorities, asked from the trackers as often as the intake watch; the last answer serves in between.
   let lastPriorities: number | null = null;
   let priority: (ticket: string) => number | null = () => null;
@@ -220,13 +230,22 @@ async function main(args: string[]) {
       for (const action of out.actions) console.log(JSON.stringify({ action }));
       for (const waiting of out.waiting) console.log(JSON.stringify({ waiting }));
       for (const error of out.errors) console.log(JSON.stringify({ error }));
-    } else {
-      // A session stopped by its account's spend limit moves to the board's next account (runner/failover.ts).
-      await failover({ workflows: root, now: ctx.now, run: ctx.run, listBoards, readLimits, listAccounts, readStates, updateState, sessionOfTerminal, sessionEnvFrom, openSession, listSpaces, renameSpace, log }).catch((e) =>
-        log(`error failover: ${firstLine(e)}`),
-      );
+      return out;
     }
-    if (!dryRun && dueIntake(lastIntake, Date.now())) {
+    // This pass's error lines, for the alarms: the sessions and the actions (runOnce's), then failover's.
+    const errors = [...out.errors];
+    const logError = (line: string) => {
+      if (line.startsWith("error ")) errors.push(line.slice("error ".length));
+      log(line);
+    };
+    // A session stopped by its account's spend limit moves to the board's next account (runner/failover.ts). The live
+    // terminals are read once, for failover and the alarms.
+    const terms = await readTerminals(ctx.run).catch((e) => void logError(`error failover: ${firstLine(e)}`));
+    if (terms)
+      await failover({ workflows: root, now: ctx.now, run: ctx.run, listBoards, readLimits, listAccounts, readStates, updateState, sessionOfTerminal, sessionEnvFrom, openSession, listSpaces, renameSpace, log: logError }, terms).catch((e) =>
+        logError(`error failover: ${firstLine(e)}`),
+      );
+    if (dueIntake(lastIntake, Date.now())) {
       lastIntake = Date.now();
       const intake = await watchIntake({
         workflows: root,
@@ -247,6 +266,24 @@ async function main(args: string[]) {
       for (const t of intake.planned) log(`intake planned ${t}`);
       for (const t of intake.joined) log(`intake joined ${t}`);
       for (const e of intake.errors) log(`error intake ${e}`);
+      intakeErrors = [intakeErrors[1], intake.errors];
+    }
+    // The alarms, with the terminals failover read (none read: no alarm pass, the memory stays as it is).
+    if (terms) {
+      const repeated = intakeErrors[1].filter((line) => intakeErrors[0].includes(line));
+      const before = new Set((await readAlarms()).map((a) => a.id));
+      const alarms = await recordAlarms(
+        root,
+        {
+          states: await readStates(),
+          terminals: terms,
+          limits: await readLimits(ctx.now),
+          waiting: out.waiting,
+          errors: [...errors, ...repeated].map((line) => ({ ticket: ticketOf(line), line })),
+        },
+        ctx.now,
+      ).catch((e) => (log(`error alarms: ${firstLine(e)}`), []));
+      for (const a of alarms) if (!before.has(a.id)) log(`alarm ${a.kind} ${a.ticket ?? "-"}`);
     }
     return out;
   };
