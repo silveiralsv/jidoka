@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Board } from "../lib/boards";
 import type { AccountLimits } from "../lib/usage-limits";
-import { CONTINUE, failover, failoverSteps, RESUME, stoppedLeads, type FailoverCtx, type Terminal } from "../runner/failover";
+import { CONTINUE, failover, failoverSteps, RESUME, stoppedLeads, WAKE, type FailoverCtx, type Terminal } from "../runner/failover";
 
 const board = (over: Partial<Board> = {}): Board => ({
   id: "acme", name: "Acme", accounts: ["claude-acme", "claude-acme2"], autoIntake: false, accountFailover: true, maxParallel: 3, onPrOpen: null, repos: {}, defaultRepos: [], orgs: [], home: null, ...over,
@@ -183,5 +183,26 @@ describe("a reset that another session of the account already used", () => {
     expect(failoverSteps([term({}, { resumed: String(BEFORE.getTime()) })], [board()], next, NOW).map((s) => s.type)).toEqual(["resume"]);
     expect(failoverSteps([term({}, { resumed: key })], [board()], next, NOW)).toEqual([]);
     expect([...stoppedLeads([term()], [board()], next, NOW)]).toEqual([]);
+  });
+});
+
+describe("a session stopped by an error that passes by itself", () => {
+  const SLEPT = { state: "error", msg: "API Error: Your computer went to sleep mid-response. The response above may be incomplete." };
+  const free = [limits("claude-acme", 40, 30), limits("claude-acme2", 57, 8)];
+  const steps = (t: Terminal) => failoverSteps([t], [board()], free, NOW).map((s) => s.type);
+  it("is told to continue: the computer slept, or the request timed out", () => {
+    expect(steps(term({ status: SLEPT }))).toEqual(["wake"]);
+    expect(steps(term({ status: { state: "error", msg: "Request timed out. If the API is slow to answer" } }))).toEqual(["wake"]);
+  });
+  it("gets one message per half hour while the error stays, and none for another error", () => {
+    expect(steps(term({ status: SLEPT }, { woken: String(NOW.getTime() - 10 * 60_000) }))).toEqual([]);
+    expect(steps(term({ status: SLEPT }, { woken: String(NOW.getTime() - 31 * 60_000) }))).toEqual(["wake"]);
+    expect(steps(term({ status: { state: "error", msg: "API Error: 400 invalid request" } }))).toEqual([]);
+  });
+  it("sends the message and writes the time on the terminal", async () => {
+    const calls: string[][] = [];
+    const ctx = { now: NOW, run: async (_: string, a: string[]) => (calls.push(a), ""), listBoards: async () => [board()], readLimits: async () => free, log: () => {} } as unknown as FailoverCtx;
+    await failover(ctx, [term({ status: SLEPT })]);
+    expect(calls).toEqual([["send", "--", "t1", WAKE], ["label", "t1", `woken=${NOW.getTime()}`]]);
   });
 });

@@ -45,7 +45,16 @@ export type Step =
   | { type: "move"; term: Terminal; to: string }
   | { type: "nudge"; term: Terminal }
   | { type: "stuck"; term: Terminal }
-  | { type: "resume"; term: Terminal; key: string };
+  | { type: "resume"; term: Terminal; key: string }
+  | { type: "wake"; term: Terminal; key: string };
+
+// A session stopped by an error that passes by itself: the computer slept in the middle of a response, or the
+// request timed out (the network drops when the lid closes). The scheduler tells it to continue, at most once per
+// WAKE_EVERY_MS while the error stays, so an error that does not pass costs one message per half hour.
+export const TRANSIENT = /went to sleep mid-response|request timed out/i;
+export const WAKE_EVERY_MS = 30 * 60_000;
+export const WAKE =
+  "This session stopped on an error that passes by itself (the computer slept or the network dropped in the middle of a response). The last response may be incomplete, and messages and monitor events that arrived meanwhile got no answer. Read the state file, handle any answer not yet processed, re-arm the PR watch if you had one, and continue from where you stopped.";
 
 const ROLES = new Set(["planner", "lead", "chat"]);
 const atLimit = (t: Terminal) => t.status?.state === "error" && SPEND_LIMIT.test(t.status.msg ?? "");
@@ -93,6 +102,8 @@ export function failoverSteps(terms: Terminal[], boards: Board[], limits: Accoun
       if (atLimit(term)) return [{ type: "stuck", term }];
       return ended(term) ? [{ type: "nudge", term }] : [];
     }
+    if (term.status?.state === "error" && TRANSIENT.test(term.status.msg ?? ""))
+      return now.getTime() - Number(l.woken ?? 0) < WAKE_EVERY_MS ? [] : [{ type: "wake", term, key: String(now.getTime()) }];
     if (!onLimit(term)) return [];
     const board = boardOf(l.client, boards);
     if (!l.moved && board?.accountFailover && weekFull(l.client)) {
@@ -224,6 +235,10 @@ export async function failover(ctx: FailoverCtx, terms?: Terminal[]): Promise<St
         await ctx.run(hc(), ["send", "--", s.term.address, RESUME]);
         await ctx.run(hc(), ["label", s.term.address, `resumed=${s.key}`]);
         ctx.log?.(`failover resumed ${ticket}: the limit of ${s.term.labels!.client} reset`);
+      } else if (s.type === "wake") {
+        await ctx.run(hc(), ["send", "--", s.term.address, WAKE]);
+        await ctx.run(hc(), ["label", s.term.address, `woken=${s.key}`]);
+        ctx.log?.(`failover woke ${ticket}: ${(s.term.status?.msg ?? "").slice(0, 60)}`);
       } else {
         await setLabel(ctx, s.term.address, "stuck");
         ctx.log?.(`failover stuck ${ticket}: the other account is at its limit too`);
