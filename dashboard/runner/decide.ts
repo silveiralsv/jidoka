@@ -97,14 +97,20 @@ export function decide(input: Input): { actions: Action[]; waiting: Waiting[] } 
     }
   }
 
-  // Places taken per group of clients: live Leads, but not one whose work order waits on its pull request, nor one
-  // stopped on its account's limit while the board has another account with room.
+  // Places taken per group of clients: every live Lead, also one whose work order waits on its pull request (it still
+  // works: CI failures and review comments). A Lead stopped on its account's limit while the board has another account
+  // with room takes no place, but those free at most maxParallel places: the board never has more than twice its
+  // limit of live Leads.
   const leads = new Set(sessions.filter((x) => x.role === "lead").map((x) => x.ticket));
   const used = new Map<string, number>();
+  const freed = new Map<string, number>();
   for (const ticket of leads) {
     const s = byTicket.get(ticket);
-    const client = s && s.status !== "pr_open" && !input.stopped?.has(ticket) ? clientOf(s.repo) : null;
-    if (client) used.set(groupOf(client), (used.get(groupOf(client)) ?? 0) + 1);
+    const client = s ? clientOf(s.repo) : null;
+    if (!client) continue;
+    const group = groupOf(client);
+    if (input.stopped?.has(ticket) && (freed.get(group) ?? 0) < input.maxParallel(group)) freed.set(group, (freed.get(group) ?? 0) + 1);
+    else used.set(group, (used.get(group) ?? 0) + 1);
   }
 
   // Work orders to start: the highest priority first, then the oldest.

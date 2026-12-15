@@ -113,7 +113,7 @@ describe("decide: the limit per board (groupOf)", () => {
     ]);
   });
 
-  it("a live Lead whose work order is pr_open takes no place of its board", () => {
+  it("a live Lead whose work order is pr_open takes a place of its board", () => {
     const states = [
       wo("ACM-760", { status: "pr_open" }),
       wo("ACM-761", { status: "pr_open", repo: ALFA2 }),
@@ -122,8 +122,8 @@ describe("decide: the limit per board (groupOf)", () => {
       wo("ACM-764", { repo: ALFA2, ...at(4) }),
     ];
     const out = decide(input(states, { sessions: [lead("ACM-760"), lead("ACM-761")] }));
-    expect(starts(out)).toEqual(["ACM-762", "ACM-763"]);
-    expect(waits(out)).toEqual([["ACM-764", "limit"]]);
+    expect(starts(out)).toEqual([]);
+    expect(waits(out)).toEqual([["ACM-762", "limit"], ["ACM-763", "limit"], ["ACM-764", "limit"]]);
   });
 
   // Kept behavior: passes before B3 too.

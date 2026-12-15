@@ -180,7 +180,9 @@ A Lead starts for a work order when all of these are true:
 - the client's account used less than 100% of its week limit;
 - the client has a free place: fewer live Leads than
   `clients.<account>.maxParallel` (3 by default). A Lead whose work order is
-  `pr_open` takes no place.
+  `pr_open` takes a place: it still works on CI failures and review comments.
+  A Lead stopped on its account's limit takes none while the board has another
+  account with room; those free at most `maxParallel` places.
 
 The oldest work order starts first. To start a Lead, the scheduler:
 
