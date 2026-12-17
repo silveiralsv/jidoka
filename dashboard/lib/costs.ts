@@ -41,14 +41,12 @@ function buckets<T extends Bucket>(make: (key: string) => T) {
   };
 }
 
-export async function getCosts({ days, now = new Date(), client = "all" }: { days: number; now?: Date; client?: string | null }) {
-  const p = period(days, now);
-  const [files, rows] = await Promise.all([readStates(), readUsage({ since: p.start })]);
+// How a usage row maps to a Herdr space: by its ticket's state file, else by its cwd (a state.md repo or worktree, or a
+// folder inside one).
+function spaces(files: State[]) {
   const states = files.filter(isTicket);
   const spaceOf = spaceNames(files);
   const byTicketState = new Map(states.map((s) => [s.ticket, s]));
-
-  // A session without a ticket: its cwd is a state.md repo or worktree (or a folder inside one).
   const byPath = new Map<string, string>();
   for (const s of states) {
     const name = spaceOf(s);
@@ -67,6 +65,43 @@ export async function getCosts({ days, now = new Date(), client = "all" }: { day
     const s = r.ticket ? byTicketState.get(r.ticket) : undefined;
     return s ? spaceOf(s) : cwdSpace(r.cwd);
   };
+  return { byTicketState, rowSpace };
+}
+
+export type WeekAgent = { key: string; current: number; previous: number; currentTickets: number; previousTickets: number };
+
+// Each agent's cost in the last 7 days and in the 7 days before them. `project`: only the rows of that space ("all":
+// every row). `projects` lists the spaces with usage in the 14 days, whatever `project` is.
+export async function getWeekly({ now = new Date(), client = "all", project = "all" }: { now?: Date; client?: string | null; project?: string }) {
+  const p = period(14, now);
+  const week = period(7, now).start;
+  const [files, rows] = await Promise.all([readStates(), readUsage({ since: p.start })]);
+  const { rowSpace } = spaces(files);
+  const projects = new Set<string>();
+  const agents = new Map<string, WeekAgent & { tickets: [Set<string>, Set<string>] }>();
+  for (const r of rows) {
+    if (!p.has(r.at) || !matchesClient(r.account, client)) continue;
+    const name = rowSpace(r);
+    if (name) projects.add(name);
+    if (project !== "all" && name !== project) continue;
+    const a = agents.get(r.agent) ?? { key: r.agent, current: 0, previous: 0, currentTickets: 0, previousTickets: 0, tickets: [new Set<string>(), new Set<string>()] };
+    const now7 = r.at >= week;
+    a[now7 ? "current" : "previous"] += r.cost;
+    if (r.ticket) a.tickets[now7 ? 0 : 1].add(r.ticket);
+    agents.set(r.agent, a);
+  }
+  return {
+    projects: [...projects].sort(),
+    agents: [...agents.values()]
+      .map(({ tickets, ...a }) => ({ ...a, currentTickets: tickets[0].size, previousTickets: tickets[1].size }))
+      .sort((a, b) => Math.max(b.current, b.previous) - Math.max(a.current, a.previous)),
+  };
+}
+
+export async function getCosts({ days, now = new Date(), client = "all" }: { days: number; now?: Date; client?: string | null }) {
+  const p = period(days, now);
+  const [files, rows] = await Promise.all([readStates(), readUsage({ since: p.start })]);
+  const { byTicketState, rowSpace } = spaces(files);
 
   const plain = (key: string): Bucket => ({ key, cost: 0, tokens: 0 });
   const total = plain("total");

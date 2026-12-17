@@ -7,7 +7,7 @@
 // CTO pages: no control sets it. The name no longer comes from a live CTO terminal, so getCosts runs no hc at all.
 // Fixtures: the default roots of vitest.config.ts (workflows, claude-home-a, claude-home-b).
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { getCosts } from "../lib/costs";
+import { getCosts, getWeekly } from "../lib/costs";
 import { setRunner as setHerdrRunner } from "../lib/sources/herdr";
 import { NOW, type Run } from "./helpers";
 
@@ -88,4 +88,15 @@ it("RF16: getCosts reads no terminal: zero hc calls", async () => {
   await getCosts({ days: 14, now: NOW });
   await getCosts({ days: 90, now: NOW });
   expect(calls).toEqual([]);
+});
+
+it("weekly: the two weeks of every agent add up to the 14 days, and a project keeps only its rows", async () => {
+  const sum = (w: Awaited<ReturnType<typeof getWeekly>>) => w.agents.reduce((n, a) => n + a.current + a.previous, 0);
+  const all = await getWeekly({ now: NOW });
+  expect(sum(all)).toBeCloseTo(0.162, 9);
+  expect(all.projects).toEqual(["app-alfa", "app-gama"]);
+  expect(sum(await getWeekly({ now: NOW, project: "app-gama" }))).toBeCloseTo(0.135, 9);
+  // The Lead of ACM-9001 ran in one of the two weeks.
+  const lead = all.agents.find((a) => a.key === "lead")!;
+  expect(lead.currentTickets + lead.previousTickets).toBeGreaterThan(0);
 });

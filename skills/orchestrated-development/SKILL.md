@@ -450,7 +450,10 @@ yourself because the remaining doubt is small.
 A re-verify runs only what the fix can change: the scenarios that failed, the
 scenarios whose code the fix changed, and one adjacent case. This applies to
 every later round, also to fixes for review comments and failed checks on the
-pull request. Give the verifier that list and the diff of the fix. The full
+pull request. Give the verifier that list and the diff of the fix. The
+verifier wrote `evidences/RUNBOOK.md` in its first run (how to start the
+application, log in, and run each script): name that file in the brief, and
+do not repeat what it says. The full
 scenario set of the brief (every persona, flag, and screen) runs once, in the
 first verify. Run it again only when the fix changes code that the whole set
 uses, and say why in the brief.

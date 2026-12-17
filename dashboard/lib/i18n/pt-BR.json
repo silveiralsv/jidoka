@@ -433,6 +433,17 @@
       "title": "Por skill",
       "description": "do campo attributionSkill · cobre {pct} do custo",
       "foot": "O resto ({cost}) não marca skill: o Lead carrega a skill uma vez e o custo das voltas seguintes fica sem marca."
+    },
+    "weekly": {
+      "title": "Agentes: últimos 7 dias × 7 dias anteriores",
+      "description": "Quanto cada agente custou nos últimos 7 dias, ao lado dos 7 dias antes deles.",
+      "current": "Últimos 7 dias",
+      "previous": "7 dias anteriores",
+      "allProjects": "Todos os projetos",
+      "total": "Total",
+      "perTicket": "Por ticket",
+      "foot": "Total: {current} agora, {previous} antes ({delta}). Tickets com Lead: {tickets} agora, {ticketsBefore} antes.",
+      "footTicket": "Custo do agente dividido pelos tickets em que ele rodou. Tickets com Lead: {tickets} agora, {ticketsBefore} antes."
     }
   },
   "settings": {
