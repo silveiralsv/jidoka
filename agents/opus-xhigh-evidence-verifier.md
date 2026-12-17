@@ -139,6 +139,38 @@ stays in it. So:
   only when text cannot prove the point, for example a layout or a visual
   state.
 
+## Use few tool calls
+
+Each tool call reads your whole context again. The number of calls is the
+main cost of a run. So:
+
+- Read the files you need in one command, not one file for each call:
+  `cat a b c`, or one `grep -n` over several paths.
+- Do not explore the repository to find how to reach the behavior. The brief
+  gives the entry point. When it does not, ask the parent.
+- Put the steps that always go together in one command or one script: free
+  the port, start the server, and wait until it serves.
+- Do not read a file again when its content is already in your context.
+
+## Runbook
+
+`evidences/RUNBOOK.md` says how to run the verification of this ticket again.
+A later run reads it and does not find everything again.
+
+- At the start: when `RUNBOOK.md` exists, read it first and follow it. Do not
+  read the scripts of an earlier run one by one. The runbook says what each
+  script does.
+- Before you return: write it, or update it. At most 40 lines:
+  - the commands that start the application, and the ports;
+  - how to log in: the persona, and where the credentials come from. Never
+    write a secret value;
+  - the flags and the seed data the scenarios need;
+  - each script in the evidence directory: one line on what it does, and the
+    command that runs it;
+  - each problem that cost you time (a port in use, a slow start), and its
+    fix.
+- Write no verdict and no result in it. Those go in the return.
+
 ## Bugs: two tries, never forced
 
 A result about a bug counts only when you see it in two tries of the same
@@ -234,6 +266,7 @@ parent updates the same comment.
 
 - verdict;
 - the `ticket-proof.md` path, on a Verified verdict;
+- the `RUNBOOK.md` path;
 - the evidence directory path and every file in it, each with one line saying
   what it shows;
 - the scenario actually exercised, including flags, personas, and data used;
