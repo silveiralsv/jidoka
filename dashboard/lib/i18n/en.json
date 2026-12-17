@@ -433,6 +433,17 @@
       "title": "By skill",
       "description": "from the attributionSkill field · covers {pct} of the cost",
       "foot": "The rest ({cost}) has no skill: the Lead loads the skill once, and the turns after it carry no mark."
+    },
+    "weekly": {
+      "title": "Agents: last 7 days × the 7 days before",
+      "description": "What each agent cost in the last 7 days, next to the 7 days before them.",
+      "current": "Last 7 days",
+      "previous": "The 7 days before",
+      "allProjects": "All projects",
+      "total": "Total",
+      "perTicket": "Per ticket",
+      "foot": "Total: {current} now, {previous} before ({delta}). Tickets with a Lead: {tickets} now, {ticketsBefore} before.",
+      "footTicket": "The agent's cost divided by the tickets it ran on. Tickets with a Lead: {tickets} now, {ticketsBefore} before."
     }
   },
   "settings": {

@@ -1,13 +1,13 @@
 import { InfoIcon } from "lucide-react";
-import { DonutChart, type Series } from "@/components/charts";
+import { DonutChart, WeekBars, type Series } from "@/components/charts";
 import { ClientChip, ClientPills } from "@/components/client-filter";
 import { KpiCard } from "@/components/kpi-card";
-import { QuerySegments } from "@/components/query-controls";
+import { QuerySegments, QuerySelect } from "@/components/query-controls";
 import { TicketLink } from "@/components/ticket-link";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { getCosts } from "@/lib/costs";
+import { getCosts, getWeekly } from "@/lib/costs";
 import { getI18n } from "@/lib/i18n/server";
 import { REST_COLOR, SERIES_COLORS, agentLabel, spaceLabel } from "@/lib/labels";
 import { claudeHomes } from "@/lib/paths";
@@ -19,7 +19,29 @@ const ROLES = new Set(["lead", "cto", "other"]);
 export default async function CostsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const query = readQuery(await searchParams);
   const now = new Date();
-  const [{ t, fmt }, c] = await Promise.all([getI18n(), getCosts({ days: query.days, now, client: query.client })]);
+  const project = query.get("project") || "all";
+  const perTicket = query.get("basis") === "ticket";
+  const [{ t, fmt }, c, w] = await Promise.all([
+    getI18n(),
+    getCosts({ days: query.days, now, client: query.client }),
+    getWeekly({ now, client: query.client, project }),
+  ]);
+  // Per ticket: the agent's cost divided by the tickets it ran on; an agent with no ticket in both weeks is left out.
+  const per = (cost: number, tickets: number) => (perTicket ? (tickets ? cost / tickets : 0) : cost);
+  const weekRows = w.agents
+    .filter((a) => !perTicket || a.currentTickets + a.previousTickets > 0)
+    .slice(0, 8)
+    .map((a) => ({ key: a.key, label: agentLabel(a.key, t), current: per(a.current, a.currentTickets), previous: per(a.previous, a.previousTickets) }));
+  const weekNow = w.agents.reduce((n, a) => n + a.current, 0);
+  const weekBefore = w.agents.reduce((n, a) => n + a.previous, 0);
+  const weekLead = w.agents.find((a) => a.key === "lead");
+  const weekFoot = {
+    current: fmt.currency(weekNow),
+    previous: fmt.currency(weekBefore),
+    delta: weekBefore ? `${weekNow >= weekBefore ? "+" : "−"}${fmt.percent(Math.abs(weekNow - weekBefore) / weekBefore)}` : "—",
+    tickets: weekLead?.currentTickets ?? 0,
+    ticketsBefore: weekLead?.previousTickets ?? 0,
+  };
   const total = c.total.cost;
   const share = (v: number) => fmt.percent(total ? v / total : 0);
 
@@ -102,6 +124,46 @@ export default async function CostsPage({ searchParams }: { searchParams: Promis
           sub={model3 ? `${modelName(model3.key)}: ${fmt.currency(model3.cost)} · ${fmt.tokens(model3.tokens)} ${t("costs.tokens")}` : t("costs.kpi.model.sub")}
         />
       </section>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>{t("costs.weekly.title")}</CardTitle>
+          <CardDescription className="hidden md:block">{t("costs.weekly.description")}</CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <QuerySelect
+              param="project"
+              value={project}
+              fallback="all"
+              options={[{ value: "all", label: t("costs.weekly.allProjects") }, ...w.projects.map((p) => ({ value: p, label: p }))]}
+            />
+            <QuerySegments
+              param="basis"
+              value={perTicket ? "ticket" : "total"}
+              fallback="total"
+              options={[
+                { value: "total", label: t("costs.weekly.total") },
+                { value: "ticket", label: t("costs.weekly.perTicket") },
+              ]}
+            />
+            <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <span className="size-2 rounded-[2px] bg-chart-5" />
+              {t("costs.weekly.previous")}
+            </span>
+            <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <span className="size-2 rounded-[2px] bg-chart-1" />
+              {t("costs.weekly.current")}
+            </span>
+          </div>
+          {weekRows.length === 0 ? (
+            <p className="text-sm text-muted-foreground">{t("common.empty")}</p>
+          ) : (
+            <WeekBars data={weekRows} current={t("costs.weekly.current")} previous={t("costs.weekly.previous")} />
+          )}
+          <p className="border-t pt-3 text-[13px] text-muted-foreground">{t(perTicket ? "costs.weekly.footTicket" : "costs.weekly.foot", weekFoot)}</p>
+        </CardContent>
+      </Card>
 
       <section className="flex flex-col gap-3 md:gap-4 lg:flex-row">
         <Card className="min-w-0 flex-1">
