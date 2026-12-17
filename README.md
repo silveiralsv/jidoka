@@ -143,8 +143,8 @@ It runs as a LaunchAgent. See [dashboard/runner/README.md](./dashboard/runner/RE
 agents/
   opus-high-planner.md              the Planner: goal, design, plan and score (latest Opus, effort high)
   opus-medium-paper-designer.md     the design in Paper, before any code (latest Opus, effort medium)
-  opus-xhigh-tdd-expert.md          tests first, and only tests (latest Opus, effort high)
-  opus-xhigh-implementer.md         the only write-heavy worker (latest Opus, effort xhigh)
+  opus-xhigh-tdd-expert.md          tests first, and only tests (latest Opus, effort medium; the name is historical)
+  opus-xhigh-implementer.md         the only write-heavy worker (latest Opus, effort medium; the name is historical)
   opus-xhigh-evidence-verifier.md   runs the app, captures evidence, never edits source (latest Opus, effort medium; the name is historical)
   sonnet-pr-writer.md               branch, commit, push, pull request (Sonnet, effort medium)
 skills/

@@ -41,11 +41,11 @@ Custom agents are:
 - `opus-medium-paper-designer` (latest Opus, effort medium; high in `new`
   mode): draws the screens of a front-end ticket in Paper before any code,
   on a new draft page. Never edits the repository or existing Paper pages.
-- `opus-xhigh-tdd-expert` (latest Opus, effort high): writes the unit tests
+- `opus-xhigh-tdd-expert` (latest Opus, effort medium; the name is historical): writes the unit tests
   before the implementation. It protects the existing code that the plan
   changes with tests that pass, and writes tests for the new behavior that
   fail until the implementer is done. Writes only test files, never source.
-- `opus-xhigh-implementer` (latest Opus, effort xhigh): the only write-heavy
+- `opus-xhigh-implementer` (latest Opus, effort medium; the name is historical): the only write-heavy
   implementation and fix worker.
 - `opus-xhigh-evidence-verifier` (latest Opus, effort medium; the name is historical): the only agent that runs
   the application under test. Exercises the changed behavior and captures
