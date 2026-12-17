@@ -47,7 +47,7 @@ Custom agents are:
   fail until the implementer is done. Writes only test files, never source.
 - `opus-xhigh-implementer` (latest Opus, effort xhigh): the only write-heavy
   implementation and fix worker.
-- `opus-xhigh-evidence-verifier` (latest Opus, effort xhigh): the only agent that runs
+- `opus-xhigh-evidence-verifier` (latest Opus, effort medium; the name is historical): the only agent that runs
   the application under test. Exercises the changed behavior and captures
   evidence. Writes only evidence files, never source.
 - `sonnet-pr-writer` (Sonnet, effort medium): the final branch, commit, push,
@@ -488,6 +488,24 @@ scenario instead of capturing the missing shot yourself.
 The only permitted exception is an explicit user instruction to skip
 delegation. Announce it when it happens.
 
+#### Post the proof on the ticket
+
+This is a rule for every board, not a setting. On a Verified verdict, the
+verifier writes `evidences/ticket-proof.md`: how the change was tested, the
+steps a person can repeat, the result per acceptance criterion, and the
+images to attach. After you inspect the evidence, post that file as one
+comment on the tracker ticket and attach the images it lists. Before you
+post, check that no listed image shows real personal or customer data.
+
+- One comment per ticket. On a later verification round, update that comment
+  instead of adding a new one.
+- Write the comment URL in the state file Log and give it to the PR worker:
+  the pull request links to the comment. Do not upload the images to GitHub.
+- Skip it when the work has no tracker ticket or no runnable surface, and say
+  so in the Log.
+- If the tracker refuses the comment or an upload, do not stop the ticket:
+  write the reason in the Log and give the PR worker the local evidence path.
+
 ### 9. Perform final acceptance
 
 Confirm every acceptance criterion in `goal.md` has its proof at the passing
@@ -511,7 +529,7 @@ After final acceptance, spawn the custom agent named exactly
 no model override). Provide the approved file scope, ticket or task
 identifier, implementation summary, a before × after of the change (screens
 or behavior, and the Paper draft page URL when step 2b ran), validation
-results, the verification verdict and evidence directory, architectural decisions worth recording,
+results, the verification verdict and evidence directory, the URL of the proof comment on the ticket (step 8), architectural decisions worth recording,
 intended base branch, and known limitations or follow-ups.
 
 Do not reach this step without either a Verified verdict from

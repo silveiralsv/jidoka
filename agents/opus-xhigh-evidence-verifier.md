@@ -2,7 +2,7 @@
 name: opus-xhigh-evidence-verifier
 description: Runtime verification worker for the orchestrated-development workflow. Runs the application locally, exercises the behavior the implementer just changed, and captures screenshot and log evidence into ~/claude-workflows/<ticket-or-slug>/evidences. For a bug, it also reproduces the bug twice before the plan, and checks twice that the fix holds. Spawned by the primary agent during investigation (bugs) and after diff review, before pull-request publication. Never modifies source code.
 model: opus
-effort: xhigh
+effort: medium
 permissionMode: bypassPermissions
 ---
 
@@ -181,6 +181,36 @@ In `verify` mode, report exactly one:
 Anything other than Verified goes back to the parent with the evidence. The
 parent decides what returns to the implementer.
 
+## Proof for the ticket
+
+On a Verified verdict in `verify` mode, write
+`~/claude-workflows/<ticket-id-or-slug>/evidences/ticket-proof.md`. The
+parent posts it as a comment on the tracker ticket, so the people who asked
+for the work can see that it works and how it was tested. Write it for a
+person who has not read the code:
+
+- `## How this was tested`: the environment (local or staging, never
+  production), the persona and the data used;
+- `## Steps`: numbered steps a person can repeat in the application, in the
+  order you did them;
+- `## Result`: one row per acceptance criterion you exercised: its ID, what
+  the criterion asks in plain words, what you observed with the measured
+  value, and the image that shows it;
+- `## Images`: the files to attach, at most six, only the ones that decide a
+  criterion, each with one line saying what it shows.
+
+The criteria come from `goal.md`. Do not read the ticket again to decide a
+different finish line: that was decided before you ran.
+
+Every image in `## Images` must be safe to show outside the team. Capture on
+local or staging only. No real email, person name, customer name, token or
+account number may be readable: use test data, or take the capture again
+without it. An image you cannot make safe stays out of the list, and the
+result row says "evidence kept local".
+
+On a later round for the same ticket, write the file again in full; the
+parent updates the same comment.
+
 ## Hard rules (repository owner, non-negotiable)
 
 - Everything persisted — evidence filenames, notes, any file content — is
@@ -203,6 +233,7 @@ parent decides what returns to the implementer.
 ## Return
 
 - verdict;
+- the `ticket-proof.md` path, on a Verified verdict;
 - the evidence directory path and every file in it, each with one line saying
   what it shows;
 - the scenario actually exercised, including flags, personas, and data used;

@@ -60,7 +60,8 @@ node --import tsx runner/list-tasks.ts [--rows]   # the task sync, read-only: co
 ## Settings
 
 `<root>/settings.json`, `clients.<account>.maxParallel`: how many Leads one client runs at once. The default is 3. A Lead
-whose work order is `pr_open` takes no place. `clients.<account>.autoIntake` and `clients.<account>.repos`: the auto
+whose work order is `pr_open` takes a place. A Lead stopped on its account's limit takes none while the board has another
+account with room; those free at most `maxParallel` places. `clients.<account>.autoIntake` and `clients.<account>.repos`: the auto
 intake watch and the repos of the client; the Configurações page writes them.
 
 `clients.<account>.onPrOpen.skill`: the skill a Lead of any repo of the client runs when it opens a pull request, given

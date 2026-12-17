@@ -140,11 +140,12 @@ describe("decide: start work orders", () => {
     expect(out.waiting).toEqual([expect.objectContaining({ reason: "limit" })]);
   });
 
-  it("AC16: a live Lead whose work order is pr_open does not count toward the limit", () => {
+  it("a live Lead whose work order is pr_open counts toward the limit: it still works on CI and reviews", () => {
     const states = [wo("ACM-9820", { status: "pr_open" }), wo("ACM-9821", { status: "implementing" }), wo("ACM-9822")];
     const out = decide(input(states, { sessions: [lead("ACM-9820"), lead("ACM-9821")] }));
 
-    expect(starts(out.actions)).toEqual(["ACM-9822"]);
+    expect(starts(out.actions)).toEqual([]);
+    expect(out.waiting).toEqual([{ ticket: "ACM-9822", reason: "limit" }]);
   });
 
   it("AC16: the limit is per client: another client's Leads and live Planners take no place", () => {
@@ -411,5 +412,11 @@ describe("a Lead stopped on its account's limit", () => {
   it("takes a place by default, and none when it is in `stopped`", () => {
     expect(starts(decide(input(states, { sessions })).actions)).toEqual([]);
     expect(starts(decide(input(states, { sessions, stopped: new Set(["ACM-1"]) })).actions)).toEqual(["ACM-3"]);
+  });
+  it("frees at most maxParallel places: the board never has more than twice its limit of live Leads", () => {
+    const live = ["ACM-1", "ACM-2", "ACM-4", "ACM-5"];
+    const many = [...live.map((t) => wo(t, { status: "implementing", repo: ALFA })), wo("ACM-3", { status: "ready", repo: ALFA })];
+    const out = decide(input(many, { sessions: live.map((t) => lead(t)), stopped: new Set(live) }));
+    expect(starts(out.actions)).toEqual([]); // 4 stopped, 2 freed, 2 still count: the limit of 2 is full
   });
 });

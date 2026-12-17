@@ -29,6 +29,7 @@ export type Chat = {
   cwd: string | null;
   status: "working" | "waiting" | "idle";
   statusText: string | null; // what hc says the terminal is doing or waiting for
+  blocked: boolean; // it waits at a Claude Code dialog (statusText says which): only the person answers it, in Herdr
   context: number | null; // % of the context window used, from the status line's session file
   tokensToday: number; // input + output + cache writes of the session's responses of the local day
   lastAt: Date | null; // the session file's last write
@@ -118,6 +119,7 @@ async function build(t: Listed, ctx: Ctx): Promise<{ chat: Chat; got: Got | null
     cwd: got?.cwd ?? t.cwd ?? null,
     status: asked || state === "blocked" ? "waiting" : state === "working" ? "working" : "idle",
     statusText: got?.status?.msg || null,
+    blocked: state === "blocked",
     context: usage?.context ?? null,
     tokensToday: term
       ? ctx.rows.filter((r) => r.sessionId === term.session).reduce((n, r) => n + r.input + r.output + r.cacheWrite5m + r.cacheWrite1h, 0)

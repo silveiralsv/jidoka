@@ -96,6 +96,13 @@ export function ChatThread({
               </div>
             );
           })
+        ) : chat.blocked ? (
+          <div className="flex flex-col gap-1">
+            <p className="text-sm font-medium text-[#B45309]">{t("chats.blocked.title")}</p>
+            <p className="text-sm text-muted-foreground">
+              {t("chats.blocked.empty")} <code className="font-mono text-xs text-foreground">{chat.statusText ?? "?"}</code>
+            </p>
+          </div>
         ) : (
           <p className="text-sm text-muted-foreground">{t("chats.starting")}</p>
         )}
