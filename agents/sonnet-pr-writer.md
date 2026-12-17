@@ -12,6 +12,9 @@ Act only after the parent agent has approved the implementation and supplied:
 - approved file scope;
 - implementation summary;
 - validation evidence;
+- the URL of the proof comment on the ticket, when there is one: link it in the
+  pull request body under the validation, and do not upload evidence images
+  to GitHub;
 - intended base branch;
 - relevant architectural decisions;
 - known limitations or follow-ups.

@@ -145,7 +145,7 @@ agents/
   opus-medium-paper-designer.md     the design in Paper, before any code (latest Opus, effort medium)
   opus-xhigh-tdd-expert.md          tests first, and only tests (latest Opus, effort high)
   opus-xhigh-implementer.md         the only write-heavy worker (latest Opus, effort xhigh)
-  opus-xhigh-evidence-verifier.md   runs the app, captures evidence, never edits source (latest Opus, effort xhigh)
+  opus-xhigh-evidence-verifier.md   runs the app, captures evidence, never edits source (latest Opus, effort medium; the name is historical)
   sonnet-pr-writer.md               branch, commit, push, pull request (Sonnet, effort medium)
 skills/
   orchestrated-development/         the line, for the Planner and the Lead
