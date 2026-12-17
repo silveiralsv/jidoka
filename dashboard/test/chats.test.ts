@@ -421,6 +421,7 @@ describe("listChats", () => {
       cwd: CWD_148,
       status: "working",
       statusText: "Running the unit tests",
+      blocked: false,
       context: 42.5,
       tokensToday: 1030,
       lastAt: new Date(ago(5 * MIN)),

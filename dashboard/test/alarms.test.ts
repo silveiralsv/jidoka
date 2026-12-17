@@ -180,7 +180,16 @@ describe("AC9: planner_stopped", () => {
   it("AC9: a live Planner `done` or `idle` while its work order is still planning", async () => {
     expect(kinds(await after(planner("done"), 31))).toEqual([["planner_stopped", "ACM-2"]]);
     expect(kinds(await after(planner("idle"), 31))).toEqual([["planner_stopped", "ACM-2"]]);
-    expect(kinds(await after(planner("blocked"), 31))).toEqual([["planner_stopped", "ACM-2"]]); // waits at a dialog
+  });
+
+  it("a Planner at a Claude Code dialog (`blocked`) is session_blocked on the first pass, with the dialog in `seen`, and never planner_stopped", async () => {
+    const m = await alarms();
+    const input = base({ states: [wo("ACM-2", { status: "planning" })], terminals: [term("planner", "ACM-2", "blocked", { status: { state: "blocked", msg: "trust this folder" } })] });
+    const first = m.alarmsOf(input, T0).alarms;
+    expect(kinds(first)).toEqual([["session_blocked", "ACM-2"]]);
+    expect(first[0].seen).toBe("planner · blocked: trust this folder");
+    expect(kinds(await after(input, 31))).toEqual([["session_blocked", "ACM-2"]]);
+    expect(m.alarmsOf(base({ states: input.states, terminals: [term("planner", "ACM-2", "working")] }), at(1)).alarms).toEqual([]); // answered: gone
   });
 
   it("AC9: never while it waits for the person: an open `## Needs you` item", async () => {

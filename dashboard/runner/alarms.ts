@@ -2,6 +2,8 @@
 // condition that holds now (a candidate, with the time it was first seen) and turns the ones older than ALARM_AFTER_MS
 // into alarms; a condition that no longer holds is dropped, so its alarm goes away by itself. The first-seen times live
 // in <workflows>/.runner/alarms.json, which the dashboard reads (lib/alarms.ts) and never writes.
+// A session that waits at a Claude Code dialog (`blocked`) is the exception to the wait: nobody answers that dialog but
+// the person, in Herdr, so `session_blocked` is an alarm on the first pass that sees it.
 // "Waits for the person" is not an alarm: an open `## Needs you`, a blocked or failed work order, a plan waiting for
 // approval or in its veto window, a session waiting for its limit to reset (failover's job).
 import { readFile } from "node:fs/promises";
@@ -17,7 +19,7 @@ import { onLimit, resetOf, SPEND_LIMIT, type Terminal } from "./failover";
 
 export const ALARM_AFTER_MS = 30 * 60_000;
 
-export type AlarmKind = "lead_stopped" | "planner_stopped" | "session_error" | "no_session" | "repeated_error" | "no_repo";
+export type AlarmKind = "lead_stopped" | "planner_stopped" | "session_error" | "session_blocked" | "no_session" | "repeated_error" | "no_repo";
 export type Alarm = { id: string; kind: AlarmKind; ticket: string | null; since: Date; seen: string }; // seen: what the scheduler saw
 export type AlarmInput = {
   states: State[];
@@ -29,8 +31,9 @@ export type AlarmInput = {
 };
 
 const ROLES = new Set(["planner", "lead", "chat"]);
-// Not at work: its turn ended, or it waits at a dialog (`blocked`: the folder trust question, a permission prompt).
-const ended = (t: Terminal) => t.status?.state === "done" || t.status?.state === "idle" || t.status?.state === "blocked";
+// Not at work: its turn ended. A session at a dialog (`blocked`) is not here: it is `session_blocked`.
+const ended = (t: Terminal) => t.status?.state === "done" || t.status?.state === "idle";
+const NOW: ReadonlySet<AlarmKind> = new Set(["session_blocked"]); // an alarm on the first pass
 
 // What holds now, each once: [id, kind, ticket, seen].
 function conditions(input: AlarmInput, now: Date): [string, AlarmKind, string | null, string][] {
@@ -44,6 +47,9 @@ function conditions(input: AlarmInput, now: Date): [string, AlarmKind, string | 
     const seen = `${role} · ${t.status?.state ?? "?"}`;
     if (t.status?.state === "error" && !SPEND_LIMIT.test(t.status.msg ?? ""))
       out.push([`session_error:${role}:${ticket ?? t.address}`, "session_error", ticket ?? null, `${seen}: ${reasonOf(t.status.msg ?? "")}`]);
+    // The folder trust question, a permission prompt: the scheduler presses no key, so it tells the person at once.
+    if (t.status?.state === "blocked")
+      out.push([`session_blocked:${role}:${ticket ?? t.address}`, "session_blocked", ticket ?? null, `${seen}: ${reasonOf(t.status.msg ?? "")}`]);
     if (!s || !ended(t) || s.asks.length) continue;
     // A Lead that waits for its account's limit to reset is failover's: it resumes it then.
     const waitsReset = onLimit(t) && (resetOf(client ?? "", input.limits)?.getTime() ?? 0) > now.getTime();
@@ -59,8 +65,8 @@ function conditions(input: AlarmInput, now: Date): [string, AlarmKind, string | 
   return out;
 }
 
-// The candidates and the alarms of this pass. A repeated_error is an alarm as soon as the previous pass had it too;
-// any other kind once it holds for ALARM_AFTER_MS. Pure.
+// The candidates and the alarms of this pass. A repeated_error is an alarm as soon as the previous pass had it too; a
+// session_blocked at once; any other kind once it holds for ALARM_AFTER_MS. Pure.
 export function alarmsOf(input: AlarmInput, now: Date): { candidates: Record<string, string>; alarms: Alarm[] } {
   const candidates: Record<string, string> = {};
   const alarms: Alarm[] = [];
@@ -69,7 +75,7 @@ export function alarmsOf(input: AlarmInput, now: Date): { candidates: Record<str
     const before = Object.hasOwn(input.candidates, id) ? input.candidates[id] : null;
     candidates[id] = before ?? now.toISOString();
     const since = new Date(candidates[id]);
-    if (kind === "repeated_error" ? before !== null : now.getTime() - since.getTime() >= ALARM_AFTER_MS) alarms.push({ id, kind, ticket, since, seen });
+    if (kind === "repeated_error" ? before !== null : NOW.has(kind) || now.getTime() - since.getTime() >= ALARM_AFTER_MS) alarms.push({ id, kind, ticket, since, seen });
   }
   return { candidates, alarms };
 }

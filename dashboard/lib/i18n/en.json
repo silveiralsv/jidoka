@@ -293,6 +293,12 @@
     "resetsIn": "resets in {left}",
     "contextOf": "context {pct}",
     "starting": "Starting. No messages yet.",
+    "blocked": {
+      "title": "Waits for you in Herdr",
+      "empty": "The session stopped at a Claude Code dialog before its first message:",
+      "text": "The {agent} waits at a Claude Code dialog:",
+      "open": "Open the tab {tab} in Herdr and answer. The dashboard does not answer dialogs."
+    },
     "count": {
       "one": "{n} chat",
       "other": "{n} chats"
@@ -735,6 +741,11 @@
           "title": "Session error for {duration}",
           "text": "The session stopped on an error that is not the account's limit.",
           "role": "Session"
+        },
+        "session_blocked": {
+          "title": "Waits for you at a dialog for {duration}",
+          "text": "The session waits at a Claude Code dialog. Answer it in its Herdr tab.",
+          "role": "Dialog"
         },
         "repeated_error": {
           "title": "Error repeating for {duration}",

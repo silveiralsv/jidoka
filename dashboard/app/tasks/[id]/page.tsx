@@ -49,6 +49,7 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
   const w = d?.workOrder ?? null;
   const tab = readTab(query.get("tab"), { project: false, hasPlan: !!d?.plan, hasGoal: !!d?.goal });
   const chats = chatsOfWorkOrder(all, [...new Set([task.id, ...(w ? [w.ticket] : [])])]);
+  const stuck = chats.find((c) => c.blocked); // a session of this task at a Claude Code dialog
   const picked = chats.find((c) => c.id === query.get("chat")) ?? chats[0];
   const open = picked ? await getChat(picked.id) : null;
   const bar = open ? (accountBars(limits).find((b) => b.account === open.chat.account) ?? null) : null;
@@ -213,9 +214,9 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
                 >
                   {t(`tasks.status.${step.status}`)}
                 </span>
-                <span className={cn("text-xs leading-4", step.state === "todo" ? "text-ring" : "text-muted-foreground", step.state === "current" && task.need && "font-medium text-[#B45309]")}>
+                <span className={cn("text-xs leading-4", step.state === "todo" ? "text-ring" : "text-muted-foreground", step.state === "current" && (task.need || stuck) && "font-medium text-[#B45309]")}>
                   {step.state === "current"
-                    ? [fmt.ago(task.updatedAt), task.need && t("tasks.timeline.waits")].filter(Boolean).join(" · ")
+                    ? [fmt.ago(task.updatedAt), (task.need || stuck) && t("tasks.timeline.waits")].filter(Boolean).join(" · ")
                     : step.status === "in_review" && step.state === "todo"
                       ? t("tasks.statusHint.in_review")
                       : null}
@@ -223,6 +224,17 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
               </li>
             ))}
           </ol>
+          {stuck && (
+            <section aria-labelledby="blocked" className="flex min-w-0 flex-col gap-1 border-l-2 border-destructive bg-destructive-muted/40 px-3.5 py-3 md:px-4">
+              <h2 id="blocked" className="text-[13px] leading-4 font-semibold text-destructive">
+                {t("workOrders.asks.title")}
+              </h2>
+              <p className="text-sm leading-5">
+                {t("chats.blocked.text", { agent: agentOf(stuck, t) })} <code className="font-mono text-xs">{stuck.statusText ?? "?"}</code>
+              </p>
+              <p className="text-sm leading-5 text-muted-foreground">{t("chats.blocked.open", { tab: [stuck.space, stuck.title].filter(Boolean).join(" / ") })}</p>
+            </section>
+          )}
           {d ? (
             <>
               {veto && <VetoLine id={d.workOrder.id} label={veto} canEdit={owner} />}

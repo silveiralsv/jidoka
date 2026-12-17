@@ -293,6 +293,12 @@
     "resetsIn": "zera em {left}",
     "contextOf": "contexto {pct}",
     "starting": "Iniciando. Nenhuma mensagem ainda.",
+    "blocked": {
+      "title": "Espera você no Herdr",
+      "empty": "A sessão parou em um diálogo do Claude Code antes da primeira mensagem:",
+      "text": "O {agent} espera em um diálogo do Claude Code:",
+      "open": "Abra a aba {tab} no Herdr e responda. O dashboard não responde diálogos."
+    },
     "count": {
       "one": "{n} chat",
       "other": "{n} chats"
@@ -735,6 +741,11 @@
           "title": "Sessão com erro {ago}",
           "text": "A sessão parou num erro que não é o limite da conta.",
           "role": "Sessão"
+        },
+        "session_blocked": {
+          "title": "Espera você em um diálogo {ago}",
+          "text": "A sessão espera em um diálogo do Claude Code. Responda na aba dela no Herdr.",
+          "role": "Diálogo"
         },
         "repeated_error": {
           "title": "Erro repetido {ago}",

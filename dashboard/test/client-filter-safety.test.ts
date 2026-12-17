@@ -25,6 +25,7 @@ const chat = (id: string, account: string | null): Chat => ({
   cwd: null,
   status: "idle",
   statusText: null,
+  blocked: false,
   context: null,
   tokensToday: 0,
   lastAt: null,
