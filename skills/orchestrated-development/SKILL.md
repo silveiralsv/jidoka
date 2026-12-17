@@ -590,6 +590,29 @@ steps 1–3, and the plan is approved. Rules:
    `- 2026-11-10T14:05:00-03:00 pr_open: <url>`. Take the time for this line
    and for `updated` from `date +%FT%T%z` when you write them; never
    estimate it.
+
+   Audit lines. Some events also get one Log line in a fixed format, so that
+   a later audit can count them without reading free text. Write the line
+   exactly like this, with ` | ` between the fields, and nothing after the
+   last field. Put the details in a second, free line when you need one.
+
+   - After each run of the evidence verifier:
+     `verify: <verdict> | round <N> | <reproduce or verify> | effort <level>`.
+     `<verdict>` is the verifier's word: `Verified`, `Partially verified`,
+     `Not verified`, or `Blocked`. `<N>` starts at 1 and counts the
+     verifier runs of this ticket. `<level>` is the effort you passed on
+     the Agent call, or `default` when you passed none.
+   - After each review of the diff (step 6):
+     `diff: <N> findings | round <N>`. Count only the findings that you
+     sent back to the implementer. `0 findings` when you sent none.
+   - When a check of the pull request fails:
+     `ci: failed | <own or other> | <check name>`. `own`: this ticket's
+     change caused the failure. `other`: it fails without this change too.
+   - When a review asks for changes:
+     `review: changes | <N> threads | <bot or human>`.
+
+   For example:
+   `- 2026-11-10T15:20:00-03:00 verify: Not verified | round 1 | verify | effort default`.
 4. Ask the user only on a hard block, with an ask in `## Needs you` of your
    own state file (see "Asks"). Set `blocked`, and wait. A hard block is:
    - a deviation from the plan or the finish line: a new criterion, an
