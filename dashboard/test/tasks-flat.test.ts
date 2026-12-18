@@ -50,7 +50,7 @@ const PORTAL: Label = { kind: "plan", id: "P-PARTNER-PORTAL", title: "P-PARTNER-
 // A task with a work order in raw status `raw`; a tracker-only one with raw null.
 const task = (id: string, raw: string | null, o: Partial<T> = {}): T => ({
   id,
-  status: raw === null ? "todo" : raw === "done" ? "done" : raw === "ready" || raw === "planning" || raw === "waiting_approval" ? "planning" : raw === "pr_open" ? "in_review" : "in_progress",
+  status: raw === null ? "todo" : raw === "done" ? "done" : raw === "ready" ? "queued" : raw === "planning" || raw === "waiting_approval" ? "planning" : raw === "pr_open" ? "in_review" : "in_progress",
   workOrder: raw === null ? null : id,
   planLabel: raw === null ? { kind: "none" } : { kind: "own" },
   paused: null,
@@ -265,6 +265,18 @@ describe("listTasks: flat rows with their plan labels; the chips and the notice 
     expect(v.missingPlans(tasks)).toEqual([{ id: "P-PARTNER-PORTAL", title: "P-PARTNER-PORTAL", waiting: 2 }]);
     const status = Object.fromEntries(tasks.map((t) => [t.id, v.displayStatus(t)]));
     expect([status["ACM-7104"], status["ACM-7106"], status["ACM-7131"]]).toEqual(["queued", "paused", "project_without_plan"]);
+  });
+
+  it("QUEUED: a ready ticket is in the queued bucket, paused or not; planning and waiting_approval stay planning; the paused row still shows paused", async () => {
+    const { listTasks } = await import("../lib/tasks");
+    const v = await view();
+    const tasks = (await listTasks(noTrackers)).tasks as unknown as T[];
+    const by = Object.fromEntries(tasks.map((t) => [t.id, t]));
+    expect(["ACM-7104", "ACM-7106", "ACM-7131", "ACM-7132"].map((id) => by[id].status)).toEqual(["queued", "queued", "queued", "queued"]);
+    expect(by["ACM-7122"].status).toBe("planning");
+    expect(v.displayStatus(by["ACM-7106"])).toBe("paused");
+    const { statusCounts } = (await import("../lib/task-view")) as unknown as { statusCounts: (ts: T[]) => { counts: Record<string, number> } };
+    expect(statusCounts(tasks).counts).toMatchObject({ planning: 1, queued: 5 });
   });
 
   it("T5: the ask of a ready ticket with no Lead yet is not routed silently: answering is the explicit error no_session", async () => {

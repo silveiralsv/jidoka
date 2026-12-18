@@ -255,6 +255,7 @@ const ALL = [
   // planning: ACM-473 and ACM-470 need the user
   "ACM-473",
   "ACM-470",
+  // queued (raw ready)
   "BET-95",
   "ACM-415",
   // in_progress: ACM-474 is blocked (needs the user)
@@ -351,7 +352,7 @@ describe("AC3 / AC5: the tasks of every board", () => {
     const t = byId(await (await mod()).listTasks(deps));
     expect(t["ACM-473"]).toMatchObject({ status: "planning", need: { reason: "answer", count: 1 }, second: { kind: "work_order", raw: "planning", asks: 1 } });
     expect(t["ACM-474"]).toMatchObject({ status: "in_progress", need: { reason: "blocked" } });
-    expect(t["ACM-415"]).toMatchObject({ status: "planning", need: null, waits: { reason: "dependency", ids: ["ACM-480"] } });
+    expect(t["ACM-415"]).toMatchObject({ status: "queued", need: null, waits: { reason: "dependency", ids: ["ACM-480"] } });
     expect(t["ACM-480"].need).toBeNull();
   });
 
@@ -377,7 +378,7 @@ describe("AC3 / AC5: the tasks of every board", () => {
       workOrder: "ACM-480",
       scope: null, // B3: the trackers did not return it (tasks-scope.test.ts)
     });
-    expect(t["BET-95"]).toMatchObject({ status: "planning", source: null, board: "beta", account: "claude-beta", workOrder: "BET-95" });
+    expect(t["BET-95"]).toMatchObject({ status: "queued", source: null, board: "beta", account: "claude-beta", workOrder: "BET-95" });
   });
 
   it("AC5: a state file whose repo has no account: board and account null", async () => {
@@ -430,7 +431,7 @@ describe("P3 (RF10): a flat list; the plan is a label", () => {
     const { deps } = world();
     const t = byId(await (await mod()).listTasks(deps));
     const label = { kind: "plan", id: "ACM-414", title: "Billing revamp", state: "approved" };
-    expect(t["ACM-415"]).toMatchObject({ status: "planning", planLabel: label, waits: { reason: "dependency", ids: ["ACM-480"] } });
+    expect(t["ACM-415"]).toMatchObject({ status: "queued", planLabel: label, waits: { reason: "dependency", ids: ["ACM-480"] } });
     expect(t["ACM-416"]).toMatchObject({ status: "todo", planLabel: label });
   });
 
@@ -641,26 +642,27 @@ describe("RNF4 / T5: sync cost and failures", () => {
 });
 
 describe("RF3 / RF5: groupTasks", () => {
-  it("RF3: the six statuses in order, empty groups included, each with its tasks in list order and how many need the user", async () => {
+  it("RF3 / QUEUED: the seven statuses in order, empty groups included, each with its tasks in list order and how many need the user", async () => {
     const { deps } = world();
     const m = await mod();
     const r = await m.listTasks(deps);
     const groups = m.groupTasks(r.tasks);
-    expect(groups.map((g) => g.status)).toEqual(["backlog", "todo", "planning", "in_progress", "in_review", "done"]);
+    expect(groups.map((g) => g.status)).toEqual(["backlog", "todo", "planning", "queued", "in_progress", "in_review", "done"]);
     expect(groups.map((g) => g.tasks.map((t) => t.id))).toEqual([
       ["ACM-417", "sc-102", "ACM-460"],
       ["BET-10", "ACM-416", "sc-101", "ACM-452"],
-      ["ACM-473", "ACM-470", "BET-95", "ACM-415"],
+      ["ACM-473", "ACM-470"],
+      ["BET-95", "ACM-415"],
       ["ACM-474", "ACM-471", "ACM-461", "ACM-480", "ACM-9800", "ACM-475"],
       ["ACM-472"],
       ["sc-103", "ACM-493", "ACM-492"],
     ]);
-    expect(groups.map((g) => g.needs)).toEqual([0, 0, 2, 1, 0, 0]);
+    expect(groups.map((g) => g.needs)).toEqual([0, 0, 2, 0, 1, 0, 0]);
   });
 
-  it("RF3: no task: six empty groups", async () => {
+  it("RF3 / QUEUED: no task: seven empty groups", async () => {
     expect((await mod()).groupTasks([])).toEqual(
-      ["backlog", "todo", "planning", "in_progress", "in_review", "done"].map((status) => ({ status, tasks: [], needs: 0 })),
+      ["backlog", "todo", "planning", "queued", "in_progress", "in_review", "done"].map((status) => ({ status, tasks: [], needs: 0 })),
     );
   });
 });

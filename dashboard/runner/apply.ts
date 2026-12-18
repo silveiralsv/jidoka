@@ -144,7 +144,7 @@ export async function apply(action: Action, ctx: ApplyCtx): Promise<void> {
       // The send first: when it fails nothing is written, and the next pass sends again.
       await ctx.run(hc(), ["send", "--", action.address, "PAUSE"]);
       const folder = stateByTicket(await ctx.readStates()).get(action.ticket)?.folder ?? action.ticket;
-      return ctx.updateState(join(ctx.workflows, folder, "state.md"), { fields: { pause_sent: stamp(ctx.now) }, log: `PAUSE sent to the Lead (${action.address})` }, ctx.now);
+      return ctx.updateState(join(ctx.workflows, folder, "state.md"), { fields: { pause_sent: stamp(ctx.now) }, log: `PAUSE sent to the Lead (${action.address})`, keepUpdated: true }, ctx.now);
     }
     case "close_session":
       // Never --force.

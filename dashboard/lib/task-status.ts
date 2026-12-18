@@ -1,10 +1,10 @@
-// The six statuses of a task, in board order, and the one rule that gives a task its status (RF2, plan T3/T6). With a
+// The seven statuses of a task, in board order, and the one rule that gives a task its status (RF2, plan T3/T6). With a
 // state file our raw `status:` wins, through statusOf() (lib/status.ts, the one translation of the raw values): a work
-// order not started yet takes the tracker's backlog or todo, else todo; cancelled hides the task (null). Without a
-// state file, the tracker's state type decides. Pure.
+// order not started yet takes the tracker's backlog or todo, else todo; a ready one waits in the queue (queued);
+// cancelled hides the task (null). Without a state file, the tracker's state type decides. Pure.
 import { statusOf, type Status } from "./status";
 
-export const TASK_STATUSES = ["backlog", "todo", "planning", "in_progress", "in_review", "done"] as const;
+export const TASK_STATUSES = ["backlog", "todo", "planning", "queued", "in_progress", "in_review", "done"] as const;
 export type TaskStatus = (typeof TASK_STATUSES)[number];
 export type TrackerState = "backlog" | "todo" | "started" | "done";
 
@@ -25,8 +25,11 @@ const WAITS = /review|\bqa\b|test|deploy|merge/i;
 
 export function taskStatusOf({ tracker, raw, name }: { tracker: TrackerState | null; raw: string | null; name?: string | null }): TaskStatus | null {
   if (raw === null) return tracker === "started" && name && WAITS.test(name) ? "in_review" : tracker && OF_TRACKER[tracker];
-  // statusOf counts cancelled as done; a task hides it. The same reading: the first word, in any case.
-  if (raw.trim().split(/\s+/)[0].toLowerCase() === "cancelled") return null;
+  // statusOf counts cancelled as done; a task hides it, and puts a ready one in the queue. The same reading: the first
+  // word, in any case.
+  const word = raw.trim().split(/\s+/)[0].toLowerCase();
+  if (word === "cancelled") return null;
+  if (word === "ready") return "queued";
   const s = OF_STATUS[statusOf(raw)];
   return s !== "tracker" ? s : tracker === "backlog" || tracker === "todo" ? tracker : "todo";
 }
@@ -43,7 +46,7 @@ export function displayStatus(task: Omit<Shown, "workOrder">): DisplayStatus {
 
 // The i18n key of a DisplayStatus.
 export const displayKey = (s: DisplayStatus) =>
-  (TASK_STATUSES as readonly string[]).includes(s) ? `tasks.status.${s}` : `tasks.display.${s === "queued" ? "inQueue" : s}`;
+  (TASK_STATUSES as readonly string[]).includes(s) ? `tasks.status.${s}` : `tasks.display.${s}`;
 
 // The one button of a row: Retomar a paused ticket, Planejar só este ticket one that waits for its project's plan,
 // Pausar a queued one, Parar live work; none while it plans, once it is finished, or without a work order.

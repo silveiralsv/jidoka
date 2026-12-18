@@ -53,6 +53,11 @@ Never estimate a time.
 
 ## Steps
 
+Steps 1 and 3 decide what you will write. Do them first, without writing a
+file. Show the user the plan id, the folders, and the rows of
+`B · Tickets`, and wait for the user's yes. Then write the files of steps 2,
+4, and 5.
+
 ### 1. Work out the plan id
 
 The plan id is the folder name and the `ticket:` of the plan record. The
@@ -104,9 +109,11 @@ the sections by ID. "Where goal and plan live" in
 - Else: write the two files as plain files in `<workflows>/<PLAN>/`.
 
 In the frontmatter of both files: `kind` is `project`, `epic`, or
-`parent-ticket`; `ticket: <PLAN>`; `url` is the URL of the input. The goal
-comes from the project's description and the user's material, never from
-one of its tickets.
+`parent-ticket`; `ticket: <PLAN>`; `url` is the URL of the input. In
+`goal.md`, `source:` says where the goal comes from (for example "project
+description and the user's plan document"), and `design:` is `none` unless
+the user's plan has a design. The goal comes from the project's description
+and the user's material, never from one of its tickets.
 
 ### 3. Fill B · Tickets
 
@@ -125,13 +132,19 @@ one of its tickets.
 - `Status`: `ready`, or `done` when the ticket is already done in the
   tracker.
 
+Keep the column headings of the template that you copied: the example
+above is the `en` template, and the `pt-BR` template has the same columns
+with its own headings. The status words `ready` and `done` stay in English
+in both languages. The template's own status "proposed" is only for a row
+with a proposal id.
+
 Every criterion of `goal.md` is closed by at least one row. Leave
-`### Deviations` with "Nothing": the Leads write there.
+`### Deviations` (`### Desvios` in `pt-BR`) with "Nothing" ("Nada"): the
+Leads write there.
 
 ### 4. Write the plan record
 
-Show the user the plan id, the folder, and the rows of `B · Tickets`.
-Register only what the user gave or confirmed. Then take the time with
+Register only what the user gave or confirmed. Take the time with
 `date +%FT%T%z` and write `<workflows>/<PLAN>/state.md` exactly in this
 format:
 
@@ -188,6 +201,8 @@ repo: /Users/dev/www/app-alfa
 worktree: none
 planner: none
 lead: none
+client: claude-acme
+auto: false
 pr: none
 status: ready
 updated: 2026-12-18T11:00:00-0300
@@ -214,6 +229,10 @@ updated: 2026-12-18T11:00:00-0300
 - `depends_on`: the row's `Depends on` as ticket ids separated by spaces,
   or `none`.
 - `repo`: the main checkout of the row's repository, as a full path.
+- `client`: the Claude account that works on that repository: the name of
+  its account folder without the dot (`~/.claude-acme` is `claude-acme`).
+  Ask the user when you do not know it.
+- `auto: false`.
 - `status: ready`, or `done` when the ticket is already done in the tracker.
 - `## Planned files`: the `T1` files of that row, one path per line, when
   `T1` marks them.

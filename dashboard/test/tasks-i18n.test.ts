@@ -207,8 +207,13 @@ describe("B4-B6: the texts of the new screens", () => {
     for (const lang of ["en", "pt-BR"]) expect(at(load(lang), `tasks.status.${key}`), lang).toBe(label);
   });
 
-  it("RF2: tasks.status has exactly the six statuses", () => {
-    for (const lang of ["en", "pt-BR"]) expect(Object.keys(at(load(lang), "tasks.status") as object).sort(), lang).toEqual(STATUS.map(([k]) => k).sort());
+  it("RF2 / QUEUED: tasks.status has exactly the seven statuses (the six and queued)", () => {
+    for (const lang of ["en", "pt-BR"]) expect(Object.keys(at(load(lang), "tasks.status") as object).sort(), lang).toEqual([...STATUS.map(([k]) => k), "queued"].sort());
+  });
+
+  it("QUEUED: tasks.status.queued is \"Queued\" in en and \"Na fila\" in pt-BR", () => {
+    expect(at(load("en"), "tasks.status.queued")).toBe("Queued");
+    expect(at(load("pt-BR"), "tasks.status.queued")).toBe("Na fila");
   });
 
   it.each(PT)("pt-BR %s is %j", (key, text) => {

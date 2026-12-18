@@ -76,7 +76,8 @@ export async function answerAsk({ id, ask, text, headers }: Input & { ask: strin
 
 type ListResult = Promise<{ ok: true; done: string[]; skipped: { id: string; reason: string }[] } | { error: "forbidden" | "bad_input" }>;
 
-// Each id in turn: `refuse` gives the skip reason, else `fields` and `log` are written to its state file.
+// Each id in turn: `refuse` gives the skip reason, else `fields` and `log` are written to its state file. Only pause
+// and resume use it: `updated:` stays, so the ticket keeps its place in the queue.
 async function eachTicket({ ids, headers }: { ids: string[]; headers: Input["headers"] }, refuse: (s: State) => string | null, fields: Record<string, string>, log: string): ListResult {
   if (!canSend(headers)) return { error: "forbidden" };
   if (!Array.isArray(ids) || !ids.length || !ids.every((id) => typeof id === "string")) return { error: "bad_input" };
@@ -87,7 +88,7 @@ async function eachTicket({ ids, headers }: { ids: string[]; headers: Input["hea
     const s = await stateOf(id, states);
     const reason = s ? refuse(s) : "not_found";
     if (reason) skipped.push({ id, reason });
-    else if (await updateState(join(workflowsRoot(), s!.folder, "state.md"), { fields, log }, new Date()).then(() => true, () => false)) done.push(id);
+    else if (await updateState(join(workflowsRoot(), s!.folder, "state.md"), { fields, log, keepUpdated: true }, new Date()).then(() => true, () => false)) done.push(id);
     else skipped.push({ id, reason: "write_failed" });
   }
   return { ok: true, done, skipped };

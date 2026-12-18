@@ -38,6 +38,17 @@ describe("AC6: readQuery reads the Tasks filters", () => {
     expect(readQuery({ status: "" }).statuses).toEqual([]);
   });
 
+  it("QUEUED: ?status=queued filters the queued tab, in TASK_STATUSES order between planning and in_progress", async () => {
+    const { readQuery } = await mod();
+    expect(readQuery({ status: "queued" }).statuses).toEqual(["queued"]);
+    expect(readQuery({ status: "in_progress,queued,planning" }).statuses).toEqual(["planning", "queued", "in_progress"]);
+  });
+
+  it("QUEUED: a /tasks link keeps the queued filter as ?status=queued", async () => {
+    const { href } = await mod();
+    expect(href("/tasks", { days: 14, statuses: ["in_progress", "queued"] as never })).toBe("/tasks?status=queued%2Cin_progress");
+  });
+
   it("AC6: ?source=a,b gives the source ids, empty items and repeats dropped", async () => {
     const { readQuery } = await mod();
     expect(readQuery({ source: "linear:acme,shortcut:acme-stories" }).sources).toEqual(["linear:acme", "shortcut:acme-stories"]);

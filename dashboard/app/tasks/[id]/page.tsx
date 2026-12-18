@@ -1,6 +1,6 @@
 // One task (RF11, RF12; AC10, AC12): breadcrumb and its one ticket action (Pausar, Parar, Retomar, Planejar só este
 // ticket), title and what the user can do (approve the plan, Planejar an unplanned task), the tracker link, its board,
-// account and repo, the line of its plan (its label, and links to goal.md and plan.md), the six-step timeline, then the
+// account and repo, the line of its plan (its label, and links to goal.md and plan.md), the seven-step timeline, then the
 // work order page's tabs
 // (?tab): goal.md, plan.md, the Paper draft and the PR (links out), and its chats. From xl a document tab has the chat
 // panel on the right; below xl its composer stays at the bottom. Selecting text in the document or in a chat message

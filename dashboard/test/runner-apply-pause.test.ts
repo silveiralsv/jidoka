@@ -7,12 +7,13 @@
 // - start_lead of a ticket whose Log shows it was paused before (a Log line whose text starts with "paused"): the brief
 //   has one line `Resume: paused at <time>`, <time> the time of such a Log line as it is written in the Log. A ticket
 //   never paused has no `Resume:` line.
+// - QUEUE-AGE: the send_pause write leaves the state file's `updated:` line as it was (the queue order reads it).
 // State files live in a temp workflows root; every Herdr, git and hc call is a fake.
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readStates } from "../lib/sources/states";
-import { stamp } from "../lib/state-write";
+import { stamp, updateState } from "../lib/state-write";
 import { apply } from "../runner/apply";
 import { realTmp } from "./runner-fixtures";
 
@@ -89,7 +90,20 @@ describe("AC12: send_pause", () => {
     expect(c.run.mock.calls).toEqual([["hc", ["send", "--", "t148", "PAUSE"]]]);
     expect(c.run.mock.calls.flat(2)).not.toContain("--force");
     expect(c.updateState).toHaveBeenCalledTimes(1);
-    expect(c.updateState).toHaveBeenCalledWith(join(W, T, "state.md"), { fields: { pause_sent: stamp(NOW) }, log: expect.stringMatching(/PAUSE/) }, NOW);
+    expect(c.updateState).toHaveBeenCalledWith(join(W, T, "state.md"), { fields: { pause_sent: stamp(NOW) }, log: expect.stringMatching(/PAUSE/), keepUpdated: true }, NOW);
+  });
+
+  it("QUEUE-AGE: with the real updateState, the send_pause write sets pause_sent and the Log line and leaves the `updated:` line byte-identical", async () => {
+    ticket();
+    const file = join(W, T, "state.md");
+    const updatedLine = () => readFileSync(file, "utf8").split("\n").filter((l) => l.startsWith("updated:"));
+    expect(updatedLine()).toEqual(["updated: 2026-12-07T19:20:00-0300"]);
+    const c = { ...ctx(), updateState };
+    await apply({ type: "send_pause", ticket: T, address: "t148" } as unknown as AnyAction, c as never);
+    const after = readFileSync(file, "utf8");
+    expect(after).toMatch(new RegExp(`^pause_sent: ${stamp(NOW)}$`, "m"));
+    expect(after.split("\n").filter((l) => /^- \d{4}-/.test(l)).at(-1)).toMatch(/PAUSE/);
+    expect(updatedLine()).toEqual(["updated: 2026-12-07T19:20:00-0300"]);
   });
 
   it("AC12: a failed send rejects and writes nothing (the next pass sends again)", async () => {

@@ -55,6 +55,7 @@
       "backlog": "Backlog",
       "todo": "Todo",
       "planning": "Planning",
+      "queued": "Na fila",
       "in_progress": "In progress",
       "in_review": "In review",
       "done": "Done"
@@ -161,7 +162,6 @@
       "waits": "espera você"
     },
     "display": {
-      "inQueue": "na fila",
       "paused": "pausado",
       "project_without_plan": "projeto sem plano"
     },

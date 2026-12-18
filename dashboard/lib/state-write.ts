@@ -1,10 +1,12 @@
 // The scheduler's only write to a state.md: sets frontmatter fields, refreshes `updated:` and appends one Log line.
+// `keepUpdated` leaves `updated:` as it is: the queue order reads it as the ticket's age, so a pause or a resume must
+// not move the ticket to the back of the queue.
 // Every other byte stays, so lib/state-parse.ts and the other Mac still read the file (RNF4). The write goes
 // through a temp file and a rename in the same folder: a reader sees the old file or the new one, never half of it.
 import { readFile, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 
-export type StateChange = { fields?: Record<string, string>; log?: string };
+export type StateChange = { fields?: Record<string, string>; log?: string; keepUpdated?: boolean };
 
 const pad = (n: number) => String(Math.abs(n)).padStart(2, "0");
 
@@ -25,7 +27,7 @@ function edit(text: string, change: StateChange, now: Date) {
 
   // Every line of a field is replaced (the parser keeps the last one); a missing field goes at the end.
   const missing: string[] = [];
-  for (const [key, value] of Object.entries({ ...change.fields, updated: t })) {
+  for (const [key, value] of Object.entries(change.keepUpdated ? { ...change.fields } : { ...change.fields, updated: t })) {
     const re = new RegExp(`^${key}:(\\s|$)`);
     let found = false;
     for (let i = 1; i < end; i++)

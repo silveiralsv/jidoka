@@ -6,16 +6,18 @@
 //   Skip reasons: "not_found" (no work order folder: unknown, a path, a plan record), "not_allowed" (pause: done,
 //   cancelled, planning, designing, waiting_approval, a v1 file, or already paused), "not_paused" (resume: no `paused:`),
 //   "write_failed".
-// - pauseTickets writes only `paused: <now>` (and `updated:`) and the Log line `paused by the user (dashboard)`: the
+// - pauseTickets writes only `paused: <now>` (never `updated:`: QUEUE-AGE, a pause must not move the ticket to the back
+//   of the queue) and the Log line `paused by the user (dashboard)`: the
 //   status stays, `pr:` stays, no hc call. The scheduler does the rest (send PAUSE, close the Lead): the same effect as
 //   an LLM writing `paused:` by hand (AC20). Stop (Parar) is the same write on a ticket with live work (AC12).
-// - resumeTickets writes `paused: none`, `pause_sent: none` and the Log line `resumed by the user (dashboard)`.
+// - resumeTickets writes `paused: none`, `pause_sent: none` and the Log line `resumed by the user (dashboard)`; the
+//   `updated:` line stays byte for byte (QUEUE-AGE).
 // - `planOnlyThisTicket({ id, headers }, deps?: IntakeDeps)`: only for a v2 ticket that waits `project_without_plan`
 //   (a `plan:` with no record): writes `plan: none`, `status: planning` in its own folder (no new folder) and opens its
 //   Planner (deps.openSession, role planner) -> `{ ok: true, id: <ticket>, address }`. Any other ticket:
 //   `{ error: "not_waiting" }` with nothing written and no Herdr call; no folder: `not_found`.
 // State files live in a temp folder; hc is a recording fake; Date is fixed at STAMP.
-import { chmodSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -109,7 +111,6 @@ describe("pauseTickets: the user pauses (or stops) tickets; the state file is th
     const line = `- ${STAMP} paused by the user (dashboard)`;
     expect(fm(after, "paused")).toBe(STAMP);
     expect(fm(after, "status")).toBe("ready");
-    expect(fm(after, "updated")).toBe(STAMP);
     expect(lastLog(after)).toBe(line);
     expect(rest(after, ["paused"], line)).toBe(rest(before, ["paused"]));
     expect(calls).toEqual([]);
@@ -182,6 +183,29 @@ describe("pauseTickets: the user pauses (or stops) tickets; the state file is th
   });
 });
 
+describe("QUEUE-AGE: pausing and resuming keep the state file's `updated:` line", () => {
+  const updatedLine = (text: string) => text.split("\n").filter((l) => l.startsWith("updated:"));
+
+  it("QUEUE-AGE: pauseTickets leaves the `updated:` line byte-identical", async () => {
+    const before = updatedLine(read("ACM-9001"));
+    expect(before).toEqual(["updated: 2026-12-01T16:00:00-0300"]);
+    expect(await (await mod()).pauseTickets({ ids: ["ACM-9001"], headers: LOCAL })).toMatchObject({ done: ["ACM-9001"] });
+    expect(updatedLine(read("ACM-9001"))).toEqual(before);
+  });
+
+  it("QUEUE-AGE: stopping live work (pauseTickets on implementing) leaves the `updated:` line byte-identical", async () => {
+    const before = updatedLine(read("ACM-9002"));
+    await (await mod()).pauseTickets({ ids: ["ACM-9002"], headers: LOCAL });
+    expect(updatedLine(read("ACM-9002"))).toEqual(before);
+  });
+
+  it("QUEUE-AGE: resumeTickets leaves the `updated:` line byte-identical", async () => {
+    const before = updatedLine(read("ACM-9010"));
+    expect(await (await mod()).resumeTickets({ ids: ["ACM-9010"], headers: LOCAL })).toMatchObject({ done: ["ACM-9010"] });
+    expect(updatedLine(read("ACM-9010"))).toEqual(before);
+  });
+});
+
 // ---------- resumeTickets ----------
 
 describe("resumeTickets: the user resumes paused tickets", () => {
@@ -242,6 +266,31 @@ describe("AC10 / AC20: decide obeys the pause the dashboard wrote", () => {
     await m.resumeTickets({ ids: ["ACM-9001"], headers: LOCAL });
     expect(starts(await decideNow())).toEqual(["ACM-9001"]);
     expect(calls).toEqual([]);
+  });
+
+  it("QUEUE-AGE: two ready tickets of equal priority: the older one, paused then resumed, still starts first", async () => {
+    // ACM-9013 is older than ACM-9014; both are the only tickets with a priority, so they come first.
+    stateFile(WF, "ACM-9013", { status: "ready" });
+    stateFile(WF, "ACM-9014", { status: "ready" });
+    const age = (folder: string, at: string) => writeFileSync(file(folder), read(folder).replace(/^updated: .*$/m, `updated: ${at}`));
+    age("ACM-9013", "2026-12-01T10:00:00-0300");
+    age("ACM-9014", "2026-12-01T11:00:00-0300");
+    const decideEqual = async () =>
+      decide({
+        states: await readStates(),
+        sessions: [],
+        prs: {},
+        clientOf: (repo) => (repo === ALFA ? "claude-acme" : null),
+        maxParallel: () => 1,
+        weekUsed: () => 0,
+        priority: (t) => ({ "ACM-9013": 1, "ACM-9014": 1 })[t] ?? null,
+      });
+    expect(starts(await decideEqual())).toEqual(["ACM-9013"]);
+    const m = await mod();
+    await m.pauseTickets({ ids: ["ACM-9013"], headers: LOCAL });
+    expect(starts(await decideEqual())).toEqual(["ACM-9014"]);
+    await m.resumeTickets({ ids: ["ACM-9013"], headers: LOCAL });
+    expect(starts(await decideEqual())).toEqual(["ACM-9013"]);
   });
 
   it("AC10: a paused ticket is never started, even with free places", async () => {

@@ -1,6 +1,6 @@
 // The small marks of a task, as the trackers draw them: the status icon (dashed Backlog, empty Todo, a quarter of
-// Planning, half of In progress, three quarters of In review, a checked Done) and the source badge (L filled for Linear,
-// S outlined for Shortcut).
+// Planning and of Queued, half of In progress, three quarters of In review, a checked Done) and the source badge (L
+// filled for Linear, S outlined for Shortcut).
 import type { TaskStatus } from "@/lib/task-status";
 import { cn } from "@/lib/utils";
 
@@ -8,6 +8,7 @@ const COLOR: Record<TaskStatus, string> = {
   backlog: "#A1A1A1",
   todo: "#737373",
   planning: "#7C3AED",
+  queued: "#4F46E5",
   in_progress: "#2563EB",
   in_review: "#009689",
   done: "#16A34A",
@@ -15,6 +16,7 @@ const COLOR: Record<TaskStatus, string> = {
 // The filled part of a status's circle.
 const PIE: Partial<Record<TaskStatus, string>> = {
   planning: "M7 4 A3 3 0 0 1 10 7 L7 7 Z",
+  queued: "M7 4 A3 3 0 0 1 10 7 L7 7 Z",
   in_progress: "M7 4 A3 3 0 0 1 7 10 Z",
   in_review: "M7 4 A3 3 0 1 1 4 7 L7 7 Z",
 };

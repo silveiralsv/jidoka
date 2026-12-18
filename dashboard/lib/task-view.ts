@@ -36,7 +36,7 @@ export function secondLine(task: Task): LinePart[] {
   if (task.need) out.push({ kind: "need", need: task.need });
   if (task.waits && task.need?.reason !== "alarm") out.push({ kind: "waits", waits: task.waits });
   if (task.status === "in_review" && s.pr) out.push({ kind: "pr", number: s.pr.number });
-  if (task.status === "in_progress" && !task.need && !task.waits && task.updatedAt) out.push({ kind: "running", since: task.updatedAt });
+  if (task.status === "in_progress" && !task.paused && !task.need && !task.waits && task.updatedAt) out.push({ kind: "running", since: task.updatedAt });
   if (task.status === "planning" && s.score !== null) out.push({ kind: "score", score: s.score });
   return out;
 }
@@ -119,7 +119,7 @@ export function barAccount(picks: { board?: string | null }[], accounts: Record<
   return accounts[board] ?? null;
 }
 
-// The six steps of the task page: before the status done, the status current, after it to do.
+// The seven steps of the task page: before the status done, the status current, after it to do.
 export function timeline(status: TaskStatus) {
   const at = TASK_STATUSES.indexOf(status);
   return TASK_STATUSES.map((s, i) => ({ status: s, state: i < at ? ("done" as const) : i === at ? ("current" as const) : ("todo" as const) }));

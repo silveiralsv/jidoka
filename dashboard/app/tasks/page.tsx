@@ -195,7 +195,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
         className={cn("md:h-14 md:pr-2 md:pl-3", task.need && "relative bg-warning/7 before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:bg-warning")}
         lead={
           <>
-            <span className="flex shrink-0 items-center gap-1.5 text-[13px] leading-4 md:w-[104px]">
+            <span className="flex shrink-0 items-center gap-1.5 text-[13px] leading-4 whitespace-nowrap md:w-[120px]">
               <PriorityIcon priority={task.priority} />
               <span className="max-md:sr-only">{t(`tasks.priority.${task.priority ?? "none"}`)}</span>
             </span>
@@ -228,7 +228,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
         }
         cols={
           <>
-            <span className="flex min-w-0 pt-1 pl-7 md:w-[220px] md:shrink-0 md:pt-0 md:pl-0 md:pr-4">{planChip(task)}</span>
+            <span className="flex min-w-0 pt-1 pl-7 md:w-[260px] md:shrink-0 md:pt-0 md:pl-0 md:pr-4">{planChip(task)}</span>
             <span className="flex min-w-0 pt-1 pl-7 md:w-[168px] md:shrink-0 md:pt-0 md:pl-0">{statusCell(task)}</span>
           </>
         }
@@ -492,10 +492,10 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
         <PlanMany picks={picks} canEdit={owner} query={{ days: query.days, statuses: query.statuses, sources: query.sources, board: query.board, needs: query.needs }} accounts={accounts} boards={names}>
           <div className="flex min-w-0 flex-col border-b">
             <div className={cn("hidden h-9 shrink-0 items-center pr-2 pl-3 text-xs leading-4 text-muted-foreground md:flex", owner && "pl-10")}>
-              <span className="w-[104px] shrink-0">{t("tasks.columns.priority")}</span>
+              <span className="w-[120px] shrink-0">{t("tasks.columns.priority")}</span>
               <span className="w-[96px] shrink-0">{t("tasks.columns.ticket")}</span>
               <span className="grow">{t("tasks.columns.title")}</span>
-              <span className="w-[220px] shrink-0">{t("tasks.columns.plan")}</span>
+              <span className="w-[260px] shrink-0">{t("tasks.columns.plan")}</span>
               <span className="w-[168px] shrink-0">{t("tasks.columns.status")}</span>
               <span className="w-[150px] shrink-0" />
             </div>
