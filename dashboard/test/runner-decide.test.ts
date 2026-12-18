@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import type { State } from "../lib/sources/states";
 import { decide, type Action } from "../runner/decide";
-import { wo } from "./runner-fixtures";
+import { planRecord, ticketWo, wo } from "./runner-fixtures";
 
 type Input = Parameters<typeof decide>[0];
 type Session = Input["sessions"][number];
@@ -38,16 +38,16 @@ function deepFreeze<T>(o: T): T {
   return o;
 }
 
-// The AC16 family: parent ACM-9800 approved; children A and B free, C depends on A.
+// The AC16 family, in the PLANO-SEM-PAI format: plan record ACM-9800; its tickets A and B free, C depends on A.
 const P = "ACM-9800";
 const A = "ACM-9801";
 const B = "ACM-9802";
 const C = "ACM-9803";
-const family = (o: { parent?: string; a?: string; b?: string; c?: string } = {}) => [
-  wo(P, { shape: "parent", status: o.parent ?? "ready" }),
-  wo(A, { shape: "child", parent: P, status: o.a ?? "ready" }),
-  wo(B, { shape: "child", parent: P, status: o.b ?? "ready" }),
-  wo(C, { shape: "child", parent: P, status: o.c ?? "ready", dependsOn: [A] }),
+const family = (o: { a?: string; b?: string; c?: string } = {}) => [
+  planRecord(P),
+  ticketWo(A, { plan: P, status: o.a ?? "ready" }),
+  ticketWo(B, { plan: P, status: o.b ?? "ready" }),
+  ticketWo(C, { plan: P, status: o.c ?? "ready", dependsOn: [A] }),
 ];
 
 // What the state looks like once the actions ran: a started Lead is live and `running`, a set status is written, a
@@ -68,37 +68,38 @@ function applied(prev: Input, out: ReturnType<typeof decide>): Input {
 }
 
 describe("decide: start work orders", () => {
-  it("AC16: parent approved, limit 2: starts A and B, sets the parent running once, and holds C on its dependency A", () => {
+  // PLANO-SEM-PAI P1 (AC1): no set_status on the plan record any more.
+  it("AC16: plan approved, limit 2: starts A and B, writes nothing on the plan record, and holds C on its dependency A", () => {
     const out = decide(input(family()));
 
     expect(sorted(out.actions)).toEqual(
       sorted([
         { type: "start_lead", ticket: A },
         { type: "start_lead", ticket: B },
-        { type: "set_status", ticket: P, status: "running", log: "running: first child started" },
       ]),
     );
     expect(out.waiting).toEqual([{ ticket: C, reason: "dependency", ids: [A] }]);
   });
 
   it("AC16: when A is done and B still runs (one place free), starts C and nothing else", () => {
-    const out = decide(input(family({ parent: "running", a: "done", b: "implementing" }), { sessions: [lead(B)] }));
+    const out = decide(input(family({ a: "done", b: "implementing" }), { sessions: [lead(B)] }));
 
     expect(out.actions).toEqual([{ type: "start_lead", ticket: C }]);
     expect(out.waiting).toEqual([]);
   });
 
   it("AC16: a dependency that is cancelled frees the work order; one that is running or pr_open holds it", () => {
-    expect(starts(decide(input(family({ parent: "running", a: "cancelled", b: "done" }))).actions)).toEqual([C]);
+    expect(starts(decide(input(family({ a: "cancelled", b: "done" }))).actions)).toEqual([C]);
     for (const a of ["running", "pr_open", "implementing", "blocked"]) {
-      const out = decide(input(family({ parent: "running", a, b: "done" }), { sessions: [lead(A)] }));
+      const out = decide(input(family({ a, b: "done" }), { sessions: [lead(A)] }));
       expect(starts(out.actions)).toEqual([]);
       expect(out.waiting).toEqual([{ ticket: C, reason: "dependency", ids: [A] }]);
     }
   });
 
-  it("stack: true on the parent: a dependency whose pull request is open no longer holds the work order; a running one does", () => {
-    const stacked = (a: string) => family({ parent: "running", a, b: "done" }).map((s) => (s.shape === "parent" ? { ...s, stack: true } : s));
+  // PLANO-SEM-PAI P1: the ticket's own `stack` only; the plan record's stack is runner-decide-plan.test.ts.
+  it("stack: true on the work order: a dependency whose pull request is open no longer holds it; a running one does", () => {
+    const stacked = (a: string) => family({ a, b: "done" }).map((s) => (s.ticket === C ? { ...s, stack: true } : s));
     expect(starts(decide(input(stacked("pr_open"), { sessions: [lead(A)] })).actions)).toEqual([C]);
     const out = decide(input(stacked("running"), { sessions: [lead(A)] }));
     expect(out.waiting).toEqual([{ ticket: C, reason: "dependency", ids: [A] }]);
@@ -189,17 +190,7 @@ describe("decide: start work orders", () => {
     expect(out.waiting).toEqual([expect.objectContaining({ ticket: "ACM-9852", reason: "account_limit" })]);
   });
 
-  it("AC16: a child of a parent on_hold waits with reason `parent_on_hold`", () => {
-    const out = decide(input(family({ parent: "on_hold" })));
-
-    expect(starts(out.actions)).toEqual([]);
-    expect(out.waiting).toEqual(expect.arrayContaining([expect.objectContaining({ ticket: A, reason: "parent_on_hold" })]));
-    expect(out.actions.filter((a) => a.type === "set_status")).toEqual([]);
-  });
-
-  it("AC16: a child of a cancelled or done parent never starts", () => {
-    for (const parent of ["cancelled", "done"]) expect(starts(decide(input(family({ parent }))).actions)).toEqual([]);
-  });
+  // PLANO-SEM-PAI P1: the parent_on_hold and "child of a done parent" tests left with those rules.
 
   // board-org-alarms AC6 changed ACM-9861: a work order with no repo now waits with `no_repo`, not `no_account`.
   it("AC16: a work order whose repo has no client waits with reason `no_account`; one with no repo with `no_repo` (AC6)", () => {
@@ -212,10 +203,10 @@ describe("decide: start work orders", () => {
     ]);
   });
 
-  it("AC16: only a ready single or child of kind work_order starts", () => {
+  it("AC16: only a ready work order starts; a plan record never does", () => {
     const states = [
-      wo("ACM-9870", { shape: "parent" }),
-      wo("ACM-9871", { kind: null, shape: null }), // v1 state file
+      planRecord("ACM-9870", { status: "ready" }),
+      wo("ACM-9871", { kind: null }), // v1 state file
       wo("ACM-9872", { status: "waiting_approval" }),
       wo("ACM-9873", { status: "planning" }),
       wo("ACM-9874", { status: "blocked" }),
@@ -251,34 +242,19 @@ describe("decide: start work orders", () => {
   });
 });
 
-describe("decide: parent status", () => {
-  it("AC16: a parent that is already running gets no set_status when another child starts", () => {
-    const out = decide(input(family({ parent: "running" })));
-    expect(out.actions.filter((a) => a.type === "set_status")).toEqual([]);
-  });
-
-  it("AC16: when every child is done or cancelled, the parent is set done", () => {
-    const out = decide(input(family({ parent: "running", a: "done", b: "cancelled", c: "done" })));
-    expect(out.actions).toEqual([{ type: "set_status", ticket: P, status: "done", log: "done: every child is done" }]);
-  });
-
-  it("AC16: a parent with one child not done, or already done or cancelled, is not set done", () => {
-    expect(decide(input(family({ parent: "running", a: "done", b: "pr_open", c: "done" }), { sessions: [lead(B)] })).actions).toEqual([]);
-    for (const parent of ["done", "cancelled"])
-      expect(decide(input(family({ parent, a: "done", b: "done", c: "cancelled" }))).actions).toEqual([]);
-  });
-
-  it("AC16: a parent without any child state file is never set done", () => {
-    expect(decide(input([wo(P, { shape: "parent", status: "ready" })])).actions).toEqual([]);
-    expect(decide(input([wo(P, { shape: "parent", status: "running" })])).actions).toEqual([]);
+// PLANO-SEM-PAI P1: the parent status rules (ready -> running, auto-done) left; a plan record never changes (AC1).
+describe("decide: a plan record never changes", () => {
+  it("AC1: every ticket of the plan done or cancelled: no set_status", () => {
+    expect(decide(input(family({ a: "done", b: "cancelled", c: "done" }))).actions).toEqual([]);
   });
 });
 
 describe("decide: close sessions", () => {
   it("closes a Planner when its work order left planning, designing and waiting_approval", () => {
     for (const status of ["ready", "running", "cancelled", "done"]) {
-      const out = decide(input([wo("ACM-9890", { shape: "parent", status })], { sessions: [planner("ACM-9890", "t3")] }));
-      expect(out.actions).toEqual([{ type: "close_session", ticket: "ACM-9890", role: "planner", address: "t3", reason: "plan finished" }]);
+      const out = decide(input([wo("ACM-9890", { status })], { sessions: [planner("ACM-9890", "t3")] }));
+      // PLANO-SEM-PAI P1: a ready ticket may also start; only the Planner close is checked here.
+      expect(out.actions.filter((a) => a.type === "close_session")).toEqual([{ type: "close_session", ticket: "ACM-9890", role: "planner", address: "t3", reason: "plan finished" }]);
     }
   });
 
@@ -399,7 +375,7 @@ describe("decide: idempotent (AC17)", () => {
   });
 
   it("AC17: a restart in the middle of the queue (A done and closed, B live) starts only C, once", () => {
-    const mid = input(family({ parent: "running", a: "done", b: "implementing" }), { sessions: [lead(B)] });
+    const mid = input(family({ a: "done", b: "implementing" }), { sessions: [lead(B)] });
     const out1 = decide(mid);
     expect(starts(out1.actions)).toEqual([C]);
     expect(starts(decide(applied(mid, out1)).actions)).toEqual([]);

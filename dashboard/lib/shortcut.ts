@@ -49,7 +49,7 @@ const stateOf = (type: string) => (Object.hasOwn(STATE, type.toLowerCase()) ? ST
 const DAY = 86_400_000;
 
 const ticket = (s: Story) => ({ identifier: `sc-${s.id}`, title: s.name, url: s.app_url });
-// The work orders a story can join (lib/parent-match.ts). No parent_story_id field when the Sub-task feature is off.
+// The work orders a story can join (lib/plan-match.ts). No parent_story_id field when the Sub-task feature is off.
 const parents = (s: Story) => ({
   epic: s.epic_id != null ? `sc-epic-${s.epic_id}` : null,
   parent: s.parent_story_id != null ? `sc-${s.parent_story_id}` : null,

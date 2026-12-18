@@ -1,29 +1,30 @@
+// PLANO-SEM-PAI P1: joinPlan is now joinPlan(input, plan id); a parent work order is now a plan record (kind: plan).
 // JIDOKA-TASKS B3 · lib/plan-task.ts (new): `planTask(input, deps?)`, the one server path the Tasks page's Plan button
 // and its batch call (RF6, RF9; AC8, AC9; plan decisions 1 and 2).
 // Contracts fixed here (the manifest tdd-b3.md has the full text):
 // - `planTask(input: { id: string; account?: string; repo?: string; headers }, deps?: PlanTaskDeps)` ->
 //   `Promise<IntakeResult | JoinResult | { needs: "repo"; options: string[] } | { error: "forbidden" | "not_found" |
-//   "exists" | "unknown_account" | "no_account" }>` (plus the errors planWorkOrder / joinParent pass through).
+//   "exists" | "unknown_account" | "no_account" }>` (plus the errors planWorkOrder / joinPlan pass through).
 // - `PlanTaskDeps = { listTasks: () => Promise<{ tasks: Task[] }>; listBoards: () => Promise<Board[]>; readLimits: () =>
 //   Promise<{ account: string; week: { used: number } | null }[]>; readStates: () => Promise<State[]>; planWorkOrder:
-//   (input: IntakeInput) => Promise<IntakeResult>; joinParent: (input: IntakeInput, parent: State) =>
+//   (input: IntakeInput) => Promise<IntakeResult>; joinPlan: (input: IntakeInput, plan: string) =>
 //   Promise<JoinResult>; rememberRepo: (input: { id: string; key: string; repo: string; headers }) => Promise<{ ok: true }
 //   | { error: string }> }`.
 // - Order: the owner check first (`forbidden`, nothing read); the task is found again in listTasks() by its id (never a
 //   title or URL from the browser): none -> `not_found`; a task with a work order -> `exists`; its board (task.board in
 //   listBoards); the account: the input's when it belongs to the board, `unknown_account` when it does not; none given:
 //   pickAccount(board, week used from readLimits, unknown = 0), null -> `no_account`.
-// - A task whose `parent.id` is the ticket of a parent work order that is not finished (findParent) joins it:
-//   joinParent(input, parent), no repo question, nothing remembered.
+// - A task whose `parent.id` is the ticket of a parent work order that is not finished (findPlan) joins it:
+//   joinPlan(input, <plan id>), no repo question, nothing remembered.
 // - Else the repo key is repoKey(<tracker of task.source>, task.scope); repo = input.repo when given, else
 //   repoFor(board, key), else `{ needs: "repo", options }` (the board's defaultRepos and remembered repos, unique) and
 //   nothing is written or started. planWorkOrder({ ticket: task.id, title: task.title, url: task.url, account, repo,
 //   request: "<title> <url>", autoIntake: false }); after its `ok` with an explicit repo: rememberRepo({ id: board.id,
-//   key, repo, headers }). The results of planWorkOrder and joinParent come back as they are.
+//   key, repo, headers }). The results of planWorkOrder and joinPlan come back as they are.
 import { describe, expect, it, vi } from "vitest";
 import type { Board } from "../lib/boards";
 import type { State } from "../lib/sources/states";
-import { wo } from "./runner-fixtures";
+import { planRecord, ticketWo, wo } from "./runner-fixtures";
 
 type PlanTask = (input: Record<string, unknown>, deps: unknown) => Promise<unknown>;
 const planTaskOf = async () => ((await import("../lib/plan-task")) as unknown as { planTask: PlanTask }).planTask;
@@ -95,9 +96,9 @@ function deps(o: { boards?: Board[]; week?: Record<string, number>; states?: Sta
     listTasks: vi.fn(async () => ({ tasks: TASKS, sources: [], errors: [], syncedAt: null })),
     listBoards: vi.fn(async () => boards),
     readLimits: vi.fn(async () => Object.entries(week).map(([account, used]) => ({ account, week: { used, resetsAt: null }, fiveHour: null, at: null, stale: false }))),
-    readStates: vi.fn(async () => o.states ?? [wo("ACM-414", { shape: "parent", status: "ready" }), wo("ACM-506", { status: "planning" })]),
+    readStates: vi.fn(async () => o.states ?? [planRecord("ACM-414"), wo("ACM-506", { status: "planning" })]),
     planWorkOrder: vi.fn(async (i: { ticket: string }) => ({ ok: true, id: i.ticket, address: "t60" })),
-    joinParent: vi.fn(async (i: { ticket: string }, p: State) => ({ ok: true, id: i.ticket, joined: p.ticket })),
+    joinPlan: vi.fn(async (i: { ticket: string }, plan: string) => ({ ok: true, id: i.ticket, joined: plan })),
     // as the real one: the board remembers the repo for the key
     rememberRepo: vi.fn(async (i: { id: string; key: string; repo: string }) => {
       boards = boards.map((b) => (b.id === i.id ? { ...b, repos: { ...b.repos, [i.key]: i.repo } } : b));
@@ -109,7 +110,7 @@ type D = ReturnType<typeof deps>;
 const plan = async (input: Record<string, unknown>, d: D) => (await planTaskOf())({ headers: LOCAL, ...input }, d);
 const nothingDone = (d: D) => {
   expect(d.planWorkOrder).not.toHaveBeenCalled();
-  expect(d.joinParent).not.toHaveBeenCalled();
+  expect(d.joinPlan).not.toHaveBeenCalled();
   expect(d.rememberRepo).not.toHaveBeenCalled();
 };
 const planInput = (id: string, account: string, repo: string) => {
@@ -251,14 +252,14 @@ describe("AC9: the repo of the plan", () => {
 });
 
 describe("planTask: a task whose parent already has a plan", () => {
-  it("joins it: joinParent(input, the parent's state), no Planner, nothing remembered", async () => {
+  it("joins it: joinPlan(input, the parent's state), no Planner, nothing remembered", async () => {
     const d = deps();
     expect(await plan({ id: "ACM-507" }, d)).toEqual({ ok: true, id: "ACM-507", joined: "ACM-414" });
     expect(d.planWorkOrder).not.toHaveBeenCalled();
     expect(d.rememberRepo).not.toHaveBeenCalled();
-    const [input, parent] = d.joinParent.mock.calls[0];
+    const [input, parent] = d.joinPlan.mock.calls[0];
     expect(input).toMatchObject({ ticket: "ACM-507", title: "Issue ACM-507", account: "claude-acme2", autoIntake: false });
-    expect(parent.ticket).toBe("ACM-414");
+    expect(parent).toBe("ACM-414");
   });
 
   it("no repo question for a join: a team the board does not know joins its parent's plan", async () => {
@@ -266,15 +267,22 @@ describe("planTask: a task whose parent already has a plan", () => {
     expect(await plan({ id: "OPS-508" }, d)).toEqual({ ok: true, id: "OPS-508", joined: "ACM-414" });
   });
 
-  it("a parent that is done is no parent: a plan of its own", async () => {
-    const d = deps({ states: [wo("ACM-414", { shape: "parent", status: "done" })] });
+  it("D3: a closed plan record is no plan: a plan of its own (plan: none)", async () => {
+    const d = deps({ states: [planRecord("ACM-414", { closed: new Date("2026-12-05T10:00:00-03:00") })] });
     expect(await plan({ id: "ACM-507" }, d)).toEqual({ ok: true, id: "ACM-507", address: "t60" });
-    expect(d.joinParent).not.toHaveBeenCalled();
+    expect(d.joinPlan).not.toHaveBeenCalled();
+  });
+
+  it("AC5: the parent has no plan record: joinPlan(input, the parent id), no repo question, no Planner", async () => {
+    const d = deps({ states: [] });
+    expect(await plan({ id: "OPS-508" }, d)).toEqual({ ok: true, id: "OPS-508", joined: "ACM-414" });
+    expect(d.planWorkOrder).not.toHaveBeenCalled();
+    expect(d.joinPlan.mock.calls[0][0]).toMatchObject({ ticket: "OPS-508", repo: "" });
   });
 
   it("a join error comes back as it is", async () => {
     const d = deps();
-    d.joinParent.mockResolvedValueOnce({ error: "exists" } as never);
+    d.joinPlan.mockResolvedValueOnce({ error: "exists" } as never);
     expect(await plan({ id: "ACM-507" }, d)).toEqual({ error: "exists" });
   });
 });

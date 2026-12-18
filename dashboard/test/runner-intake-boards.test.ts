@@ -1,3 +1,4 @@
+// PLANO-SEM-PAI P1: joinPlan is now joinPlan(input, plan id); a parent work order is now a plan record (kind: plan).
 // JIDOKA-TASKS B3 · runner/intake.ts `watchIntake(deps)` per board (RF6, RF8, RNF6; AC8, AC9; plan decisions 1, 2, 5).
 // Contracts fixed here (the manifest tdd-b3.md has the full text):
 // - WatchDeps gains three optional deps: `listBoards?: () => Promise<Board[]>`, `boardToken?: (board: string, tracker:
@@ -8,7 +9,7 @@
 //   work order get a Planner: planWorkOrder({ ticket, title, url, account, repo, request: "<title> <url>",
 //   autoIntake: true }). account = pickAccount(board, weekUsed); repo = repoFor(board, repoKey(tracker, scope)), scope =
 //   the Linear team key, or for Shortcut the epic's number (`sc-epic-7` -> "7"), else "*".
-// - At most 3 new plans per board per call across its sources (Linear first); a join (findParent) does not count and
+// - At most 3 new plans per board per call across its sources (Linear first); a join (findPlan) does not count and
 //   opens no Planner; a ticket whose scope has no known repo is not planned, does not count, and is one error line
 //   "<board id> <ticket>: needs a repo" (it waits for the user in the Todo group).
 // - Error lines: "<board id>: auto intake is on, but the board has no usable Linear or Shortcut token";
@@ -25,7 +26,7 @@ import type { Board } from "../lib/boards";
 import { clientSettingsFrom } from "../lib/client-settings";
 import { LinearError } from "../lib/linear";
 import type { State } from "../lib/sources/states";
-import { wo } from "./runner-fixtures";
+import { planRecord, ticketWo, wo } from "./runner-fixtures";
 
 const ALFA = "/Users/dev/www/app-alfa";
 const ALFA_API = "/Users/dev/www/app-alfa-api";
@@ -109,9 +110,9 @@ function deps(o: { linear?: Todo; shortcut?: Todo; boards?: Board[]; clients?: R
       states.push(wo(i.ticket, { status: "planning", repo: i.repo }));
       return { ok: true, id: i.ticket, address: "t50" };
     }),
-    joinParent: vi.fn(async (i: { ticket: string }, p: State) => {
-      states.push(wo(i.ticket, { shape: "child", parent: p.ticket }));
-      return { ok: true, id: i.ticket, joined: p.ticket };
+    joinPlan: vi.fn(async (i: { ticket: string }, plan: string) => {
+      states.push(ticketWo(i.ticket, { plan }));
+      return { ok: true, id: i.ticket, joined: plan };
     }),
     listBoards: vi.fn(async () => o.boards ?? [ACME, BETA_BOARD]),
     boardToken: vi.fn(async (b: string, tracker: string) => tokens[`${b}:${tracker}`] ?? null),
@@ -128,20 +129,15 @@ describe("watchIntake per board: who, where and on which account", () => {
   it("a board with auto intake: its Todo tickets (never a Backlog one) get a Planner on pickAccount's account and repoFor's repo, with autoIntake true", async () => {
     const d = deps();
     const out = await watch(d);
-    expect(out).toEqual({ planned: ["ACM-801", "ACM-802", "sc-811"], joined: [], errors: [] });
+    // PLANO-SEM-PAI P1 (AC5): sc-811 is in epic sc-epic-7, which has no plan record: it joins that plan id, no Planner.
+    expect(out).toEqual({ planned: ["ACM-801", "ACM-802"], joined: ["sc-811"], errors: [] });
     expect(planned(d)).toEqual([
       { ticket: "ACM-801", title: "Issue ACM-801", url: "https://linear.app/acme/issue/ACM-801/issue", account: "claude-acme2", repo: ALFA, request: "Issue ACM-801 https://linear.app/acme/issue/ACM-801/issue", autoIntake: true },
       { ticket: "ACM-802", title: "Issue ACM-802", url: "https://linear.app/acme/issue/ACM-802/issue", account: "claude-acme2", repo: ALFA, request: "Issue ACM-802 https://linear.app/acme/issue/ACM-802/issue", autoIntake: true },
-      {
-        ticket: "sc-811",
-        title: "Story 811",
-        url: "https://app.shortcut.com/acme-stories/story/811/story-811",
-        account: "claude-acme2",
-        repo: ALFA_API,
-        request: "Story 811 https://app.shortcut.com/acme-stories/story/811/story-811",
-        autoIntake: true,
-      },
     ]);
+    const [input, plan] = d.joinPlan.mock.calls[0];
+    expect(input).toMatchObject({ ticket: "sc-811", account: "claude-acme2", repo: ALFA_API, autoIntake: true });
+    expect(plan).toBe("sc-epic-7");
   });
 
   it("the board's own tokens: boardToken of the board, never the per-account tokens of its accounts", async () => {
@@ -171,7 +167,7 @@ describe("watchIntake per board: who, where and on which account", () => {
     const out = await watch(d);
     expect(out).toEqual({ planned: [], joined: [], errors: ["acme: no account with weekly limit left"] });
     expect(d.planWorkOrder).not.toHaveBeenCalled();
-    expect(d.joinParent).not.toHaveBeenCalled();
+    expect(d.joinPlan).not.toHaveBeenCalled();
   });
 
   it("repoFor: a board with one default repo plans a team it has not seen on that repo", async () => {
@@ -215,8 +211,10 @@ describe("watchIntake per board: a ticket whose scope has no known repo", () => 
 describe("watchIntake per board: the cap of 3 and the joins", () => {
   it("at most 3 new plans per board per call across its sources, Linear first; the rest wait; never twice", async () => {
     const d = deps({
+      // PLANO-SEM-PAI P1: stories with no epic (an epic would join its plan id, AC5), on the key shortcut:*.
+      boards: [{ ...ACME, repos: { ...ACME.repos, "shortcut:*": ALFA_API } }, BETA_BOARD],
       linear: { [LIN_ACME]: [lin("ACM-801"), lin("ACM-802"), lin("ACM-805"), lin("ACM-806")] },
-      shortcut: { [SC_ACME]: [sc(811), sc(813)] },
+      shortcut: { [SC_ACME]: [sc(811, null), sc(813, null)] },
     });
     expect((await watch(d)).planned).toEqual(["ACM-801", "ACM-802", "ACM-805"]);
     expect((await watch(d)).planned).toEqual(["ACM-806", "sc-811", "sc-813"]);
@@ -246,7 +244,7 @@ describe("watchIntake per board: the cap of 3 and the joins", () => {
   });
 
   it("joins do not count toward the cap: 3 joins and 4 plain tickets give 3 joins and 3 plans", async () => {
-    const parent = wo("ACM-414", { shape: "parent", status: "ready" });
+    const parent = planRecord("ACM-414");
     const d = deps({
       states: [parent],
       linear: {
@@ -265,14 +263,22 @@ describe("watchIntake per board: the cap of 3 and the joins", () => {
     const out = await watch(d);
     expect(out.joined).toEqual(["ACM-821", "ACM-822", "ACM-823"]);
     expect(out.planned).toEqual(["ACM-801", "ACM-802", "ACM-805"]);
-    const [input, p] = d.joinParent.mock.calls[0];
+    const [input, p] = d.joinPlan.mock.calls[0];
     expect(input).toMatchObject({ ticket: "ACM-821", account: "claude-acme2", autoIntake: true });
-    expect(p.ticket).toBe("ACM-414");
+    expect(p).toBe("ACM-414");
   });
 
-  it("a join needs no repo: a child of a planned parent in a team with no known repo joins, with no `needs a repo` line", async () => {
-    const d = deps({ states: [wo("ACM-414", { shape: "parent", status: "running" })], linear: { [LIN_ACME]: [lin("OPS-830", { parent: "ACM-414" })] }, shortcut: {} });
+  it("a join needs no repo: a ticket of a planned parent in a team with no known repo joins with repo \"\" (none), with no `needs a repo` line", async () => {
+    const d = deps({ states: [planRecord("ACM-414")], linear: { [LIN_ACME]: [lin("OPS-830", { parent: "ACM-414" })] }, shortcut: {} });
     expect(await watch(d)).toEqual({ planned: [], joined: ["OPS-830"], errors: [] });
+    expect(d.joinPlan.mock.calls[0][0]).toMatchObject({ ticket: "OPS-830", repo: "" }); // point 4: the ticket's own repo or none
+  });
+
+  it("AC5: a ticket whose parent has no plan record joins the pending plan id (no Planner), no repo needed", async () => {
+    const d = deps({ states: [], linear: { [LIN_ACME]: [lin("OPS-831", { parent: "ACM-415" })] }, shortcut: {} });
+    expect(await watch(d)).toEqual({ planned: [], joined: ["OPS-831"], errors: [] });
+    expect(d.planWorkOrder).not.toHaveBeenCalled();
+    expect(d.joinPlan.mock.calls[0][1]).toBe("ACM-415");
   });
 });
 
@@ -285,7 +291,12 @@ describe("watchIntake per board: errors", () => {
   });
 
   it("a tracker error is one line naming the board and the tracker, never the token; the other source still plans", async () => {
-    const d = deps({ linear: { [LIN_ACME]: new LinearError("auth", `Linear: bad key ${LIN_ACME}`) } });
+    // PLANO-SEM-PAI P1: a story with no epic, so it gets a Planner (an epic would join its plan id, AC5).
+    const d = deps({
+      boards: [{ ...ACME, repos: { ...ACME.repos, "shortcut:*": ALFA_API } }, BETA_BOARD],
+      linear: { [LIN_ACME]: new LinearError("auth", `Linear: bad key ${LIN_ACME}`) },
+      shortcut: { [SC_ACME]: [sc(811, null)] },
+    });
     const out = await watch(d);
     expect(out.errors).toEqual(["acme: Linear auth"]);
     expect(out.planned).toEqual(["sc-811"]);

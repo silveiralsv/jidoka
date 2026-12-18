@@ -1,5 +1,5 @@
-// The work orders, read from the state files. A parent (a project, an epic, a ticket with children) holds its
-// children; a single ticket, v2 or v1 (no `kind`), stands alone. Reads only.
+// The work orders, read from the state files: one flat row per ticket, v2 or v1 (no `kind`); a plan record is not a
+// work order. Reads only.
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { cache } from "react";
@@ -28,13 +28,8 @@ export type WorkOrder = {
   updatedAt: Date | null;
   asks: number; // the open asks of its own state file (a child's asks are the child's); 0 for a v1 file
   waitsApproval: boolean; // its raw status is waiting_approval (a v1 file too)
-  waits: Wait | null; // why a ready single or child waits, as the scheduler decides it (runner/decide.ts waitOf)
+  waits: Wait | null; // why a ready work order waits, as the scheduler decides it (runner/decide.ts waitOf)
 };
-
-// A parent without a state file is as active as its most active child, in this order; done when every child is.
-const ACTIVE: Status[] = ["blocked", "running", "pr_open", "planning", "planned", "todo"];
-
-const progressOf = (children: WorkOrder[]) => ({ done: children.filter((c) => c.status === "done").length, total: children.length });
 
 // An old coordinator asks file (frontmatter `type: cto`) stays in the workflows root, as every state file does (never
 // migrated or deleted): it is not a work order, and not a ticket.
@@ -46,64 +41,29 @@ export const listWorkOrders = cache(async (): Promise<WorkOrder[]> => {
   // A started work order is on its state file's `account`; before that, on the account the scheduler would start its
   // Lead on (runner/main.ts realCtx), not the one that ran the repo most.
   const clientOf = boardClientOf(repoClient, boards, weekUsedOf(limits), {}, fiveHourUsedOf(limits));
-  const states = files.filter(isTicket);
-  // A child's `parent:` names the state whose folder it is, else the state of that ticket (stateByTicket); with
-  // neither, a parent made from its children, whose id and ticket are the `parent:` value.
-  const byFolder = new Map(states.map((s) => [s.folder, s]));
-  const byTicket = stateByTicket(states);
-  const byParent = Map.groupBy(states.filter((s) => s.parent), (s) => (byFolder.get(s.parent!) ?? byTicket.get(s.parent!))?.folder ?? s.parent!);
-
-  const build = (s: State): WorkOrder => {
-    const children = (byParent.get(s.folder) ?? []).map(build);
-    const project = s.shape === "parent" || children.length > 0;
-    return {
+  // A plan record is not a work order: every work order is one flat row (PLANO-SEM-PAI; the list's plan label is P3).
+  const states = files.filter((s) => isTicket(s) && s.kind !== "plan");
+  const byTicket = stateByTicket(files);
+  return states.map(
+    (s): WorkOrder => ({
       id: s.folder,
       ticket: s.ticket,
       title: s.title,
       url: s.url,
       status: statusOf(s.status),
       rawStatus: s.status,
-      kind: project ? "project" : "ticket",
+      kind: "ticket",
       repo: s.repo,
       client: s.account ?? clientOf(s.repo),
-      children,
-      progress: project ? progressOf(children) : null,
+      children: [],
+      progress: null,
       pr: s.pr,
       updatedAt: s.updatedAt,
       asks: s.asks.length,
       waitsApproval: s.status === "waiting_approval",
-      waits: waitOf(s, byTicket),
-    };
-  };
-
-  const synthesized = [...byParent.keys()]
-    .filter((id) => !byFolder.has(id))
-    .map((id): WorkOrder => {
-      const children = byParent.get(id)!.map(build);
-      const repos = new Set(children.map((c) => c.repo));
-      const repo = repos.size === 1 ? [...repos][0] : null;
-      const last = Math.max(0, ...children.map((c) => c.updatedAt?.getTime() ?? 0));
-      return {
-        id,
-        ticket: id,
-        title: id,
-        url: null,
-        status: ACTIVE.find((st) => children.some((c) => c.status === st)) ?? "done",
-        rawStatus: "",
-        kind: "project",
-        repo,
-        client: clientOf(repo),
-        children,
-        progress: progressOf(children),
-        pr: null,
-        updatedAt: last ? new Date(last) : null,
-        asks: 0,
-        waitsApproval: false,
-        waits: null,
-      };
-    });
-
-  return [...states.filter((s) => !s.parent).map(build), ...synthesized];
+      waits: waitOf(s, byTicket, files),
+    }),
+  );
 });
 
 // `alarm`: a scheduler alarm on its ticket (lib/alarms.ts), set by listTasks when needOf gives nothing.
@@ -127,14 +87,13 @@ const needsYouIn = (w: WorkOrder): boolean => needOf(w) !== null || w.children.s
 // What the user may do on a work order, from its state file. The work order page shows these buttons and
 // lib/work-order-actions.ts refuses anything else. A v1 file (no `kind: work_order`) is read-only.
 const v2 = (s: State) => s.kind === "work_order";
-const isParent = (s: State) => v2(s) && s.shape === "parent";
 // Approve, or ask for changes: a plan that waits for the user (a plan the user stopped waits again).
 export const canApprove = (s: State) => v2(s) && s.status === "waiting_approval";
 // Stop: an auto plan in its veto window, `planning` with a `veto window open` Log line. The line, else null.
 export const vetoLine = (s: State) => (v2(s) && s.status === "planning" ? (s.log.findLast((l) => /\bveto window open\b/.test(l.text)) ?? null) : null);
-// Resume: a parent on hold. Pause: a parent ready or running.
-export const canResume = (s: State) => isParent(s) && s.status === "on_hold";
-export const canPause = (s: State) => isParent(s) && (s.status === "ready" || s.status === "running");
+// Resume, Pause: there is no parent to pause any more; the pause of a ticket is PLANO-SEM-PAI P2.
+export const canResume: (s: State) => boolean = () => false;
+export const canPause: (s: State) => boolean = () => false;
 // Who answers the asks of a work order in this raw status: its Planner while it plans, else its Lead.
 export const askRole = (status: string): "planner" | "lead" => (["planning", "designing", "waiting_approval"].includes(status) ? "planner" : "lead");
 

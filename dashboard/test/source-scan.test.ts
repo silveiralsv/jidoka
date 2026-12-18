@@ -232,6 +232,9 @@ const AC33_ALLOW: Allow[] = [
   { file: "dashboard/lib/work-order-actions.ts", line: /./, reason: "writes the protocol's raw status of a parent: on_hold when paused, ready or running when resumed" },
   { file: "dashboard/lib/intake.ts", line: /./, reason: "writes the first state.md of a work order (status planning) and marks a Planner that could not open (failed)" },
   { file: "dashboard/runner/decide.ts", line: /./, reason: "the scheduler implements the protocol: it starts ready work orders and holds the others by their raw status" },
+  // PLANO-SEM-PAI P1: `approved` and `closed` are the plan record's time fields, not statuses.
+  { file: "dashboard/lib/sources/states.ts", line: /^(approved|closed)$/, reason: "the plan record's time fields `approved` and `closed` (kind: plan), parsed as times; not a work-order status" },
+  { file: "dashboard/lib/plan-match.ts", line: /^closed$/, reason: "findPlan skips a plan record whose `closed` time is set (D3); a field of the plan record, not a work-order status" },
   { file: "dashboard/runner/apply.ts", line: /./, reason: "the scheduler writes the raw status back (ready after a failed start) and skips a work order that left ready" },
   // Not a status: the same word in another sense.
   { file: "dashboard/lib/herdr.ts", line: /^\/Command failed:/, reason: "the error text of a failed `hc run` (the regex strips the command line from it), not a status" },

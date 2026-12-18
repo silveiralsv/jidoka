@@ -9,7 +9,7 @@ export type Action =
   | { type: "close_session"; ticket: string; role: "planner" | "lead"; address: string; reason: "plan finished" | "done" | "cancelled" }
   | { type: "sweep_worktrees"; repo: string };
 
-export type Reason = "dependency" | "limit" | "account_limit" | "parent_on_hold" | "parent_not_approved" | "no_repo" | "no_account" | "pr_closed";
+export type Reason = "dependency" | "limit" | "account_limit" | "project_without_plan" | "no_repo" | "no_account" | "pr_closed";
 export type Waiting = { ticket: string; reason: Reason; ids?: string[] };
 
 export type Input = {
@@ -32,32 +32,33 @@ export type Input = {
 const PLANNING = new Set(["planning", "designing", "waiting_approval"]);
 const FINISHED = new Set(["done", "cancelled"]);
 
-export type Wait = { reason: "dependency"; ids: string[] } | { reason: "parent_on_hold" } | { reason: "parent_not_approved" } | { reason: "no_repo" };
+export type Wait = { reason: "dependency"; ids: string[] } | { reason: "project_without_plan" } | { reason: "no_repo" };
 
-// Why a ready single or child waits, from the state files only (no sessions, limits or accounts): its `depends_on`
-// tickets that are not finished (no state file: not finished), else a parent on hold, else a parent whose plan is not
-// approved yet (a child joined after the plan is written ready at once), else no repo yet (an org board's Planner did not
-// write one: `repo: none`). Null for any other state, and for a child of a
-// finished parent (decide skips it; it gets a plan of its own). `byTicket`: stateByTicket of the states. Pure; the
-// Work orders list shows the same reason (lib/work-orders.ts).
-// Stacked pull requests (`stack: true` on the work order or its parent): a dependency whose pull request is open no
-// longer holds the work order back; its Lead branches from that pull request's branch (runner/apply.ts). The
-// dependencies it stacks on, in `depends_on` order.
+// The plan record a work order's `plan:` names (open or closed), from the states.
+export const planRecordOf = (s: State, states: State[]): State | null =>
+  (s.plan && stateByTicket(states.filter((x) => x.kind === "plan")).get(s.plan)) || null;
+// A work order's repo, else its plan record's (a ticket joined with no repo of its own).
+export const repoOf = (s: State, states: State[]) => s.repo ?? planRecordOf(s, states)?.repo ?? null;
+
+// Stacked pull requests (`stack: true` on the work order): a dependency whose pull request is open no longer holds the
+// work order back; its Lead branches from that pull request's branch (runner/apply.ts). The dependencies it stacks on,
+// in `depends_on` order.
 export function stackBase(s: State, byTicket: Map<string, State>): string[] {
-  const parent = s.shape === "child" && s.parent ? byTicket.get(s.parent) : undefined;
-  if (!s.stack && !parent?.stack) return [];
+  if (!s.stack) return [];
   return s.dependsOn.filter((d) => byTicket.get(d)?.status === "pr_open");
 }
 
-export function waitOf(s: State, byTicket: Map<string, State>): Wait | null {
-  if (s.kind !== "work_order" || (s.shape !== "single" && s.shape !== "child") || s.status !== "ready") return null;
-  const parent = s.shape === "child" && s.parent ? byTicket.get(s.parent) : undefined;
-  if (parent && FINISHED.has(parent.status)) return null;
+// Why a ready work order waits, from the state files only (no sessions, limits or accounts): its `depends_on` tickets
+// that are not finished (no state file: not finished), else a `plan:` with no plan record at all (open or closed), else
+// no repo (neither its own nor its plan record's: an org board's Planner did not write one). Null for any other state.
+// `states`: every state; `byTicket`: stateByTicket of them. Pure; the Work orders list shows the same reason
+// (lib/work-orders.ts).
+export function waitOf(s: State, byTicket: Map<string, State>, states: State[]): Wait | null {
+  if (s.kind !== "work_order" || s.status !== "ready") return null;
   const ids = s.dependsOn.filter((d) => !FINISHED.has(byTicket.get(d)?.status ?? "") && !stackBase(s, byTicket).includes(d));
   if (ids.length) return { reason: "dependency", ids };
-  if (parent?.status === "on_hold") return { reason: "parent_on_hold" };
-  if (parent && PLANNING.has(parent.status)) return { reason: "parent_not_approved" };
-  if (!s.repo) return { reason: "no_repo" };
+  if (s.plan && !planRecordOf(s, states)) return { reason: "project_without_plan" };
+  if (!repoOf(s, states)) return { reason: "no_repo" };
   return null;
 }
 
@@ -90,9 +91,10 @@ export function decide(input: Input): { actions: Action[]; waiting: Waiting[] } 
       if (pr === "CLOSED") waiting.push({ ticket: s.ticket, reason: "pr_closed" });
       if (pr !== null && pr !== "MERGED") continue;
       actions.push({ type: "close_session", ticket: s.ticket, role: "lead", address: x.address, reason: "done" });
-      if (pr === "MERGED" && s.repo && !swept.has(s.repo)) {
-        swept.add(s.repo);
-        actions.push({ type: "sweep_worktrees", repo: s.repo });
+      const repo = repoOf(s, input.states);
+      if (pr === "MERGED" && repo && !swept.has(repo)) {
+        swept.add(repo);
+        actions.push({ type: "sweep_worktrees", repo });
       }
     }
   }
@@ -106,7 +108,7 @@ export function decide(input: Input): { actions: Action[]; waiting: Waiting[] } 
   const freed = new Map<string, number>();
   for (const ticket of leads) {
     const s = byTicket.get(ticket);
-    const client = s ? clientOf(s.repo) : null;
+    const client = s ? clientOf(repoOf(s, input.states)) : null;
     if (!client) continue;
     const group = groupOf(client);
     if (input.stopped?.has(ticket) && (freed.get(group) ?? 0) < input.maxParallel(group)) freed.set(group, (freed.get(group) ?? 0) + 1);
@@ -115,20 +117,17 @@ export function decide(input: Input): { actions: Action[]; waiting: Waiting[] } 
 
   // Work orders to start: the highest priority first, then the oldest.
   const rank = (s: State) => input.priority?.(s.ticket) ?? Infinity;
-  const runningParents = new Set<string>();
   const candidates = states
-    .filter((s) => s.kind === "work_order" && (s.shape === "single" || s.shape === "child") && s.status === "ready" && !leads.has(s.ticket))
+    .filter((s) => s.kind === "work_order" && s.status === "ready" && !leads.has(s.ticket))
     .sort((a, b) => (rank(a) === rank(b) ? 0 : rank(a) - rank(b)) || byAge(a, b));
   for (const s of candidates) {
-    const parent = s.shape === "child" && s.parent ? byTicket.get(s.parent) : undefined;
-    if (parent && FINISHED.has(parent.status)) continue;
     const hold = (reason: Reason, ids?: string[]) => waiting.push({ ticket: s.ticket, reason, ...(ids ? { ids } : {}) });
-    const wait = waitOf(s, byTicket);
+    const wait = waitOf(s, byTicket, input.states);
     if (wait) {
       hold(wait.reason, "ids" in wait ? wait.ids : undefined);
       continue;
     }
-    const client = clientOf(s.repo);
+    const client = clientOf(repoOf(s, input.states));
     if (!client) {
       hold("no_account");
       continue;
@@ -144,18 +143,6 @@ export function decide(input: Input): { actions: Action[]; waiting: Waiting[] } 
     }
     used.set(group, (used.get(group) ?? 0) + 1);
     actions.push({ type: "start_lead", ticket: s.ticket });
-    if (parent?.status === "ready" && !runningParents.has(parent.ticket)) {
-      runningParents.add(parent.ticket);
-      actions.push({ type: "set_status", ticket: parent.ticket, status: "running", log: "running: first child started" });
-    }
-  }
-
-  // A parent is done when it has children and every one is done or cancelled.
-  for (const p of states) {
-    if (p.shape !== "parent" || FINISHED.has(p.status)) continue;
-    const children = states.filter((s) => s.parent === p.ticket);
-    if (children.length && children.every((c) => FINISHED.has(c.status)))
-      actions.push({ type: "set_status", ticket: p.ticket, status: "done", log: "done: every child is done" });
   }
 
   return { actions, waiting };

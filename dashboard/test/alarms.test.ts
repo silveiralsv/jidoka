@@ -28,7 +28,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { State } from "../lib/sources/states";
 import { snapshot } from "./helpers";
-import { realTmp, wo } from "./runner-fixtures";
+import { planRecord, realTmp, wo } from "./runner-fixtures";
 
 type Alarm = { id: string; kind: string; ticket: string | null; since: Date; seen: string };
 type Term = {
@@ -230,7 +230,7 @@ describe("AC9: session_error", () => {
 describe("AC9: no_session", () => {
   it("AC9: a single or child work order in a running status with no live session of its ticket", async () => {
     for (const status of ["running", "implementing", "verifying"]) {
-      const input = base({ states: [wo("ACM-4", { status }), wo("ACM-5", { status, shape: "child", parent: "ACM-9" })] });
+      const input = base({ states: [wo("ACM-4", { status }), wo("ACM-5", { status, plan: "ACM-9" })] });
       expect(kinds(await after(input, 31)), status).toEqual([
         ["no_session", "ACM-4"],
         ["no_session", "ACM-5"],
@@ -248,7 +248,7 @@ describe("AC9: no_session", () => {
     expect(await after(input, 45)).toEqual([]);
   });
 
-  it("AC9: not running (ready, pr_open, blocked, waiting_approval, done), a parent, or a v1 state file: no alarm", async () => {
+  it("AC9: not running (ready, pr_open, blocked, waiting_approval, done), a plan record, or a v1 state file: no alarm", async () => {
     const input = base({
       states: [
         wo("ACM-6", { status: "ready" }),
@@ -256,8 +256,8 @@ describe("AC9: no_session", () => {
         wo("ACM-8", { status: "blocked" }),
         wo("ACM-9", { status: "waiting_approval" }),
         wo("ACM-10", { status: "done" }),
-        wo("ACM-11", { status: "running", shape: "parent" }),
-        wo("ACM-12", { status: "running", kind: null, shape: null }),
+        planRecord("ACM-11", { status: "running" }), // PLANO-SEM-PAI P1: a plan record, no longer a shape: parent work order
+        wo("ACM-12", { status: "running", kind: null }),
       ],
     });
     expect(await after(input, 45)).toEqual([]);

@@ -57,9 +57,10 @@ beforeEach(() => {
   vi.stubEnv("JIDOKA_HC", "");
   events = [];
 
-  writeState(P, { title: `"${P_TITLE}"`, url: "https://linear.app/acme/project/quotes-0a1b2c", kind: "work_order", shape: "parent", parent: "none", repo: R, status: "running", updated: "2026-12-01T12:00:00-0300" });
-  writeState(CHILD, { title: `"${CHILD_TITLE}"`, url: `https://linear.app/acme/issue/${CHILD}/quotes-carrier-line-component`, kind: "work_order", shape: "child", parent: P, depends_on: "none", lead: "none", repo: R, pr: "none", status: "ready", updated: "2026-12-01T12:00:00-0300" });
-  writeState(SINGLE, { title: `"${SINGLE_TITLE}"`, url: `https://linear.app/acme/issue/${SINGLE}/billing-export`, kind: "work_order", shape: "single", parent: "none", depends_on: "none", lead: "none", repo: R, pr: "none", status: "ready", updated: "2026-12-01T12:00:00-0300" });
+  // PLANO-SEM-PAI P1: P is a plan record, CHILD a ticket with `plan: P`, SINGLE a ticket with `plan: none`.
+  writeState(P, { title: `"${P_TITLE}"`, url: "https://linear.app/acme/project/quotes-0a1b2c", kind: "plan", repo: R, approved: "2026-12-01T12:00:00-0300", closed: "none" });
+  writeState(CHILD, { title: `"${CHILD_TITLE}"`, url: `https://linear.app/acme/issue/${CHILD}/quotes-carrier-line-component`, kind: "work_order", plan: P, paused: "none", depends_on: "none", lead: "none", repo: R, pr: "none", status: "ready", updated: "2026-12-01T12:00:00-0300" });
+  writeState(SINGLE, { title: `"${SINGLE_TITLE}"`, url: `https://linear.app/acme/issue/${SINGLE}/billing-export`, kind: "work_order", plan: "none", paused: "none", depends_on: "none", lead: "none", repo: R, pr: "none", status: "ready", updated: "2026-12-01T12:00:00-0300" });
 
   ctx = {
     workflows: W,
@@ -112,7 +113,7 @@ const WT = () => `${R}-${CHILD.toLowerCase()}`;
 const calls = (fn: unknown) => (fn as ReturnType<typeof vi.fn>).mock.calls;
 
 describe("apply start_lead", () => {
-  it("start_lead of a child: worktree, the parent's new space, the state write, then the Lead session, then the placeholder tab closes", async () => {
+  it("start_lead of a ticket with a plan: worktree, its OWN new space (as a single's), the state write, then the Lead session, then the placeholder tab closes", async () => {
     await apply({ type: "start_lead", ticket: CHILD }, ctx);
 
     // (a) looks for a live Lead first
@@ -123,8 +124,9 @@ describe("apply start_lead", () => {
     expect(fetch).toBeGreaterThan(at(/^findSession$/));
     expect(add).toBeGreaterThan(fetch);
     // (c) the root work order's space, stored in the runner's map
-    expect(ctx.openSpace).toHaveBeenCalledWith({ name: spaceName("claude-acme", P_TITLE), folder: R });
-    expect(spaces()).toEqual({ [P]: SP_NEW });
+    // PLANO-SEM-PAI P1 (answer 1): the ticket's own space, named and keyed as a single's; never the plan's.
+    expect(ctx.openSpace).toHaveBeenCalledWith({ name: spaceName("claude-acme", CHILD_TITLE), folder: R });
+    expect(spaces()).toEqual({ [CHILD]: SP_NEW });
     // (d) the state file
     expect(calls(ctx.updateState)).toEqual([
       [
@@ -180,7 +182,7 @@ describe("apply start_lead", () => {
   });
 
   it("reuses the space in the map while the app still has it: no new space, no tab closed", async () => {
-    setSpaces({ [P]: SP_OLD, "ACM-9700": SP_OTHER });
+    setSpaces({ [CHILD]: SP_OLD, "ACM-9700": SP_OTHER });
     ctx.listSpaces = vi.fn(async () => [{ id: SP_OLD, name: "acme · Quotes", tabs: [{ id: "tb0009", name: "plano", terminals: ["t2"] }] }]);
 
     await apply({ type: "start_lead", ticket: CHILD }, ctx);
@@ -188,17 +190,17 @@ describe("apply start_lead", () => {
     expect(ctx.openSpace).not.toHaveBeenCalled();
     expect(calls(ctx.openSession)[0][0].space).toBe(SP_OLD);
     expect(ctx.closeTab).not.toHaveBeenCalled();
-    expect(spaces()).toEqual({ [P]: SP_OLD, "ACM-9700": SP_OTHER });
+    expect(spaces()).toEqual({ [CHILD]: SP_OLD, "ACM-9700": SP_OTHER });
   });
 
   it("opens a new space when the app no longer has the mapped one, and keeps the other entries of the map", async () => {
-    setSpaces({ [P]: SP_OLD, "ACM-9700": SP_OTHER });
+    setSpaces({ [CHILD]: SP_OLD, "ACM-9700": SP_OTHER });
     ctx.listSpaces = vi.fn(async () => [{ id: SP_OTHER, name: "acme · Other", tabs: [] }]);
 
     await apply({ type: "start_lead", ticket: CHILD }, ctx);
 
     expect(ctx.openSpace).toHaveBeenCalledTimes(1);
-    expect(spaces()).toEqual({ [P]: SP_NEW, "ACM-9700": SP_OTHER });
+    expect(spaces()).toEqual({ [CHILD]: SP_NEW, "ACM-9700": SP_OTHER });
     expect(calls(ctx.openSession)[0][0].space).toBe(SP_NEW);
     expect(ctx.closeTab).toHaveBeenCalledWith(TB_PLAN);
   });

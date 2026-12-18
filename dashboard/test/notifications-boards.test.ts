@@ -1,3 +1,4 @@
+// PLANO-SEM-PAI P1: joinPlan is now joinPlan(input, plan id); a parent work order is now a plan record (kind: plan).
 // JIDOKA-TASKS B3 · lib/notifications.ts by board (RF6, RF10, RNF6; AC8, AC9).
 // Contracts fixed here (the manifest tdd-b3.md has the full text):
 // - getNotifications' deps gain three optional deps: `listBoards?: () => Promise<Board[]>`, `boardToken?: (board,
@@ -13,7 +14,7 @@
 //   unknown board, a board without a Linear token, or a notification that is not found again in the board's
 //   notifications (or not an issue, or with a work order) -> `not_found`; the issue from resolveUrl; the account: the
 //   input's when it belongs to the board, `unknown_account` when it does not, else pickAccount(board, week used from
-//   `readLimits`), null -> `no_account`; a parent with a plan -> joinParent (no repo needed); else repo =
+//   `readLimits`), null -> `no_account`; a parent with a plan -> joinPlan (no repo needed); else repo =
 //   repoFor(board, repoKey("linear", issue.team)), null -> `unknown_repo`; planWorkOrder({ ticket, title, url, account,
 //   repo, request, autoIntake: false }). The plan deps gain `readLimits?`. With `account` and no `board`: today's path.
 import { readFileSync } from "node:fs";
@@ -22,7 +23,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Board } from "../lib/boards";
 import type { Notification } from "../lib/linear";
 import type { State } from "../lib/sources/states";
-import { wo } from "./runner-fixtures";
+import { planRecord, ticketWo, wo } from "./runner-fixtures";
 
 type Mod = { getNotifications: (deps: unknown) => Promise<Record<string, unknown>[]>; planNotificationItem: (input: unknown, deps: unknown) => Promise<unknown> };
 let mod: Mod;
@@ -90,7 +91,7 @@ function deps(o: { boards?: Board[]; week?: Record<string, number>; states?: Sta
       }),
       resolveUrl,
     })),
-    readStates: vi.fn(async () => o.states ?? [wo("ACM-414", { shape: "parent", status: "ready" }), wo("ACM-904", { status: "planning" })]),
+    readStates: vi.fn(async () => o.states ?? [planRecord("ACM-414"), wo("ACM-904", { status: "planning" })]),
     now: vi.fn(() => T0),
     listBoards: vi.fn(async () => o.boards ?? [ACME, GAMA]),
     boardToken: vi.fn(async (b: string, tracker: string) => (b === "acme" && tracker === "linear" ? LIN_ACME : null)),
@@ -98,7 +99,7 @@ function deps(o: { boards?: Board[]; week?: Record<string, number>; states?: Sta
     readLimits: vi.fn(async () => Object.entries(week).map(([account, used]) => ({ account, week: { used, resetsAt: null }, fiveHour: null, at: null, stale: false }))),
     intakeRepo: vi.fn(async () => ALFA_API),
     planWorkOrder: vi.fn(async (i: { ticket: string }) => ({ ok: true, id: i.ticket, address: "t70" })),
-    joinParent: vi.fn(async (i: { ticket: string }, p: State) => ({ ok: true, id: i.ticket, joined: p.ticket })),
+    joinPlan: vi.fn(async (i: { ticket: string }, plan: string) => ({ ok: true, id: i.ticket, joined: plan })),
     fetched,
     resolveUrl,
   };
@@ -158,7 +159,7 @@ describe("getNotifications by board", () => {
 const plan = (input: Record<string, unknown>, d: D) => mod.planNotificationItem({ headers: LOCAL, ...input }, d);
 const nothingPlanned = (d: D) => {
   expect(d.planWorkOrder).not.toHaveBeenCalled();
-  expect(d.joinParent).not.toHaveBeenCalled();
+  expect(d.joinPlan).not.toHaveBeenCalled();
 };
 
 describe("planNotificationItem with a board group", () => {
@@ -166,7 +167,7 @@ describe("planNotificationItem with a board group", () => {
   it("the owner check first: forbidden, nothing read", async () => {
     const d = deps();
     expect(await mod.planNotificationItem({ board: "acme", id: "n-901", headers: NON_OWNER }, d)).toEqual({ error: "forbidden" });
-    for (const f of [d.listBoards, d.boardToken, d.createLinear, d.readStates, d.readLimits, d.planWorkOrder, d.joinParent]) expect(f).not.toHaveBeenCalled();
+    for (const f of [d.listBoards, d.boardToken, d.createLinear, d.readStates, d.readLimits, d.planWorkOrder, d.joinPlan]) expect(f).not.toHaveBeenCalled();
   });
 
   it("AC8 / AC9: the board's token finds the row again; pickAccount's account; repoFor(board, linear:<team>); autoIntake false", async () => {
@@ -205,10 +206,10 @@ describe("planNotificationItem with a board group", () => {
     nothingPlanned(d);
   });
 
-  it("a parent with a plan: joinParent, with no repo needed", async () => {
+  it("a parent with a plan: joinPlan, with no repo needed", async () => {
     const d = deps({ boards: [{ ...ACME, repos: {} }, GAMA] });
     expect(await plan({ board: "acme", id: "n-903" }, d)).toEqual({ ok: true, id: "ACM-903", joined: "ACM-414" });
-    expect(d.joinParent.mock.calls[0][0]).toMatchObject({ ticket: "ACM-903", account: "claude-acme2", autoIntake: false });
+    expect(d.joinPlan.mock.calls[0][0]).toMatchObject({ ticket: "ACM-903", account: "claude-acme2", autoIntake: false });
   });
 
   it.each([

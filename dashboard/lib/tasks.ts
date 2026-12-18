@@ -145,7 +145,7 @@ export async function listTasks(deps: Partial<TaskDeps> = {}, filter: TaskFilter
   // making. A cancelled task and a done one older than 14 days are hidden.
   const treeKids = new Map<string, Map<string, 0 | 1 | 2>>(); // each project's children of the work order tree: done, active, waiting
   const all = rows.flatMap(({ ticket, feed, state }): Task[] => {
-    const isProject = state?.shape === "parent";
+    const isProject = state?.kind === "plan";
     const own = taskStatusOf({ tracker: ticket?.state ?? null, raw: state ? state.status : null, name: ticket?.stateName });
     const status = isProject && own === "planning" && (canResume(state) || canPause(state)) ? "in_progress" : own;
     const updatedAt = later(ticket?.updatedAt, state?.updatedAt);

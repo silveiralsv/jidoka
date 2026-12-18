@@ -2,8 +2,9 @@
 // it has a token for (Linear issues assigned to the token's user, Shortcut stories the token's member owns; unstarted)
 // that have no work order yet get a Planner, on the account's first repo. At most 3 new plans per account per call,
 // for both trackers together: the highest priority first (the tracker's own; a ticket with none comes last), then
-// Linear's before Shortcut's, each in its tracker's order; the rest wait for the next call. A ticket whose parent already has a plan (lib/parent-match.ts) joins it instead (joinParent): a join opens no
-// Planner, so it does not count toward the cap and is never left for the next call. Errors are lines that name the
+// Linear's before Shortcut's, each in its tracker's order; the rest wait for the next call. A ticket of a project joins its plan instead (lib/plan-match.ts planOf, then joinPlan), on its own repo or none,
+// whether the plan is registered yet or not: a join opens no Planner, so it does not count toward the cap and is never
+// left for the next call. Errors are lines that name the
 // account and the tracker or the ticket, never a token.
 //
 // Boards (RF6): each board with `autoIntake` on plans the Todo tickets of its own tokens the same way, at most 3 per
@@ -18,7 +19,7 @@ import type { ClientSettings } from "../lib/client-settings";
 import { reasonOf } from "../lib/herdr";
 import type { IntakeInput, IntakeResult, JoinResult } from "../lib/intake";
 import { LinearError, type createLinear } from "../lib/linear";
-import { findParent } from "../lib/parent-match";
+import { planOf } from "../lib/plan-match";
 import type { Tracker } from "../lib/secrets";
 import { ShortcutError, type createShortcut } from "../lib/shortcut";
 import type { State } from "../lib/sources/states";
@@ -34,7 +35,7 @@ export type WatchDeps = {
   createShortcut: typeof createShortcut;
   readStates: () => Promise<State[]>;
   planWorkOrder: (input: IntakeInput) => Promise<IntakeResult>;
-  joinParent: (input: IntakeInput, parent: State) => Promise<JoinResult>;
+  joinPlan: (input: IntakeInput, plan: string) => Promise<JoinResult>;
   listBoards?: () => Promise<Board[]>; // left out or []: no boards
   boardToken?: (board: string, tracker: Tracker) => Promise<string | null>;
   weekUsed?: (account: string) => number | null; // the account's week use in %, null when unknown
@@ -95,8 +96,7 @@ export async function watchIntake(d: WatchDeps): Promise<Out> {
   return out;
 }
 
-// One unit's Todo tickets, its trackers in order: a join of the parent that has a plan (no repo needed, no place
-// taken), else a plan of its own on the unit's repo for the ticket, at most PER_ACCOUNT of them.
+// One unit's Todo tickets, its trackers in order: a join of its project's plan (no repo needed, no place taken), else a plan of its own on the unit's repo for the ticket, at most PER_ACCOUNT of them.
 async function intakeOf(unit: Unit, states: State[], taken: Set<string>, d: WatchDeps, out: Out) {
   let started = 0;
   const all: { tracker: Tracker; issue: Todo }[] = [];
@@ -112,26 +112,26 @@ async function intakeOf(unit: Unit, states: State[], taken: Set<string>, d: Watc
   {
     for (const { tracker, issue } of all) {
       if (taken.has(issue.identifier)) continue;
-      const parent = findParent(issue, states);
+      const plan = planOf(issue, states);
       const repo = unit.repoOf(tracker, issue);
-      if (!parent && repo === null) {
+      if (!plan && repo === null) {
         out.errors.push(`${unit.name} ${issue.identifier}: needs a repo`);
         continue;
       }
-      if (!parent && started >= PER_ACCOUNT) continue;
+      if (!plan && started >= PER_ACCOUNT) continue;
       taken.add(issue.identifier);
       const input = {
         ticket: issue.identifier,
         title: issue.title,
         url: issue.url,
         account: unit.account,
-        repo: repo ?? parent?.repo ?? "",
+        repo: repo ?? "",
         request: `${issue.title} ${issue.url}`,
         autoIntake: true,
       };
-      if (!parent) started++;
-      const r = parent ? await d.joinParent(input, parent) : await d.planWorkOrder(input);
-      if ("ok" in r) (parent ? out.joined : out.planned).push(issue.identifier);
+      if (!plan) started++;
+      const r = plan ? await d.joinPlan(input, plan) : await d.planWorkOrder(input);
+      if ("ok" in r) (plan ? out.joined : out.planned).push(issue.identifier);
       else out.errors.push(`${unit.name} ${issue.identifier}: ${r.error}`);
     }
   }

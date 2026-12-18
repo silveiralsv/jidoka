@@ -1,3 +1,4 @@
+// PLANO-SEM-PAI P1: joinPlan is now joinPlan(input, plan id); a parent work order is now a plan record (kind: plan).
 // JIDOKA-TASKS B3 · safety net (RNF6, AC13): a machine with NO `boards` behaves exactly as today. These tests pass on
 // the code before B3 and must keep passing after it. They pin the per-client limits of decide when no grouping is
 // given, the per-account auto-intake watch when the board list is empty, and the per-account notification groups when
@@ -7,7 +8,7 @@ import { clientSettingsFrom } from "../lib/client-settings";
 import type { TodoIssue } from "../lib/linear";
 import type { State } from "../lib/sources/states";
 import { decide } from "../runner/decide";
-import { wo } from "./runner-fixtures";
+import { planRecord, ticketWo, wo } from "./runner-fixtures";
 
 const ALFA = "/Users/dev/www/app-alfa";
 const BETA = "/Users/dev/www/app-beta";
@@ -86,7 +87,7 @@ function watchDeps(extra: Record<string, unknown> = {}) {
       states.push(wo(i.ticket, { status: "planning" }));
       return { ok: true, id: i.ticket, address: "t50" };
     }),
-    joinParent: vi.fn(),
+    joinPlan: vi.fn(),
     ...extra,
   };
 }

@@ -4,7 +4,7 @@
 // other http(s) URL becomes a loose work order named from its path (a Shortcut one keeps its sc-<id> ticket). Reads only.
 import type { Account } from "./accounts";
 import { LinearError, parseLinearUrl, type createLinear } from "./linear";
-import type { ParentRef } from "./parent-match";
+import type { PlanRef } from "./plan-match";
 import type { Workspace } from "./secrets";
 import { parseShortcutUrl, ShortcutError, type createShortcut } from "./shortcut";
 
@@ -15,7 +15,7 @@ export type PlanLink = {
   kind: "issue" | "project" | "other";
   suggestedAccount: string | null;
   children: number | null; // a project's issues
-} & ParentRef; // an issue's parent issue or story, Linear project and Shortcut epic, when it has them
+} & PlanRef; // an issue's parent issue or story, Linear project and Shortcut epic, when it has them
 export type PlanLinkError = "bad_url" | "not_found" | "linear_auth" | "linear_unavailable" | "shortcut_auth" | "shortcut_unavailable";
 
 export type LinkDeps = {
@@ -93,7 +93,7 @@ export async function resolveLink(url: string, deps: LinkDeps): Promise<PlanLink
     const r = sc ? await deps.createShortcut({ token }).resolveUrl(url) : await deps.createLinear({ token }).resolveUrl(url);
     if (!r) return { error: "not_found" };
     if (r.kind === "issue") {
-      const up: ParentRef = r; // a null or empty one is left undefined
+      const up: PlanRef = r; // a null or empty one is left undefined
 
       return {
         ticket: r.identifier,

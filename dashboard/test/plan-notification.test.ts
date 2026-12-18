@@ -1,3 +1,4 @@
+// PLANO-SEM-PAI P1: joinPlan is now joinPlan(input, plan id); a parent work order is now a plan record (kind: plan).
 // JIDOKA-FLUXO "planejar vários" · the server path that plans a Linear notification row (plan.md, Contracts):
 // `planNotificationItem(input: { account; id; headers }, deps?)` in lib/notifications.ts (named here; the action
 // planNotification of app/actions.ts calls it, see actions-plan-notification.test.ts).
@@ -9,15 +10,15 @@
 //   already has a work order: `not_found`. An unknown account plans nothing.
 // - repo = deps.intakeRepo(account); null: `unknown_repo`.
 // - Then the join-or-plan path of planFromLink: the issue's parent / project from Linear (createLinear({ token })
-//   .resolveUrl(notification.url), as resolveLink reads it), findParent on the states: joinParent(input, parent), else
+//   .resolveUrl(notification.url), as resolveLink reads it), findPlan on the states: joinPlan(input, <plan id>), else
 //   planWorkOrder(input). input = { ticket: <issue identifier>, title, url (the notification's), account, repo,
-//   request: "<title> <url>", autoIntake: false }. The result of planWorkOrder / joinParent comes back as it is.
-// Deps: the ones of getNotifications plus { intakeRepo, planWorkOrder, joinParent }. Linear is a fake; every token is
+//   request: "<title> <url>", autoIntake: false }. The result of planWorkOrder / joinPlan comes back as it is.
+// Deps: the ones of getNotifications plus { intakeRepo, planWorkOrder, joinPlan }. Linear is a fake; every token is
 // fake. Modules are reset per test, so the cache starts empty.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Notification } from "../lib/linear";
 import type { State } from "../lib/sources/states";
-import { wo } from "./runner-fixtures";
+import { planRecord, ticketWo, wo } from "./runner-fixtures";
 
 type Mod = {
   getNotifications: (deps: unknown) => Promise<unknown>;
@@ -65,7 +66,7 @@ function deps(o: { repo?: string | null; states?: State[] } = {}) {
     if (!hit?.ref) return null;
     return { kind: "issue", identifier: hit.ref, title: hit.title, url: hit.url, team: hit.ref.split("-")[0], project: null, parent: PARENT[hit.ref] ?? null };
   });
-  const states = o.states ?? [wo("ACM-414", { shape: "parent", status: "ready" }), wo("ACM-440", { status: "planning" })];
+  const states = o.states ?? [planRecord("ACM-414"), wo("ACM-440", { status: "planning" })];
   return {
     listAccounts: vi.fn(async () => ACCOUNTS),
     linearToken: vi.fn(async (a: string) => ({ "claude-acme": TOKEN, "claude-beta": OTHER })[a] ?? null),
@@ -86,7 +87,7 @@ function deps(o: { repo?: string | null; states?: State[] } = {}) {
     now: vi.fn(() => T0),
     intakeRepo: vi.fn(async (a: string) => (o.repo === undefined ? ({ "claude-acme": ALFA, "claude-beta": "/Users/dev/www/app-beta" } as Record<string, string>)[a] ?? null : o.repo)),
     planWorkOrder: vi.fn(async (i: { ticket: string }) => ({ ok: true, id: i.ticket, address: "t50" })),
-    joinParent: vi.fn(async (i: { ticket: string }, p: State) => ({ ok: true, id: i.ticket, joined: p.ticket })),
+    joinPlan: vi.fn(async (i: { ticket: string }, plan: string) => ({ ok: true, id: i.ticket, joined: plan })),
     fetched,
     resolveUrl,
   };
@@ -100,14 +101,14 @@ beforeEach(async () => {
 const plan = (input: Record<string, unknown>, d: ReturnType<typeof deps>) => mod.planNotificationItem({ headers: LOCAL, ...input }, d);
 const nothingPlanned = (d: ReturnType<typeof deps>) => {
   expect(d.planWorkOrder).not.toHaveBeenCalled();
-  expect(d.joinParent).not.toHaveBeenCalled();
+  expect(d.joinPlan).not.toHaveBeenCalled();
 };
 
 describe("planNotificationItem: the owner check comes first", () => {
   it("a visitor who is not the owner gets forbidden, before anything is read or planned", async () => {
     const d = deps();
     expect(await mod.planNotificationItem({ account: "claude-acme", id: "n-461", headers: NON_OWNER }, d)).toEqual({ error: "forbidden" });
-    for (const f of [d.listAccounts, d.linearToken, d.linearWorkspace, d.createLinear, d.readStates, d.intakeRepo, d.planWorkOrder, d.joinParent, d.resolveUrl])
+    for (const f of [d.listAccounts, d.linearToken, d.linearWorkspace, d.createLinear, d.readStates, d.intakeRepo, d.planWorkOrder, d.joinPlan, d.resolveUrl])
       expect(f).not.toHaveBeenCalled();
     expect(d.fetched).toEqual([]);
   });
@@ -119,7 +120,7 @@ describe("planNotificationItem: a plan, or a join of the parent that has one", (
     const r = await plan({ account: "claude-acme", id: "n-461", title: "Injected title", url: "https://evil.example.com/x", ticket: "ACM-999" }, d);
     expect(r).toEqual({ ok: true, id: "ACM-461", address: "t50" });
     expect(d.intakeRepo).toHaveBeenCalledWith("claude-acme");
-    expect(d.joinParent).not.toHaveBeenCalled();
+    expect(d.joinPlan).not.toHaveBeenCalled();
     expect(d.planWorkOrder).toHaveBeenCalledTimes(1);
     expect(d.planWorkOrder.mock.calls[0][0]).toMatchObject({
       ticket: "ACM-461",
@@ -133,20 +134,26 @@ describe("planNotificationItem: a plan, or a join of the parent that has one", (
     expect(JSON.stringify(d.planWorkOrder.mock.calls[0][0])).not.toMatch(/Injected|evil|ACM-999/);
   });
 
-  it("an issue whose parent has a plan joins it: joinParent(input, the parent's state), no Planner", async () => {
+  it("an issue whose parent has a plan joins it: joinPlan(input, the parent's state), no Planner", async () => {
     const d = deps();
     expect(await plan({ account: "claude-acme", id: "n-453" }, d)).toEqual({ ok: true, id: "ACM-453", joined: "ACM-414" });
     expect(d.planWorkOrder).not.toHaveBeenCalled();
-    expect(d.joinParent).toHaveBeenCalledTimes(1);
-    const [input, parent] = d.joinParent.mock.calls[0];
+    expect(d.joinPlan).toHaveBeenCalledTimes(1);
+    const [input, parent] = d.joinPlan.mock.calls[0];
     expect(input).toMatchObject({ ticket: "ACM-453", title: "Title of ACM-453", url: "https://linear.app/acme/issue/ACM-453/title-of-it", account: "claude-acme", autoIntake: false });
-    expect(parent.ticket).toBe("ACM-414");
+    expect(parent).toBe("ACM-414");
   });
 
-  it("a parent that is done is no parent: a plan of its own", async () => {
-    const d = deps({ states: [wo("ACM-414", { shape: "parent", status: "done" })] });
+  it("D3: a closed plan record is no plan: a plan of its own (plan: none)", async () => {
+    const d = deps({ states: [planRecord("ACM-414", { closed: new Date("2026-12-05T10:00:00-03:00") })] });
     expect(await plan({ account: "claude-acme", id: "n-453" }, d)).toEqual({ ok: true, id: "ACM-453", address: "t50" });
-    expect(d.joinParent).not.toHaveBeenCalled();
+    expect(d.joinPlan).not.toHaveBeenCalled();
+  });
+
+  it("AC5: the parent has no plan record: joinPlan(input, the parent id), no Planner", async () => {
+    const d = deps({ states: [] });
+    expect(await plan({ account: "claude-acme", id: "n-453" }, d)).toEqual({ ok: true, id: "ACM-453", joined: "ACM-414" });
+    expect(d.planWorkOrder).not.toHaveBeenCalled();
   });
 
   it("each row on its own account: a claude-beta notification plans on claude-beta's repo", async () => {

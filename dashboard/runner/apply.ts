@@ -11,7 +11,7 @@ import { hc } from "../lib/sources/herdr";
 import type { Run } from "../lib/sources/run";
 import { stateByTicket, type State } from "../lib/sources/states";
 import type { updateState } from "../lib/state-write";
-import { stackBase, type Action } from "./decide";
+import { planRecordOf, repoOf, stackBase, type Action } from "./decide";
 import { leadPrompt } from "./prompts";
 
 // The only place that names the sweep script.
@@ -60,19 +60,17 @@ async function startLead(ticket: string, ctx: ApplyCtx) {
   const s = byTicket.get(ticket);
   if (!s) throw new Error("no state file");
   if (s.status !== "ready") return; // changed since the decision (cancelled, or started by hand)
-  const client = ctx.clientOf(s.repo);
-  if (!s.repo || !client) throw new Error("the repo has no client");
+  const repo = repoOf(s, states);
+  const client = ctx.clientOf(repo);
+  if (!repo || !client) throw new Error("the repo has no client");
   const account = (await ctx.listAccounts()).find((a) => a.name === client);
   if (!account) throw new Error(`no account named ${client}`);
   const envFrom = await ctx.sessionEnvFrom(client);
 
-  const repo = s.repo;
   const name = terminalName("lead", ticket);
   const wt = `${repo}-${ticket.toLowerCase()}`;
-  const root = s.shape === "child" && s.parent ? s.parent : ticket;
-  // A child's plan is its parent's: the folder of that name, else the folder of that ticket.
-  const rootState = root === ticket ? s : (states.find((x) => x.folder === root) ?? byTicket.get(root));
-  const rootTitle = rootState?.title ?? s.title ?? ticket;
+  // A ticket with a plan runs its plan record's plan.md; any other its own.
+  const planFolder = planRecordOf(s, states)?.folder ?? s.folder;
   const stateFile = join(ctx.workflows, s.folder, "state.md");
 
   // Stacked on a dependency whose pull request is open: start from that pull request's branch.
@@ -81,19 +79,18 @@ async function startLead(ticket: string, ctx: ApplyCtx) {
   await worktree(ctx, repo, wt, base || undefined);
 
   // A client of a board: the board's head space first (Herdr lists the ticket's space under it), then a space of the
-  // ticket's own, in its worktree. A client in no board: the root's one space. Either one while the app still has it,
+  // ticket's own, in its worktree. A client in no board: the ticket's one space. Either one while the app still has it,
   // else a new one, whose placeholder tab closes once the Lead is in.
   const board = ctx.boardOf?.(client);
   if (board) await boardSpace(ctx.workflows, board, repo, ctx);
-  const key = board ? ticket : root;
   const map = await readSpaces(ctx.workflows);
-  let space = map[key];
+  let space = map[ticket];
   let placeholder: string | null = null;
   if (!space || !(await ctx.listSpaces()).some((x) => x.id === space)) {
-    const opened = await ctx.openSpace(board ? { name: tabName(ticket, s.title ?? ticket), folder: wt } : { name: spaceName(client, rootTitle), folder: repo });
+    const opened = await ctx.openSpace(board ? { name: tabName(ticket, s.title ?? ticket), folder: wt } : { name: spaceName(client, s.title ?? ticket), folder: repo });
     space = opened.space;
     placeholder = opened.tab;
-    await writeSpaces(ctx.workflows, { ...map, [key]: space });
+    await writeSpaces(ctx.workflows, { ...map, [ticket]: space });
   }
 
   await ctx.updateState(stateFile, { fields: { lead: name, worktree: wt, account: client, status: "running" }, log: `lead started: ${name}` }, ctx.now);
@@ -112,7 +109,7 @@ async function startLead(ticket: string, ctx: ApplyCtx) {
       prompt: leadPrompt({
         ticket,
         stateFile,
-        plan: join(ctx.workflows, rootState?.folder ?? root, "plan.md"),
+        plan: join(ctx.workflows, planFolder, "plan.md"),
         title: s.title ?? ticket,
         url: s.url,
         type: s.type,
