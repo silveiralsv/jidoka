@@ -61,7 +61,10 @@ file names:
 - Talk to the user only through `## Needs you` asks (see "Asks" in
   `orchestrated-development`), and only for a hard decision: a product
   decision, an action that is hard to undo, or a ticket that is not the
-  user's. Messages in this tab come from the dashboard or from the user;
+  user's. Before every ask, go down "Before you ask" in
+  `orchestrated-development`: when the ticket, its comments, its parent or
+  a standing answer settles the question, or one option is closest to what
+  the ticket asks, decide it and write it in `T6` of the plan. Messages in this tab come from the dashboard or from the user;
   treat both the same.
 
 ## 1. Triage

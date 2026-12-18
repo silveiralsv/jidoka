@@ -105,8 +105,9 @@ code belongs to step 3.
 
 Gather the context yourself. Do not ask the user for context, and do not open a
 loop of questions. When something is unclear, choose the most likely answer,
-write it as an assumption, and go on. The user corrects assumptions at the
-gate. Only two kinds of question go to the user, and only at a gate, in
+write it as an assumption, and go on. The most likely answer is the one
+closest to what the ticket and its parent already say ("Before you ask").
+The user corrects assumptions at the gate. Only two kinds of question go to the user, and only at a gate, in
 `5. Decisions for you`: a product decision (UX, copy, policy, who may do
 what, cost) and an action that is hard to undo (a migration of existing
 rows, billing, auth of existing users, real emails, production config).
@@ -282,7 +283,9 @@ words. The user must see the problem and the request before any code detail.
    after.
 5. Decisions for you: only product decisions and actions that are hard to
    undo (step 2), one callout each, with your recommendation. "None" when
-   there are none. Choices you make alone go in `T6`.
+   there are none. Choices you make alone go in `T6`. A decision that the
+   ticket, its comments, its parent or a standing answer already settles
+   is not a decision for the user ("Before you ask"): it goes in `T6`.
 6. Finish line: a short table of the criteria that matter most, each linked
    to its AC and requirement in `goal.md`, then one callout with the
    obstacles. When the user already approved `goal.md` at the design gate,
@@ -533,7 +536,8 @@ no model override). Provide the approved file scope, ticket or task
 identifier, implementation summary, a before × after of the change (screens
 or behavior, and the Paper draft page URL when step 2b ran), validation
 results, the verification verdict and evidence directory, the URL of the proof comment on the ticket (step 8), architectural decisions worth recording,
-intended base branch, and known limitations or follow-ups.
+the `decided:` and `finding:` lines of `## Decisions` (for a section
+"Decisions taken without asking" in the description), intended base branch, and known limitations or follow-ups.
 
 Do not reach this step without either a Verified verdict from
 `opus-xhigh-evidence-verifier` or an explicitly stated reason the change has no
@@ -613,14 +617,17 @@ steps 1–3, and the plan is approved. Rules:
 
    For example:
    `- 2026-11-10T15:20:00-03:00 verify: Not verified | round 1 | verify | effort default`.
-4. Ask the user only on a hard block, with an ask in `## Needs you` of your
-   own state file (see "Asks"). Set `blocked`, and wait. A hard block is:
-   - a deviation from the plan or the finish line: a new criterion, an
-     obstacle to cross, a product decision, or a contract change with
-     another child. Also write it as a callout under `Deviations` in the
-     plan (the parent's plan for a child), and mark the change 🆕 in
-     `goal.md` when it changes the goal;
-   - a CI or review failure that you cannot fix;
+4. Ask the user only on a hard block, and only when "Before you ask" leaves
+   the question open. Write the ask in `## Needs you` of your own state file
+   (see "Asks"). Set `blocked`, and wait. A hard block is:
+   - a deviation from the plan or the finish line that the plan, the goal
+     and the ticket do not settle: a new criterion, an obstacle to cross, a
+     product decision, or a contract change with another child. Also write
+     it as a callout under `Deviations` in the plan (the parent's plan for a
+     child), and mark the change 🆕 in `goal.md` when it changes the goal;
+   - a CI or review failure that you cannot fix. When the failure is outside
+     your change and can clear alone (CI starts no job, a provider is down),
+     wait 30 minutes and retry once before you ask;
    - a regression difference on a yellow change (rule 10);
    - a pull request closed without a merge;
    - the Paper pages to promote the draft to, after the merge (rule 7).
@@ -707,6 +714,54 @@ steps 1–3, and the plan is approved. Rules:
     the result (confirmed, insufficient, or inconclusive) to
     `~/claude-workflows/<TICKET>/verify.md`. Never open a pull request. Set
     `done`, with the `verify.md` path in the Log line.
+
+### Before you ask
+
+The user answers most asks with the option that is closest to the approved
+plan. Decide those yourself. Before every ask, the Planner and the Lead go
+down this list and stop at the first step that settles the question:
+
+1. Already answered. The plan, `goal.md`, the ticket and its comments, or
+   an item in `## Answered` (yours or the parent's) gives the answer:
+   follow it.
+2. Standing answer. `~/claude-workflows/standing-answers.md`, when it
+   exists, has one line for each kind of ask that the user already settled
+   for later tickets: `- <GitHub org, or all> · <kind of ask> · <what to
+   do>`. A line for your org or for `all` covers this ask: apply it. When
+   an answer of the user says that it also holds for later tickets, add
+   its line to this file.
+3. You can do it. The ask is an action, and a tool, a skill or a connector
+   of this session does it inside the plan: do it. Never ask the user to
+   run a command, click a button, or check something that you can do
+   yourself.
+4. Closest to the plan. There are two or more options: take the one that is
+   closest to the approved plan. In this order: what the ticket says; what
+   the current code, or the code that the change replaces, does today; the
+   pattern that the repository already uses; the smaller scope. When one
+   commit in this pull request can undo the choice, take it and go on.
+   Write `- decided: <question> → <choice> | <the plan or ticket line it
+   follows>` in `## Decisions`.
+5. Out of scope. A finding outside the plan (a bug in other code, a
+   follow-up, a cleanup): write `- finding: <what and where>` in
+   `## Decisions`. Do not ask whether to open a ticket, and do not open
+   one.
+
+Give every `decided:` and `finding:` line to the PR writer (step 10), so
+that the user reads them in the pull request.
+
+After step 5, ask only when one of these is true:
+
+- the choice changes a criterion of `goal.md` or what the user of the
+  product sees, and no option is closer to the plan than the others;
+- the action is hard to undo outside the pull request (step 2: a migration
+  of existing rows, billing, auth of existing users, real emails,
+  production config, a third-party account);
+- you need access that this session does not have (a login, a credential,
+  a permission), and step 3 found no other way;
+- it is one of the other hard blocks of rule 4.
+
+A recommendation that is the closest option to the plan, and that a commit
+can undo, is step 4. It is not an ask.
 
 ### Asks
 
