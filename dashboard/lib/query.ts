@@ -29,12 +29,11 @@ export function readQuery(sp: SearchParams) {
   };
 }
 
-export type Tab = "goal" | "plan" | "tickets" | "chat";
+export type Tab = "goal" | "plan" | "chat";
 
-// The ?tab of the work order page: goal, plan and chat always, tickets for a project; anything else is plan when there
-// is a plan or no goal, else goal.
-export function readTab(value: string, { project, hasPlan, hasGoal }: { project: boolean; hasPlan: boolean; hasGoal: boolean }): Tab {
-  if (value === "goal" || value === "plan" || value === "chat" || (value === "tickets" && project)) return value;
+// The ?tab of the work order page: goal, plan or chat; anything else is plan when there is a plan or no goal, else goal.
+export function readTab(value: string, { hasPlan, hasGoal }: { hasPlan: boolean; hasGoal: boolean }): Tab {
+  if (value === "goal" || value === "plan" || value === "chat") return value;
   return hasPlan || !hasGoal ? "plan" : "goal";
 }
 

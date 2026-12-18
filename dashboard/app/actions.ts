@@ -11,7 +11,7 @@ import { intakeDeps, planFromLink } from "@/lib/intake";
 import { planNotificationItem } from "@/lib/notifications";
 import { resolveLink } from "@/lib/plan-link";
 import { planTask } from "@/lib/plan-task";
-import { answerAsk, approvePlan, pauseParent, requestChanges, resumeParent, stopPlan } from "@/lib/work-order-actions";
+import { answerAsk, approvePlan, pauseTickets, planOnlyThisTicket, requestChanges, resumeTickets, stopPlan } from "@/lib/work-order-actions";
 
 // The input of a client: an object or nothing, each field a string or "".
 const fields = (input: unknown) => (input && typeof input === "object" ? (input as Record<string, unknown>) : {});
@@ -301,18 +301,34 @@ export async function answerAskAction(input: { id: string; ask: string; text: st
   return result;
 }
 
-export async function resumeParentAction(input: { id: string }) {
+// Pausar / Parar and Retomar of one ticket or of the selection bar's tickets: `ids` are work order folders.
+const idsOf = (input: unknown) => {
+  const ids = fields(input).ids;
+  return Array.isArray(ids) ? (ids as string[]) : [];
+};
+const listResult = (r: { ok: true; done: string[]; skipped: unknown[] } | { error: string }) => ("error" in r ? r : { ok: true as const });
+
+export async function pauseTicketsAction(input: { ids: string[] }) {
   const h = Object.fromEntries(await headers());
-  const id = str(fields(input).id);
-  const result = await resumeParent({ id, headers: h });
-  logSend(h, { action: "resumeParent", workOrder: id }, result);
+  const ids = idsOf(input);
+  const result = await pauseTickets({ ids, headers: h });
+  logSend(h, { action: "pauseTickets", ids: ids.length, ...("done" in result ? { done: result.done.length } : {}) }, listResult(result));
   return result;
 }
 
-export async function pauseParentAction(input: { id: string }) {
+export async function resumeTicketsAction(input: { ids: string[] }) {
+  const h = Object.fromEntries(await headers());
+  const ids = idsOf(input);
+  const result = await resumeTickets({ ids, headers: h });
+  logSend(h, { action: "resumeTickets", ids: ids.length, ...("done" in result ? { done: result.done.length } : {}) }, listResult(result));
+  return result;
+}
+
+// Planejar só este ticket: a ticket that waits for its project's plan gets a Planner of its own.
+export async function planOnlyThisTicketAction(input: { id: string }) {
   const h = Object.fromEntries(await headers());
   const id = str(fields(input).id);
-  const result = await pauseParent({ id, headers: h });
-  logSend(h, { action: "pauseParent", workOrder: id }, result);
+  const result = await planOnlyThisTicket({ id, headers: h });
+  logSend(h, { action: "planOnlyThisTicket", workOrder: id }, asResult(result));
   return result;
 }

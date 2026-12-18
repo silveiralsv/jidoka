@@ -73,7 +73,8 @@
       "clear": "Clear filters",
       "shown": "{n} of {total} tasks",
       "grouped": "Grouped by status",
-      "countIn": "Counts in {source}"
+      "countIn": "Counts in {source}",
+      "byPriority": "by priority"
     },
     "columns": {
       "id": "ID",
@@ -81,7 +82,12 @@
       "source": "Source",
       "board": "Board",
       "account": "Account",
-      "updated": "Updated"
+      "updated": "Updated",
+      "priority": "Priority",
+      "ticket": "Ticket",
+      "title": "Title",
+      "plan": "Plan",
+      "status": "Status"
     },
     "needs": {
       "one": "1 needs you",
@@ -119,7 +125,8 @@
       },
       "parent_on_hold": "approved · its project is paused",
       "parent_not_approved": "waits for its project's plan",
-      "no_repo": "No repository: the plan has not chosen one yet."
+      "no_repo": "No repository: the plan has not chosen one yet.",
+      "project_without_plan": "its project has no plan"
     },
     "repo": {
       "title": "Which repo?",
@@ -145,32 +152,66 @@
       "repo": "Repo",
       "pr": "PR #{number}",
       "notFound": "This task is not on any board.",
-      "unplanned": "No plan yet. Plan opens a Planner for this task."
+      "unplanned": "No plan yet. Plan opens a Planner for this task.",
+      "plan": "Plan:",
+      "openGoal": "open goal",
+      "openPlan": "open plan"
     },
     "timeline": {
       "waits": "waits for you"
     },
-    "project": {
-      "tickets": {
-        "one": "1 ticket",
-        "other": "{n} tickets"
+    "display": {
+      "inQueue": "queued",
+      "paused": "paused",
+      "project_without_plan": "project without plan"
+    },
+    "priority": {
+      "1": "Urgent",
+      "2": "High",
+      "3": "Medium",
+      "4": "Low",
+      "none": "No priority"
+    },
+    "plans": {
+      "label": "Plan",
+      "all": "All",
+      "none": "No project",
+      "missing": "Project without plan"
+    },
+    "planLabel": {
+      "ok": "{plan} · approved",
+      "ended": "{plan} · closed",
+      "missing": "{plan} · no plan",
+      "own": "own plan · approved",
+      "none": "no plan"
+    },
+    "missing": {
+      "title": {
+        "one": "1 project without plan:",
+        "other": "{n} projects without plan:"
       },
-      "progress": "{done} of {total} done",
-      "active": {
-        "one": "1 running",
-        "other": "{n} running"
+      "waiting": {
+        "one": "1 ticket waiting",
+        "other": "{n} tickets waiting"
       },
-      "waiting": "{n} in the queue",
-      "done": "{n} done",
-      "paused": "Paused",
-      "kidsNeed": {
-        "one": "1 child needs you",
-        "other": "{n} children need you"
-      },
-      "more": "Show the other {n}",
-      "less": "Show fewer",
-      "open": "Open the project's plan and finish line",
-      "queue": "In the queue"
+      "skill": "Register its plan with the {skill} skill."
+    },
+    "action": {
+      "pause": "Pause",
+      "stop": "Stop",
+      "resume": "Resume",
+      "plan_only": "Plan only this ticket",
+      "stopPr": "Its pull request stays open, and nobody follows it until you resume."
+    },
+    "bar": {
+      "pause": "Pause",
+      "stop": "Stop",
+      "resume": "Resume",
+      "plan": "Plan",
+      "skipped": {
+        "one": "1 was not changed",
+        "other": "{n} were not changed"
+      }
     }
   },
   "workOrders": {
@@ -188,7 +229,6 @@
         "other": "{n} need you"
       }
     },
-    "project": "Project",
     "ticket": "Ticket",
     "ticketsOf": "{done} of {total} tickets",
     "pr": "PR #{n}",
@@ -237,10 +277,13 @@
         "empty": "Write something first.",
         "too_long": "Too long: 2000 characters at most.",
         "stale": "This question was already answered.",
-        "not_paused": "This project is no longer paused.",
-        "not_allowed": "This project cannot be paused now.",
+        "not_paused": "This ticket is no longer paused.",
+        "not_allowed": "This ticket cannot be paused now.",
         "write_failed": "Could not write state.md. Try again.",
-        "network": "No connection to the dashboard. Try again."
+        "network": "No connection to the dashboard. Try again.",
+        "bad_input": "Pick at least one ticket.",
+        "unknown_account": "The account of this ticket no longer exists.",
+        "unknown_repo": "This ticket has no repo to plan in."
       }
     },
     "asks": {
@@ -842,18 +885,6 @@
       "selected": {
         "one": "1 selected",
         "other": "{n} selected"
-      },
-      "plans": {
-        "one": "1 gets a plan",
-        "other": "{n} get a plan"
-      },
-      "joins": {
-        "one": "1 joins {parent}",
-        "other": "{n} join {parent}"
-      },
-      "joinsMany": {
-        "one": "1 joins a parent that has a plan",
-        "other": "{n} join parents that have a plan"
       },
       "account": "on account {account}",
       "accounts": "on {n} accounts",

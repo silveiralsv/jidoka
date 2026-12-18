@@ -184,12 +184,18 @@ export async function planWorkOrder(input: IntakeInput, deps: IntakeDeps = intak
   const home = input.repo === "" && board?.home ? board.home : null;
   const repo = typeof input.repo === "string" ? normRepo(input.repo) : "";
   if (!home && (!repo.startsWith("/") || repo === normRepo(homedir()) || !(await deps.knownRepos()).some((r) => normRepo(r) === repo))) return { error: "unknown_repo" };
-  const cwd = home ?? repo;
-  const { ticket } = input;
   // (a) the state file.
-  const file = await writeNew(deps, ticket, stateText(input, home ? "none" : repo, deps.now));
+  const file = await writeNew(deps, input.ticket, stateText(input, home ? "none" : repo, deps.now));
   if (!file) return { error: "exists" };
+  return openPlanner(input, account, board, home ? null : repo, file, deps);
+}
 
+// (b) to (d) of planWorkOrder for the work order whose state file is `file` (already `planning`): its space, its
+// Planner on `account`, in `repo` (null: the board's `home`). A failed space or session marks the state `failed`.
+async function openPlanner(input: IntakeInput, account: Account, board: Board | null, repo: string | null, file: string, deps: IntakeDeps): Promise<IntakeResult> {
+  const { ticket } = input;
+  const home = repo === null ? board!.home! : null;
+  const cwd = home ?? repo!;
   try {
     // (b) the space, recorded before the session opens, so the scheduler's Leads find it: the board's one space, else
     // (an account in no board) a space of the work order's own.
@@ -198,7 +204,7 @@ export async function planWorkOrder(input: IntakeInput, deps: IntakeDeps = intak
       const b = await boardSpace(deps.workflows, board, cwd, deps);
       opened = { space: b.space, tab: b.placeholder };
     } else {
-      opened = await deps.openSpace({ name: spaceName(input.account, `${ticket} ${input.title}`), folder: repo });
+      opened = await deps.openSpace({ name: spaceName(input.account, `${ticket} ${input.title}`), folder: cwd });
       await writeSpaces(deps.workflows, { ...(await readSpaces(deps.workflows)), [ticket]: opened.space });
     }
     // (c) the Planner, on the chosen account: in the `plano` tab of the work order's own space, or in a tab of the
@@ -223,7 +229,7 @@ export async function planWorkOrder(input: IntakeInput, deps: IntakeDeps = intak
         title: input.title,
         url: input.url,
         type: input.type ?? "feature",
-        repo: home ? "none" : repo,
+        repo: repo ?? "none",
         worktree: null,
         request: input.request,
         autoIntake: input.autoIntake === true,
@@ -238,6 +244,19 @@ export async function planWorkOrder(input: IntakeInput, deps: IntakeDeps = intak
     await updateState(file, { fields: { status: "failed" }, log: `failed: could not open the Planner: ${reasonOf(e)}` }, deps.now).catch(() => {});
     return { error: "hc_failed" };
   }
+}
+
+// Planejar só este ticket (D1): a ticket that waits for its project's plan leaves the project (`plan: none`) and gets a
+// plan of its own, in its own folder: `planning`, then its Planner on its account and repo. `s`: its state, `file`: its
+// state.md, `account`: the account it was made on. The caller checks that it waits.
+export async function planAlone(s: State, file: string, accountName: string | null, deps: IntakeDeps = intakeDeps()): Promise<IntakeResult> {
+  const account = (await deps.listAccounts()).find((a) => a.name === accountName);
+  if (!account) return { error: "unknown_account" };
+  const board = boardOf(account.name, (await deps.listBoards?.()) ?? []);
+  if (!s.repo && !board?.home) return { error: "unknown_repo" };
+  const input: IntakeInput = { ticket: s.ticket, title: s.title ?? s.ticket, url: s.url, type: s.type ?? undefined, account: account.name, repo: s.repo ?? "", request: `${s.title ?? s.ticket}${s.url ? ` ${s.url}` : ""}`, autoIntake: false };
+  await updateState(file, { fields: { plan: "none", status: "planning", planner: terminalName("planner", s.ticket) }, log: "planning: plan requested for this ticket alone (dashboard)" }, deps.now);
+  return openPlanner(input, account, board, s.repo, file, deps);
 }
 
 // A ready work order of the plan `plan` on the ticket's own repo (`""`: none): the same refusals as planWorkOrder (but

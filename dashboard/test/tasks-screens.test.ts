@@ -6,8 +6,10 @@
 // - /tasks (app/tasks/page.tsx) and /tasks/[id] exist; `/` redirects to /tasks; /work-orders and /work-orders/[ticket]
 //   are redirect pages only (redirect(tasksRedirect(...)), no component); no other screen links to /work-orders or
 //   calls workOrderHref (taskHref instead); app/work-orders/[ticket]/not-found.tsx is gone.
-// - The Tasks screen lists through listTasks with the query's filters, groupTasks and visibleGroups; its rows use
-//   secondLine, canPlan and needLink; the Status menu statusCounts, toggleStatus and toggleSource (links, no client
+// - The Tasks screen lists through listTasks with the query's filters. PLANO-SEM-PAI P3: one flat table (no groupTasks,
+//   no visibleGroups, no `tasks.needs.*` group count): planFilters, filterByPlan, missingPlans and byPriority give the
+//   plan chips, the notice and the order; each row shows displayStatus and the button of rowAction (TicketAction). Its
+//   rows use secondLine, canPlan and needLink; the Status menu statusCounts, toggleStatus and toggleSource (links, no client
 //   state); the bar barAccount, with pickAccount on the server. It renders the selection of components/plan-many only
 //   for the owner, with task keys `task:<id>`, and the row date the way every list does (fmt.ago / relTime of
 //   updatedAt, the exact date in title or dateTime).
@@ -18,7 +20,7 @@
 // B6 · Task page and Notificações
 // - /tasks/[id]: getTask, notFound, timeline, readTab; the work order page's pieces (ChatThread, the chat client,
 //   MarkdownDoc, AsksBlock, PlanButtons); no WorkOrderRow and no tree of children as its content; Planejar through
-//   planTaskAction; the task's parent and tracker link.
+//   planTaskAction; the task's plan line (PLANO-SEM-PAI P3: planLabel, no parent line) and tracker link.
 // - Notificações: getNotifications and notificationHint; no listAssigned (lib/assigned.ts is gone); the
 //   "notifications.onlyTracker" line.
 // B5 · Settings
@@ -146,7 +148,21 @@ describe("B4: the Tasks screen", () => {
     expect(mentions(page, "readQuery")).toBe(true);
   });
 
-  it.each(["groupTasks", "visibleGroups", "secondLine", "canPlan", "needLink", "statusCounts", "toggleStatus", "toggleSource", "barAccount"])("the screen calls %s", (name) => {
+  it.each([
+    "planFilters",
+    "filterByPlan",
+    "missingPlans",
+    "byPriority",
+    "displayStatus",
+    "rowAction",
+    "secondLine",
+    "canPlan",
+    "needLink",
+    "statusCounts",
+    "toggleStatus",
+    "toggleSource",
+    "barAccount",
+  ])("the screen calls %s", (name) => {
     expect(screenCalls(screen(TASKS), name)).toBe(true);
   });
 
@@ -154,9 +170,21 @@ describe("B4: the Tasks screen", () => {
     expect(callsOf(parse(TASKS), "pickAccount").length).toBeGreaterThan(0);
   });
 
-  it("the screen uses the Tasks texts: the status labels, the needs shortcut and the group needs count", () => {
+  it("the screen uses the Tasks texts: the status labels, the needs shortcut, the plan chips and the notice of a project without plan", () => {
     const t = screenTexts(screen(TASKS));
-    for (const key of ["tasks.status.", "tasks.filters.needsYou", "tasks.needs."]) expect(t.some((x) => x.includes(key)), key).toBe(true);
+    for (const key of ["tasks.status.", "tasks.filters.needsYou", "tasks.plans.", "tasks.missing."]) expect(t.some((x) => x.includes(key)), key).toBe(true);
+  });
+
+  it("P3: a flat table: no groupTasks, no visibleGroups, no `tasks.needs.` group count", () => {
+    const files = screen(TASKS);
+    expect(screenCalls(files, "groupTasks")).toBe(false);
+    expect(screenCalls(files, "visibleGroups")).toBe(false);
+    expect(screenTexts(files).some((x) => x.includes("tasks.needs."))).toBe(false);
+  });
+
+  it("AC10 / AC12: each row's button is TicketAction from @/components/work-order-actions", () => {
+    const page = parse(TASKS);
+    expect(imports(page).filter((s) => spec(s) === "@/components/work-order-actions").flatMap(named)).toContain("TicketAction");
   });
 
   it("the row date: fmt.ago or relTime of updatedAt, the exact date in a title or dateTime attribute", () => {
@@ -284,9 +312,9 @@ describe("RF11: the task page (/tasks/[id])", () => {
     expect(childMaps).toEqual([]);
   });
 
-  it("shows the task's parent line and its tracker link", () => {
+  it("P3: shows the task's plan line (its planLabel) and its tracker link", () => {
     const page = parse(TASK);
-    expect(mentions(page, "parent")).toBe(true);
+    expect(mentions(page, "planLabel")).toBe(true);
     expect(all(page, (n) => ts.isPropertyAccessExpression(n) && n.name.text === "url").length).toBeGreaterThan(0);
   });
 

@@ -1,12 +1,14 @@
 // The scheduler's decision, a pure function: the state files, the live sessions, the PR states and the limits in; the
-// actions to run and the reasons a ready work order waits out. No I/O and no clock, so a restart decides the same.
+// actions to run and the reasons a ready work order waits out. No I/O; the clock comes in as `now`, so a restart decides
+// the same.
 import type { Role } from "../lib/herdr";
 import { stateByTicket, type State } from "../lib/sources/states";
 
 export type Action =
   | { type: "start_lead"; ticket: string }
   | { type: "set_status"; ticket: string; status: string; log: string }
-  | { type: "close_session"; ticket: string; role: "planner" | "lead"; address: string; reason: "plan finished" | "done" | "cancelled" }
+  | { type: "close_session"; ticket: string; role: "planner" | "lead"; address: string; reason: "plan finished" | "done" | "cancelled" | "paused" }
+  | { type: "send_pause"; ticket: string; address: string }
   | { type: "sweep_worktrees"; repo: string };
 
 export type Reason = "dependency" | "limit" | "account_limit" | "project_without_plan" | "no_repo" | "no_account" | "pr_closed";
@@ -26,7 +28,14 @@ export type Input = {
   // Lead tickets that take no place: stopped on their account's limit while the board has another account with room
   // (runner/failover.ts stoppedLeads).
   stopped?: Set<string>;
+  // The time of the pass; without it, the pause timeout never fires.
+  now?: Date;
 };
+
+// A Lead that got PAUSE and wrote no note in this long is closed anyway.
+const PAUSE_TIMEOUT_MS = 5 * 60_000;
+// The statuses that say a Lead works on the work order.
+const LIVE_WORK = new Set(["running", "testing", "implementing", "verifying", "publishing", "pr_open", "blocked"]);
 
 // A Planner runs while its work order is in one of these.
 const PLANNING = new Set(["planning", "designing", "waiting_approval"]);
@@ -96,8 +105,23 @@ export function decide(input: Input): { actions: Action[]; waiting: Waiting[] } 
         swept.add(repo);
         actions.push({ type: "sweep_worktrees", repo });
       }
+    } else if (x.role === "lead" && s.paused) {
+      // Paused with a live Lead: PAUSE once; the Lead writes its note and sets `ready`, then its session closes. A Lead
+      // that does not answer is closed after PAUSE_TIMEOUT_MS. `pr:` stays.
+      const close = { type: "close_session", ticket: s.ticket, role: "lead", address: x.address, reason: "paused" } as const;
+      if (!s.pauseSent) actions.push({ type: "send_pause", ticket: s.ticket, address: x.address });
+      else if (s.status === "ready") actions.push(close);
+      else if (input.now && input.now.getTime() - s.pauseSent.getTime() >= PAUSE_TIMEOUT_MS)
+        actions.push(close, { type: "set_status", ticket: s.ticket, status: "ready", log: "paused: closed without a note" });
     }
   }
+
+  // Paused with no live Lead while its status still says that one works: back to `ready`, so that a resume puts it in
+  // the queue again. `pr:` stays.
+  const live = new Set(sessions.filter((x) => x.role === "lead").map((x) => x.ticket));
+  for (const s of states)
+    if (s.kind === "work_order" && s.paused && !live.has(s.ticket) && LIVE_WORK.has(s.status))
+      actions.push({ type: "set_status", ticket: s.ticket, status: "ready", log: "paused: no live Lead" });
 
   // Places taken per group of clients: every live Lead, also one whose work order waits on its pull request (it still
   // works: CI failures and review comments). A Lead stopped on its account's limit while the board has another account
@@ -115,10 +139,10 @@ export function decide(input: Input): { actions: Action[]; waiting: Waiting[] } 
     else used.set(group, (used.get(group) ?? 0) + 1);
   }
 
-  // Work orders to start: the highest priority first, then the oldest.
+  // Work orders to start: the highest priority first, then the oldest. A paused one never starts and takes no place.
   const rank = (s: State) => input.priority?.(s.ticket) ?? Infinity;
   const candidates = states
-    .filter((s) => s.kind === "work_order" && s.status === "ready" && !leads.has(s.ticket))
+    .filter((s) => s.kind === "work_order" && s.status === "ready" && !s.paused && !leads.has(s.ticket))
     .sort((a, b) => (rank(a) === rank(b) ? 0 : rank(a) - rank(b)) || byAge(a, b));
   for (const s of candidates) {
     const hold = (reason: Reason, ids?: string[]) => waiting.push({ ticket: s.ticket, reason, ...(ids ? { ids } : {}) });

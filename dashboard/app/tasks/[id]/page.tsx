@@ -1,10 +1,10 @@
-// One task (RF11, RF12): breadcrumb, the line of its parent (a project or epic; a paused parent work order says so, and
-// the owner can resume or pause it there), title and what the user can do (approve the plan, Planejar an unplanned
-// task), the tracker link, its board, account and repo, the six-step timeline, then the work order page's tabs
+// One task (RF11, RF12; AC10, AC12): breadcrumb and its one ticket action (Pausar, Parar, Retomar, Planejar só este
+// ticket), title and what the user can do (approve the plan, Planejar an unplanned task), the tracker link, its board,
+// account and repo, the line of its plan (its label, and links to goal.md and plan.md), the six-step timeline, then the
+// work order page's tabs
 // (?tab): goal.md, plan.md, the Paper draft and the PR (links out), and its chats. From xl a document tab has the chat
 // panel on the right; below xl its composer stays at the bottom. Selecting text in the document or in a chat message
 // quotes it to the chat (?chat picks one when the task has several). An old work order link lands here.
-import { CornerDownRightIcon } from "lucide-react";
 import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -12,8 +12,8 @@ import { CitationLayer, CitationProvider, Composer } from "@/components/chat-cli
 import { agentOf, ChatThread } from "@/components/chat-thread";
 import { MarkdownDoc } from "@/components/markdown-doc";
 import { PlanTask } from "@/components/plan-task";
-import { SourceBadge, StatusIcon, StepDone, statusColor, trackerName } from "@/components/task-bits";
-import { AsksBlock, ParentButton, PlanButtons, VetoLine } from "@/components/work-order-actions";
+import { PlanChip, SourceBadge, StatusIcon, StepDone, statusColor, trackerName } from "@/components/task-bits";
+import { AsksBlock, PlanButtons, TicketAction, VetoLine } from "@/components/work-order-actions";
 import { mayWrite } from "@/lib/auth";
 import { listBoards } from "@/lib/boards";
 import { accountBars, chatsOfWorkOrder } from "@/lib/chat-view";
@@ -21,8 +21,8 @@ import { getChat, listChats } from "@/lib/chats";
 import { getI18n } from "@/lib/i18n/server";
 import { sectionsOf } from "@/lib/markdown";
 import { href, readQuery, readTab, taskHref, type SearchParams, type Tab } from "@/lib/query";
-import { canPlan, timeline } from "@/lib/task-view";
-import { askRole, getTask } from "@/lib/tasks";
+import { canPlan, rowAction, timeline } from "@/lib/task-view";
+import { askRole, getTask, planLabelText } from "@/lib/tasks";
 import { readLimits } from "@/lib/usage-limits";
 import { cn } from "@/lib/utils";
 
@@ -44,10 +44,9 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
   const [{ t, fmt }, hit, all, limits, boards, h] = await Promise.all([getI18n(), getTask(id), listChats(), readLimits(), listBoards(), headers()]);
   if (!hit) notFound();
   const owner = mayWrite(Object.fromEntries(h));
-  // `up`: the parent work order (a project of several tasks): paused or running, the owner resumes or pauses it here.
-  const { task, detail: d, parent: up } = hit;
+  const { task, detail: d } = hit;
   const w = d?.workOrder ?? null;
-  const tab = readTab(query.get("tab"), { project: false, hasPlan: !!d?.plan, hasGoal: !!d?.goal });
+  const tab = readTab(query.get("tab"), { hasPlan: !!d?.plan, hasGoal: !!d?.goal });
   const chats = chatsOfWorkOrder(all, [...new Set([task.id, ...(w ? [w.ticket] : [])])]);
   const stuck = chats.find((c) => c.blocked); // a session of this task at a Claude Code dialog
   const picked = chats.find((c) => c.id === query.get("chat")) ?? chats[0];
@@ -93,31 +92,31 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
     </nav>
   );
   const thread = (panel: boolean) => open && <ChatThread chat={open.chat} messages={open.messages} bar={bar} t={t} fmt={fmt} panel={panel} head={switcher} />;
-  // The line of the parent: its title (a link to the tracker when known); a paused parent says so.
-  const parent = task.parent && (
-    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-      <span className="flex h-6 max-w-full min-w-0 items-center gap-1.5 rounded-[12px] bg-muted px-2 text-xs leading-4 text-neutral-700">
-        <CornerDownRightIcon className="size-3 shrink-0 text-muted-foreground" />
-        <span className="truncate">
-          {t("tasks.detail.parent", { parent: "\u0000" })
-            .split("\u0000")
-            .flatMap((s, i) => [
-              i > 0 &&
-                (up?.workOrder.url ? (
-                  <a key="p" href={up.workOrder.url} target="_blank" rel="noreferrer" className="font-medium text-foreground underline underline-offset-2">
-                    {task.parent!.title ?? task.parent!.id}
-                  </a>
-                ) : (
-                  <span key="p" className="font-medium text-foreground">
-                    {task.parent!.title ?? task.parent!.id}
-                  </span>
-                )),
-              s,
-            ])}
-          {up?.paused && ` · ${t("workOrders.actions.paused")}`}
-        </span>
-      </span>
-      {owner && up && (up.paused || up.pausable) && <ParentButton id={up.workOrder.id} paused={up.paused} canEdit={owner} />}
+  const act = rowAction(task);
+  // The line of its plan: the plan record's title (or its own plan, or none yet), and its goal.md and plan.md.
+  const l = planLabelText(task.planLabel);
+  const planLine = (
+    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[13px] leading-5 text-muted-foreground">
+      <span>{t("tasks.detail.plan")}</span>
+      <PlanChip tone={l.tone} className="h-6">
+        {t(l.key, { plan: l.plan ?? "" })}
+      </PlanChip>
+      {d?.goal && (
+        <>
+          ·
+          <Link href={tabHref("goal")} prefetch={false} className="text-foreground underline underline-offset-2">
+            {t("tasks.detail.openGoal")}
+          </Link>
+        </>
+      )}
+      {d?.plan && (
+        <>
+          ·
+          <Link href={tabHref("plan")} prefetch={false} className="text-foreground underline underline-offset-2">
+            {t("tasks.detail.openPlan")}
+          </Link>
+        </>
+      )}
     </div>
   );
 
@@ -138,8 +137,7 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
                 ))}
                 <span className="font-mono text-[13px]">{task.id}</span>
               </nav>
-              {/* A project's own page: the owner resumes or pauses it here. */}
-              {parent ?? (owner && task.project && d && (d.paused || d.pausable) && <ParentButton id={d.workOrder.id} paused={d.paused} canEdit={owner} />)}
+              {act && w && <TicketAction id={w.id} action={act} pr={!!pr} canEdit={owner} />}
             </div>
             <div className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center md:gap-x-3">
               <h1 className="text-2xl leading-[30px] font-semibold tracking-[-0.02em] break-words md:text-[26px] md:leading-8">{task.title}</h1>
@@ -200,6 +198,7 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
                 </span>
               )}
             </div>
+            {planLine}
           </div>
           <ol className="flex min-w-0 items-start overflow-x-auto rounded-lg border px-4 py-3.5">
             {timeline(task.status).map((step, i, steps) => (

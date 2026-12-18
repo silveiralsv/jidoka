@@ -4,8 +4,8 @@ title: "Quotes: carrier line in the email"
 url: https://linear.app/example/issue/ACM-9703/quotes-carrier-line-in-the-email
 type: feature
 kind: work_order
-shape: child
-parent: ACM-9700
+plan: ACM-9700
+paused: none
 depends_on: ACM-9702
 score: none
 planner: planner-acm-9700

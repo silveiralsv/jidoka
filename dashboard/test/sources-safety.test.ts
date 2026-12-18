@@ -64,12 +64,13 @@ describe("states: the fields the work-order model reads", () => {
     expect(await readStates()).toEqual([]);
   });
 
-  // PLANO-SEM-PAI P1: `shape` and `parent` are no longer read (the fixtures still carry them, as an old Lead may write them).
+  // PLANO-SEM-PAI: `shape` and `parent` are no longer read; the fixtures are in the new format (P3: ACM-9700 is a plan
+  // record, its tickets have `plan: ACM-9700`).
   it("v2 fields: kind, depends_on, status, repo, plan; shape and parent are not read", async () => {
     const s = await byTicket();
-    expect(s["ACM-9700"]).toMatchObject({ kind: "work_order", plan: null, status: "running", repo: "/Users/dev/www/app-alfa" });
-    expect(s["ACM-9703"]).toMatchObject({ kind: "work_order", plan: null, dependsOn: ["ACM-9702"], status: "ready" });
-    expect(s["ACM-9710"]).toMatchObject({ kind: "work_order", plan: null, status: "waiting_approval", repo: "/Users/dev/www/app-beta" });
+    expect(s["ACM-9700"]).toMatchObject({ kind: "plan", plan: null, status: "", repo: "/Users/dev/www/app-alfa", closed: null });
+    expect(s["ACM-9703"]).toMatchObject({ kind: "work_order", plan: "ACM-9700", paused: null, dependsOn: ["ACM-9702"], status: "ready" });
+    expect(s["ACM-9710"]).toMatchObject({ kind: "work_order", plan: null, paused: null, status: "waiting_approval", repo: "/Users/dev/www/app-beta" });
     for (const t of ["ACM-9700", "ACM-9703", "ACM-9710"]) {
       expect("shape" in s[t], t).toBe(false);
       expect("parent" in s[t], t).toBe(false);
@@ -114,9 +115,10 @@ describe("AC31: the state file parser reads the state files", () => {
     const folders = readdirSync(ROOT, { withFileTypes: true }).filter((d) => d.isDirectory() && d.name !== "notes");
     expect(folders).toHaveLength(9);
     for (const d of folders) {
-      const s = parseState(readFileSync(join(ROOT, d.name, "state.md"), "utf8"), d.name) as unknown as { ticket: string; status: string };
+      const s = parseState(readFileSync(join(ROOT, d.name, "state.md"), "utf8"), d.name) as unknown as { ticket: string; status: string; kind?: string };
       expect(s.ticket).toBe(d.name);
-      expect(s.status).toBeTruthy();
+      // A plan record has no status (PLANO-SEM-PAI); every other state file has one.
+      expect(s.kind === "plan" || !!s.status, d.name).toBe(true);
     }
   });
 

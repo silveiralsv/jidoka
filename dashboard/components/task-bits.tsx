@@ -70,3 +70,45 @@ export function SourceBadge({ tracker, big = false }: { tracker: string; big?: b
 }
 
 export const trackerName = (tracker: string) => (tracker === "linear" ? "Linear" : tracker === "shortcut" ? "Shortcut" : tracker);
+
+// A tracker priority, as Linear draws it: urgent (1) an orange square with "!", high to low (2-4) three bars with 3 to
+// 1 of them dark, none three light bars.
+export function PriorityIcon({ priority }: { priority: number | null }) {
+  if (priority === 1)
+    return (
+      <svg aria-hidden width="14" height="14" viewBox="0 0 14 14" className="shrink-0">
+        <rect x="1" y="1" width="12" height="12" rx="3" fill="#EA580C" />
+        <path d="M7 4v3.6M7 9.6v.2" stroke="#FFFFFF" strokeWidth="1.6" strokeLinecap="round" />
+      </svg>
+    );
+  const dark = priority ? 5 - priority : 0;
+  return (
+    <svg aria-hidden width="14" height="14" viewBox="0 0 14 14" className="shrink-0">
+      {[0, 1, 2].map((i) => (
+        <rect key={i} x={2 + i * 4} y={9 - i * 3} width="2.5" height={3 + i * 3} rx="0.75" fill={i < dark ? "#404040" : "#D4D4D4"} />
+      ))}
+    </svg>
+  );
+}
+
+// The label of a task's plan (lib/work-orders.ts planLabelText): green with a check for an approved plan, amber with a
+// dot for a project without plan, gray for a closed one, dashed for none yet.
+export function PlanChip({ tone, children, className }: { tone: "ok" | "warn" | "muted" | "none"; children: React.ReactNode; className?: string }) {
+  return (
+    <span
+      className={cn(
+        "flex h-[22px] max-w-full min-w-0 items-center gap-1.5 rounded-sm px-2 text-xs leading-4 whitespace-nowrap",
+        tone === "ok" ? "bg-success/10 text-success" : tone === "warn" ? "bg-warning/10 text-[#B45309]" : tone === "muted" ? "bg-muted text-muted-foreground" : "border border-dashed text-muted-foreground",
+        className,
+      )}
+    >
+      {tone === "ok" && (
+        <svg aria-hidden viewBox="0 0 12 12" className="size-3 shrink-0">
+          <path d="M2.5 6.2l2.3 2.3 4.7-5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      )}
+      {tone === "warn" && <span className="size-1.5 shrink-0 rounded-full bg-warning" />}
+      <span className="truncate">{children}</span>
+    </span>
+  );
+}

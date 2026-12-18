@@ -4,8 +4,8 @@ title: "Billing: export the invoices as CSV"
 url: https://linear.app/example/issue/ACM-9710/billing-export-the-invoices-as-csv
 type: feature
 kind: work_order
-shape: single
-parent: none
+plan: none
+paused: none
 depends_on: none
 score: 6
 planner: planner-acm-9710

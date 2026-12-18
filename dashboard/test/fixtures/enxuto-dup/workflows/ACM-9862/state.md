@@ -4,8 +4,8 @@ title: "Quotes: carrier line B"
 url: https://linear.app/example/issue/ACM-9862
 type: feature
 kind: work_order
-shape: child
-parent: ACM-9860-b
+plan: ACM-9860
+paused: none
 depends_on: none
 repo: /Users/dev/www/app-gama
 pr: none

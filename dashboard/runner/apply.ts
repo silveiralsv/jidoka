@@ -2,6 +2,7 @@
 // start_lead goes worktree -> space -> state file -> session, so a failure before the session writes nothing, and a
 // failed session puts the work order back to `ready`.
 import { existsSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Account } from "../lib/accounts";
@@ -10,7 +11,7 @@ import { boardSpace, LEAD_TAB, readSpaces, reasonOf, spaceName, tabName, termina
 import { hc } from "../lib/sources/herdr";
 import type { Run } from "../lib/sources/run";
 import { stateByTicket, type State } from "../lib/sources/states";
-import type { updateState } from "../lib/state-write";
+import { stamp, type updateState } from "../lib/state-write";
 import { planRecordOf, repoOf, stackBase, type Action } from "./decide";
 import { leadPrompt } from "./prompts";
 
@@ -72,6 +73,8 @@ async function startLead(ticket: string, ctx: ApplyCtx) {
   // A ticket with a plan runs its plan record's plan.md; any other its own.
   const planFolder = planRecordOf(s, states)?.folder ?? s.folder;
   const stateFile = join(ctx.workflows, s.folder, "state.md");
+  // Paused before (the user's line or the Lead's note): the Lead continues from the Log and the worktree.
+  const pausedAt = [...(await readFile(stateFile, "utf8")).matchAll(/^- (\S+) paused\b/gm)].at(-1)?.[1];
 
   // Stacked on a dependency whose pull request is open: start from that pull request's branch.
   const on = stackBase(s, byTicket).map((d) => byTicket.get(d)!).find((d) => d.worktree);
@@ -117,6 +120,7 @@ async function startLead(ticket: string, ctx: ApplyCtx) {
         worktree: wt,
         postPrSkill: ctx.postPrSkill(client, repo),
         stack: on && base ? { ticket: on.ticket, branch: base, pr: on.pr } : undefined,
+        resume: pausedAt,
       }),
     });
   } catch (e) {
@@ -135,6 +139,12 @@ export async function apply(action: Action, ctx: ApplyCtx): Promise<void> {
     case "set_status": {
       const folder = stateByTicket(await ctx.readStates()).get(action.ticket)?.folder ?? action.ticket;
       return ctx.updateState(join(ctx.workflows, folder, "state.md"), { fields: { status: action.status }, log: action.log }, ctx.now);
+    }
+    case "send_pause": {
+      // The send first: when it fails nothing is written, and the next pass sends again.
+      await ctx.run(hc(), ["send", "--", action.address, "PAUSE"]);
+      const folder = stateByTicket(await ctx.readStates()).get(action.ticket)?.folder ?? action.ticket;
+      return ctx.updateState(join(ctx.workflows, folder, "state.md"), { fields: { pause_sent: stamp(ctx.now) }, log: `PAUSE sent to the Lead (${action.address})` }, ctx.now);
     }
     case "close_session":
       // Never --force.

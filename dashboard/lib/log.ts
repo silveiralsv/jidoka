@@ -8,7 +8,7 @@ import { workflowsRoot } from "./paths";
 import { period } from "./period";
 import { readStates, type State } from "./sources/states";
 import { parseTime } from "./state-parse";
-import { listWorkOrders, type WorkOrder } from "./work-orders";
+import { listWorkOrders } from "./work-orders";
 
 export const LOG_KINDS = ["all", "tasks", "scheduler", "you", "alerts"] as const;
 export type LogKind = (typeof LOG_KINDS)[number];
@@ -97,15 +97,12 @@ export function logRows({ states, runner, days, now, q = "", kind = "all", board
 }
 
 export async function getLog(query: { days: number; now: Date; q?: string; kind?: LogKind }): Promise<LogRow[]> {
-  const [states, runner, tree, all] = await Promise.all([readStates(), readRunnerLog(), listWorkOrders(), listBoards()]);
-  // A work order is on the board of its repo's account; a child with no repo, on its parent's.
+  const [states, runner, list, all] = await Promise.all([readStates(), readRunnerLog(), listWorkOrders(), listBoards()]);
+  // A work order is on the board of its repo's account.
   const boards = new Map<string, string>();
-  const walk = (list: WorkOrder[], parent?: string) =>
-    list.forEach((w) => {
-      const name = (w.client && boardOf(w.client, all)?.name) || parent;
-      if (name) boards.set(w.id, name);
-      walk(w.children, name);
-    });
-  walk(tree);
+  for (const w of list) {
+    const name = w.client && boardOf(w.client, all)?.name;
+    if (name) boards.set(w.id, name);
+  }
   return logRows({ states, runner, boards, ...query });
 }

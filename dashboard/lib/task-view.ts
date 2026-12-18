@@ -4,7 +4,7 @@
 import type { Wait } from "../runner/decide";
 import { href, taskHref, type LinkQuery } from "./query";
 import { TASK_STATUSES, type TaskStatus } from "./task-status";
-import type { Task } from "./tasks";
+import type { PlanLabel, Task } from "./tasks";
 import type { Need } from "./work-orders";
 
 export type LinePart =
@@ -41,34 +41,40 @@ export function secondLine(task: Task): LinePart[] {
   return out;
 }
 
-// The rows of the list: a task whose parent is a project of the list goes under that project's row, not in a group.
-export function nest(tasks: Task[]) {
-  const id = (s: string) => s.toUpperCase();
-  const projects = new Set(tasks.filter((t) => t.project).map((t) => id(t.id)));
-  const kids = new Map<string, Task[]>();
-  const tops: Task[] = [];
-  for (const t of tasks) {
-    const p = !t.project && t.parent ? id(t.parent.id) : null;
-    if (p && projects.has(p)) kids.set(p, [...(kids.get(p) ?? []), t]);
-    else tops.push(t);
-  }
-  return { tops, kidsOf: (t: Task) => kids.get(id(t.id)) ?? [] };
+export { displayKey, displayStatus, rowAction, type DisplayStatus, type RowAction } from "./task-status";
+
+// The plan chips: "all", one per plan id with its title and done/total (missing: no record), then "none" (own plan or
+// none yet). The plans' totals and none's add up to all's.
+export type PlanFilter = { id: string; title: string | null; total: number; done: number; missing: boolean };
+export function planFilters(tasks: Pick<Task, "planLabel" | "status">[]): PlanFilter[] {
+  const chip = (id: string, title: string | null, list: typeof tasks, missing = false): PlanFilter => ({ id, title, total: list.length, done: list.filter((t) => t.status === "done").length, missing });
+  const plans = Map.groupBy(
+    tasks.filter((t) => t.planLabel.kind === "plan"),
+    (t) => (t.planLabel as Extract<PlanLabel, { kind: "plan" }>).id,
+  );
+  return [
+    chip("all", null, tasks),
+    ...[...plans].map(([id, list]) => {
+      const label = list[0].planLabel as Extract<PlanLabel, { kind: "plan" }>;
+      return chip(id, label.title, list, label.state === "missing");
+    }),
+    chip("none", null, tasks.filter((t) => t.planLabel.kind !== "plan")),
+  ];
 }
 
-// A child under its project: what needs the user, what runs, what is in review, the queue, then done.
-export type ChildKind = "you" | "running" | "review" | "waiting" | "done";
-export const childKind = (t: Task): ChildKind =>
-  t.need ? "you" : t.status === "in_progress" ? "running" : t.status === "in_review" ? "review" : t.status === "done" ? "done" : "waiting";
-const KINDS: ChildKind[] = ["you", "running", "review", "waiting", "done"];
+// The tasks of a plan chip: "all", "none" (own plan or none yet) or a plan id.
+export const filterByPlan = <T extends Pick<Task, "planLabel">>(tasks: T[], id: string): T[] =>
+  id === "all" ? tasks : tasks.filter((t) => (id === "none" ? t.planLabel.kind !== "plan" : t.planLabel.kind === "plan" && t.planLabel.id === id));
 
-// The children a project row shows when open: the first `max` that are not done, in ChildKind order (list order within
-// a kind); `rest` is behind "show the others". `needs`: how many need the user (the project row is amber).
-export function projectKids(kids: Task[], max = 4) {
-  const at = (t: Task) => KINDS.indexOf(childKind(t)) * 10 - (childKind(t) === "waiting" ? TASK_STATUSES.indexOf(t.status) : 0); // in the queue: the planned ones first
-  const sorted = [...kids].sort((a, b) => at(a) - at(b));
-  const shown = sorted.filter((t) => childKind(t) !== "done").slice(0, max);
-  return { shown, rest: sorted.slice(shown.length), needs: kids.filter((t) => t.need !== null).length };
-}
+// The notice: each project whose plan has no record, and how many tickets wait for it.
+export const missingPlans = (tasks: Pick<Task, "planLabel">[]) =>
+  planFilters(tasks as Pick<Task, "planLabel" | "status">[])
+    .filter((f) => f.missing)
+    .map(({ id, title, total }) => ({ id, title, waiting: total }));
+
+// The list's order: the tracker's priority (1 first, none last), then the oldest first.
+export const byPriority = <T extends Pick<Task, "priority" | "updatedAt">>(tasks: T[]): T[] =>
+  tasks.toSorted((a, b) => (a.priority ?? Infinity) - (b.priority ?? Infinity) || (a.updatedAt?.getTime() ?? Infinity) - (b.updatedAt?.getTime() ?? Infinity));
 
 // The Status menu: the six counts and how many need the user.
 export function statusCounts(tasks: Task[]) {
@@ -101,7 +107,7 @@ export function needLink(task: Task, query: LinkQuery): { reason: Need["reason"]
 
 // The sidebar's boards: "all" first, then each board in the given order; `needs` puts the amber dot.
 export function boardCounts(tasks: Task[], boards: { id: string; name: string }[]) {
-  const of = (list: Task[]) => ({ count: nest(list).tops.length, needs: list.some((t) => t.need !== null) });
+  const of = (list: Task[]) => ({ count: list.length, needs: list.some((t) => t.need !== null) });
   return [{ id: "all", name: null as string | null, ...of(tasks) }, ...boards.map((b) => ({ id: b.id, name: b.name as string | null, ...of(tasks.filter((t) => t.board === b.id)) }))];
 }
 

@@ -1,14 +1,15 @@
 "use client";
-// The task page's actions on its work order: approve the plan or ask for changes, stop it in its veto window, pause and
-// resume a parent, and the "Precisa de você" block's answers. Each button calls its server action (app/actions.ts), is disabled
+// The task page's actions on its work order: approve the plan or ask for changes, stop it in its veto window, the one
+// button of a ticket (Pausar, Parar, Retomar, Planejar só este ticket), and the "Precisa de você" block's answers. Each button calls its server action (app/actions.ts), is disabled
 // while it sends, shows the lib error in its own words and refreshes the page after a success. `canEdit` false (a
 // visitor who may not write): every control is disabled with the "only the owner" line as its title, fields read only.
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { answerAskAction, approvePlanAction, pauseParentAction, requestChangesAction, resumeParentAction, stopPlanAction } from "@/app/actions";
+import { answerAskAction, approvePlanAction, pauseTicketsAction, planOnlyThisTicketAction, requestChangesAction, resumeTicketsAction, stopPlanAction } from "@/app/actions";
 import { call } from "@/components/chat-client";
 import { useI18n } from "@/components/i18n-provider";
 import { Button } from "@/components/ui/button";
+import type { RowAction } from "@/lib/task-view";
 import { cn } from "@/lib/utils";
 import type { OpenAsk } from "@/lib/tasks";
 
@@ -139,20 +140,26 @@ export function VetoLine({ id, label, canEdit }: { id: string; label: string; ca
   );
 }
 
-// "Pausar" (a parent ready or running) or "Retomar" (a paused parent).
-export function ParentButton({ id, paused, canEdit }: { id: string; paused: boolean; canEdit: boolean }) {
+// A list action's result as one: its first skip is the error.
+const one = (r: { ok: true; skipped: { reason: string }[] } | { error: string }): R => ("error" in r ? r : r.skipped.length ? { error: r.skipped[0].reason } : { ok: true });
+
+// The one button of a ticket (lib/task-view.ts rowAction) on its work order `id`. `pr`: Parar leaves its pull request
+// open, and the button says so.
+export function TicketAction({ id, action, pr = false, canEdit, className }: { id: string; action: RowAction; pr?: boolean; canEdit: boolean; className?: string }) {
   const { t } = useI18n();
   const s = useSend();
+  const send = () =>
+    action === "resume" ? resumeTicketsAction({ ids: [id] }).then(one) : action === "plan_only" ? planOnlyThisTicketAction({ id }) : pauseTicketsAction({ ids: [id] }).then(one);
   return (
-    <div className="flex flex-col gap-1 md:items-end">
+    <div className={cn("flex flex-col gap-1 md:items-end", className)}>
       <Button
-        variant="outline"
+        variant={action === "plan_only" ? "default" : "outline"}
         disabled={s.pending || !canEdit}
-        title={canEdit ? undefined : t("workOrders.actions.error.forbidden")}
-        onClick={() => s.run(() => (paused ? resumeParentAction({ id }) : pauseParentAction({ id })))}
-        className="h-[34px] w-fit rounded-md px-3.5"
+        title={canEdit ? (action === "stop" && pr ? t("tasks.action.stopPr") : undefined) : t("workOrders.actions.error.forbidden")}
+        onClick={() => s.run(send)}
+        className="h-[30px] w-fit rounded-md px-3 text-[13px]"
       >
-        {s.pending ? t("workOrders.actions.sending") : t(paused ? "workOrders.actions.resume" : "workOrders.actions.pause")}
+        {s.pending ? t("workOrders.actions.sending") : t(`tasks.action.${action}`)}
       </Button>
       <Note error={s.error} />
     </div>

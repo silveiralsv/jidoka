@@ -73,7 +73,8 @@
       "clear": "Limpar filtros",
       "shown": "{n} de {total} tasks",
       "grouped": "Agrupado por status",
-      "countIn": "Contagem em {source}"
+      "countIn": "Contagem em {source}",
+      "byPriority": "por prioridade"
     },
     "columns": {
       "id": "ID",
@@ -81,7 +82,12 @@
       "source": "Fonte",
       "board": "Board",
       "account": "Conta",
-      "updated": "Atualizado"
+      "updated": "Atualizado",
+      "priority": "Prioridade",
+      "ticket": "Ticket",
+      "title": "Título",
+      "plan": "Plano",
+      "status": "Status"
     },
     "needs": {
       "one": "1 precisa de você",
@@ -119,7 +125,8 @@
       },
       "parent_on_hold": "aprovado · o projeto está em pausa",
       "parent_not_approved": "espera o plano do projeto",
-      "no_repo": "Sem repositório: o plano ainda não escolheu um."
+      "no_repo": "Sem repositório: o plano ainda não escolheu um.",
+      "project_without_plan": "o projeto não tem plano"
     },
     "repo": {
       "title": "Em qual repo?",
@@ -145,32 +152,66 @@
       "repo": "Repo",
       "pr": "PR #{number}",
       "notFound": "Esta task não está em nenhum board.",
-      "unplanned": "Ainda sem plano. Planejar abre um Planner para esta task."
+      "unplanned": "Ainda sem plano. Planejar abre um Planner para esta task.",
+      "plan": "Plano:",
+      "openGoal": "abrir goal",
+      "openPlan": "abrir plano"
     },
     "timeline": {
       "waits": "espera você"
     },
-    "project": {
-      "tickets": {
-        "one": "1 ticket",
-        "other": "{n} tickets"
+    "display": {
+      "inQueue": "na fila",
+      "paused": "pausado",
+      "project_without_plan": "projeto sem plano"
+    },
+    "priority": {
+      "1": "Urgente",
+      "2": "Alta",
+      "3": "Média",
+      "4": "Baixa",
+      "none": "Sem prioridade"
+    },
+    "plans": {
+      "label": "Plano",
+      "all": "Todos",
+      "none": "Sem projeto",
+      "missing": "Projeto sem plano"
+    },
+    "planLabel": {
+      "ok": "{plan} · aprovado",
+      "ended": "{plan} · encerrado",
+      "missing": "{plan} · sem plano",
+      "own": "plano próprio · aprovado",
+      "none": "sem plano"
+    },
+    "missing": {
+      "title": {
+        "one": "1 projeto sem plano:",
+        "other": "{n} projetos sem plano:"
       },
-      "progress": "{done} de {total} prontos",
-      "active": {
-        "one": "1 rodando",
-        "other": "{n} rodando"
+      "waiting": {
+        "one": "1 ticket esperando",
+        "other": "{n} tickets esperando"
       },
-      "waiting": "{n} na fila",
-      "done": "{n} prontos",
-      "paused": "Pausado",
-      "kidsNeed": {
-        "one": "1 filho precisa de você",
-        "other": "{n} filhos precisam de você"
-      },
-      "more": "Mostrar os outros {n}",
-      "less": "Mostrar menos",
-      "open": "Abrir plano e linha de chegada do projeto",
-      "queue": "Na fila"
+      "skill": "Registre o plano com a skill {skill}."
+    },
+    "action": {
+      "pause": "Pausar",
+      "stop": "Parar",
+      "resume": "Retomar",
+      "plan_only": "Planejar só este ticket",
+      "stopPr": "A PR fica aberta, e ninguém a acompanha até você retomar."
+    },
+    "bar": {
+      "pause": "Pausar",
+      "stop": "Parar",
+      "resume": "Retomar",
+      "plan": "Planejar",
+      "skipped": {
+        "one": "1 não mudou",
+        "other": "{n} não mudaram"
+      }
     }
   },
   "workOrders": {
@@ -188,7 +229,6 @@
         "other": "{n} precisam de você"
       }
     },
-    "project": "Projeto",
     "ticket": "Ticket",
     "ticketsOf": "{done} de {total} tickets",
     "pr": "PR #{n}",
@@ -237,10 +277,13 @@
         "empty": "Escreva algo antes.",
         "too_long": "Longo demais: no máximo 2000 caracteres.",
         "stale": "Esta pergunta já foi respondida.",
-        "not_paused": "Este projeto não está mais em pausa.",
-        "not_allowed": "Este projeto não pode ser pausado agora.",
+        "not_paused": "Este ticket não está mais pausado.",
+        "not_allowed": "Este ticket não pode ser pausado agora.",
         "write_failed": "Não deu para gravar o state.md. Tente de novo.",
-        "network": "Sem conexão com o dashboard. Tente de novo."
+        "network": "Sem conexão com o dashboard. Tente de novo.",
+        "bad_input": "Escolha pelo menos um ticket.",
+        "unknown_account": "A conta deste ticket não existe mais.",
+        "unknown_repo": "Este ticket não tem repo para planejar."
       }
     },
     "asks": {
@@ -842,18 +885,6 @@
       "selected": {
         "one": "1 selecionado",
         "other": "{n} selecionados"
-      },
-      "plans": {
-        "one": "1 ganha plano",
-        "other": "{n} ganham plano"
-      },
-      "joins": {
-        "one": "1 entra em {parent}",
-        "other": "{n} entram em {parent}"
-      },
-      "joinsMany": {
-        "one": "1 entra em um pai já planejado",
-        "other": "{n} entram em pais já planejados"
       },
       "account": "na conta {account}",
       "accounts": "em {n} contas",

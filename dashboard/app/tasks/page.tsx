@@ -1,12 +1,14 @@
-// Tasks (RF1-RF5, RF9; AC6, AC7, AC11): every task assigned to the user in the trackers of each board, and every work
-// order, grouped by the six statuses (native <details>: Done folded). The filters live in the URL: the Status menu and
-// the "Só o que precisa de você" shortcut (?status, ?needs), the source chips (?source), the board in the sidebar
-// (?board); every filter is a link, no client state. A row that needs the user is amber, says why and has its one
-// action; a Backlog or Todo row has Planejar, and the owner can check several and plan them from the bar
-// (components/plan-many.tsx), each on its board's account with the most weekly limit left. A ticket that is not
+// Tasks (RF1-RF5, RF9, RF10; AC6, AC7, AC11, AC13): every task assigned to the user in the trackers of each board, and
+// every work order, in one flat table by priority, then age. The filters live in the URL: the Status menu and the "Só o
+// que precisa de você" shortcut (?status, ?needs), the source chips (?source), the plan chips (?planId), the board in
+// the sidebar (?board); every filter is a link, no client state. Each row has its plan's label and one action
+// (lib/task-view.ts rowAction: Pausar, Parar, Retomar, Planejar só este ticket), Planejar for a Backlog or Todo task, else
+// what the user must do; the owner can check several and pause, stop, resume or plan them from the bar
+// (components/plan-many.tsx), each plan on its board's account with the most weekly limit left. A project whose plan
+// has no record is a notice above the table: its plan is registered from outside jidoka (the register-plan skill). A ticket that is not
 // assigned to the user is planned from its link (?plan=<url> opens the bar). Below md the statuses are chips and the
 // board is a menu next to the title. A task with a scheduler alarm needs the user too: its line says what stopped.
-import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
+import { ChevronDownIcon, CircleDashedIcon, CirclePauseIcon, TriangleAlertIcon } from "lucide-react";
 import { headers } from "next/headers";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -14,8 +16,8 @@ import { PlanBar } from "@/components/plan-bar";
 import { PickRow, PlanMany, type PlanPick } from "@/components/plan-many";
 import { PlanTask } from "@/components/plan-task";
 import { ScrollRow } from "@/components/query-controls";
-import { ParentButton } from "@/components/work-order-actions";
-import { SourceBadge, StatusIcon, trackerName } from "@/components/task-bits";
+import { TicketAction } from "@/components/work-order-actions";
+import { PlanChip, PriorityIcon, SourceBadge, StatusIcon, trackerName } from "@/components/task-bits";
 import { readAlarms } from "@/lib/alarms";
 import { mayWrite } from "@/lib/auth";
 import { listBoards, pickAccount } from "@/lib/boards";
@@ -24,8 +26,23 @@ import { getI18n } from "@/lib/i18n/server";
 import { EFFORTS } from "@/lib/intake";
 import { boardHref, href, readQuery, taskHref, type SearchParams } from "@/lib/query";
 import { TASK_STATUSES, type TaskStatus } from "@/lib/task-status";
-import { canPlan, childKind, needLink, nest, projectKids, secondLine, statusCounts, toggleSource, toggleStatus, visibleGroups, type ChildKind, type LinePart } from "@/lib/task-view";
-import { groupTasks, listTasks, type Task } from "@/lib/tasks";
+import {
+  byPriority,
+  canPlan,
+  displayKey,
+  displayStatus,
+  filterByPlan,
+  missingPlans,
+  needLink,
+  planFilters,
+  rowAction,
+  secondLine,
+  statusCounts,
+  toggleSource,
+  toggleStatus,
+  type LinePart,
+} from "@/lib/task-view";
+import { listTasks, planLabelText, type Task } from "@/lib/tasks";
 import { fiveHourUsedOf, readLimits, weekUsedOf } from "@/lib/usage-limits";
 import { cn } from "@/lib/utils";
 
@@ -39,10 +56,6 @@ const Box = ({ on }: { on: boolean }) => (
   <span className={cn("flex size-4 shrink-0 items-center justify-center rounded-[4px] border", on ? "border-primary bg-primary text-primary-foreground" : "border-ring")}>{on && CHECK}</span>
 );
 const AMBER = "text-[#B45309]";
-const AMBER_ROW = "relative bg-warning/7 before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:bg-warning";
-const NEED_LINK = "flex h-8 items-center rounded-sm border border-foreground bg-background px-3 text-[13px] leading-4 font-medium whitespace-nowrap hover:bg-muted md:h-[30px]";
-// A child under its project: a child in the queue (its plan is the project's) has Todo's icon.
-const KID_ICON: Record<ChildKind, TaskStatus> = { you: "in_progress", running: "in_progress", review: "in_review", waiting: "todo", done: "done" };
 
 export default async function TasksPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const query = readQuery(await searchParams);
@@ -66,16 +79,15 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   const board = boards.find((b) => b.id === query.board);
   const boardLabel = board?.name ?? t("boards.all");
   const sources = new Map(scoped.sources.map((s) => [s.id, s]));
-  // A project is one row and one count; its children are under it. It needs the user when it or a child does.
-  const { counts } = statusCounts(nest(scoped.tasks).tops);
-  const { needs } = statusCounts(scoped.tasks);
-  const { tops, kidsOf } = nest(shown.tasks);
-  const asks = (task: Task) => task.need !== null || kidsOf(task).some((k) => k.need !== null);
-  const groups = visibleGroups(groupTasks(tops), query)
-    .filter((g) => g.tasks.length || query.statuses.includes(g.status))
-    .map((g) => ({ ...g, needs: g.tasks.filter(asks).length }));
-  const filtered = query.statuses.length > 0 || query.sources.length > 0 || query.needs;
-  const link = (q: Partial<typeof query>) => href("/tasks", { ...query, ...q });
+  const { counts, needs } = statusCounts(scoped.tasks);
+  // The plan chips and the notice count the board's tasks of the chosen sources; the table is the filtered list of the
+  // chosen plan, by priority.
+  const planId = query.get("planId") || "all";
+  const chips = planFilters(scoped.tasks);
+  const missing = missingPlans(scoped.tasks);
+  const rows = byPriority(filterByPlan(shown.tasks, planId));
+  const filtered = query.statuses.length > 0 || query.sources.length > 0 || query.needs || planId !== "all";
+  const link = (q: Partial<typeof query>, plan: string = planId) => href("/tasks", { ...query, ...q }, { planId: plan === "all" ? null : plan });
   const plan = query.get("plan");
   // The Planejar bar's accounts: each with its repos and its board's (default and remembered ones). An org board's
   // account has none: its Planner picks the repo.
@@ -84,9 +96,15 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
     const repos = b?.home ? [] : [...new Set([...a.repos.map((r) => r.path), ...(b ? [...b.defaultRepos, ...Object.values(b.repos)] : [])])];
     return { name: a.name, repos, week: used(a.name), workspace: a.linear.workspace, org: !!b?.home };
   });
+  // The rows the bar takes: a task to plan, and a ticket to pause, stop or resume.
   const picks: PlanPick[] = owner
-    ? shown.tasks.filter(canPlan).map((task) => ({ key: `task:${task.id}`, account: "", kind: "task" as const, joins: null, ticket: task.id, board: task.board }))
+    ? rows.flatMap((task) => {
+        const act = rowAction(task);
+        const pick = { key: `task:${task.id}`, account: "", kind: "task" as const, ticket: task.id, board: task.board };
+        return canPlan(task) ? [pick] : act && act !== "plan_only" && task.workOrder ? [{ ...pick, act, workOrder: task.workOrder }] : [];
+      })
     : [];
+  const picked = new Set(picks.map((p) => p.key));
 
   const plural = (key: string, n: number) => t(`${key}.${n === 1 ? "one" : "other"}`, { n });
   const summary = (
@@ -136,188 +154,56 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
     }
   };
 
-  const needText = (task: Task) => needWords(task.need!, task);
-  const needAction = (task: Task) => {
-    const action = needLink(task, query);
-    return (
-      action && (
-        <Link href={action.href} prefetch={false} className={NEED_LINK}>
-          {t(`tasks.needAction.${action.reason}`)}
-        </Link>
-      )
-    );
+  // The plan of a row, as a chip.
+  const planChip = (task: Task) => {
+    const l = planLabelText(task.planLabel);
+    return <PlanChip tone={l.tone}>{t(l.key, { plan: l.plan ?? "" })}</PlanChip>;
   };
-  const updated = (task: Task) => (
-    <time dateTime={task.updatedAt?.toISOString()} title={task.updatedAt ? fmt.exact(task.updatedAt) : undefined} className="w-[72px] shrink-0 pl-2 text-right text-xs leading-4 whitespace-nowrap text-muted-foreground">
-      {fmt.ago(task.updatedAt)}
-    </time>
-  );
-
-  // A child of a project: one short line. Its parent is the row above, and its plan is the project's.
-  const kid = (task: Task) => {
-    const kind = childKind(task);
-    const parts = secondLine(task).filter((p) => p.kind !== "parent" && p.kind !== "noParent" && p.kind !== "score");
-    const action = needAction(task);
+  // The Status column: paused, queued and a project without plan have marks of their own; any other task its status.
+  const statusCell = (task: Task) => {
+    const s = displayStatus(task);
+    const icon =
+      s === "paused" ? (
+        <CirclePauseIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+      ) : s === "project_without_plan" ? (
+        <CircleDashedIcon aria-hidden className={cn("size-3.5 shrink-0", AMBER)} />
+      ) : (
+        <StatusIcon status={(TASK_STATUSES as readonly string[]).includes(s) ? (s as TaskStatus) : "todo"} />
+      );
+    const text = t(displayKey(s));
     return (
-      <div key={task.id} className={cn("flex min-h-11 items-center border-t bg-muted/40 py-2 pr-2 pl-3 md:py-0 md:pl-10", task.need && AMBER_ROW)}>
-        <span className="flex w-7 shrink-0">
-          <StatusIcon status={KID_ICON[kind]} />
-        </span>
-        <span className="hidden w-[84px] shrink-0 truncate font-mono text-[13px] leading-4 text-muted-foreground md:block">{task.id}</span>
-        <span className="flex min-w-0 grow basis-0 flex-col gap-x-2.5 pr-3 md:flex-row md:items-center md:pr-4">
-          <Link href={href(taskHref(task.id), query)} prefetch={false} className={cn("truncate text-[13px] leading-5 font-medium hover:underline", kind === "done" && "text-muted-foreground")}>
-            {task.title}
-          </Link>
-          <span className="min-w-0 truncate text-xs leading-4 text-muted-foreground">
-            {parts.length
-              ? parts.map((p, i) => (
-                  <span key={i}>
-                    {i > 0 && " · "}
-                    {part(p, task)}
-                  </span>
-                ))
-              : kind === "waiting" && t("tasks.project.queue")}
-          </span>
-        </span>
-        <span className={cn("hidden w-[104px] shrink-0 truncate font-mono text-xs leading-4 md:block", task.account ? "text-foreground" : "text-ring")}>{task.account ?? "—"}</span>
-        <span className={cn("shrink-0 justify-end md:flex md:w-[150px] md:pr-4", action ? "flex" : "hidden")}>{action}</span>
-        {updated(task)}
-      </div>
-    );
-  };
-
-  // A project (a parent work order): one row with its plan's state and its children's progress; open, its first
-  // children that are not done, the others behind a second fold. It opens by itself when a child needs the user.
-  const project = (task: Task) => {
-    const p = task.project!;
-    const { shown: first, rest, needs: n } = projectKids(kidsOf(task));
-    const restDone = rest.filter((k) => k.status === "done").length;
-    const action = needAction(task);
-    const open = href(taskHref(task.id), query);
-    const source = task.source ? sources.get(task.source) : undefined;
-    const tracker = task.source?.split(":")[0] ?? null;
-    const line: ReactNode[] = [
-      task.need && (
-        <span key="need" className={cn("font-medium", AMBER)}>
-          {needText(task)}
-        </span>
-      ),
-      n > 0 && (
-        <span key="kids" className={cn("font-medium", AMBER)}>
-          {plural("tasks.project.kidsNeed", n)}
-        </span>
-      ),
-      p.paused && (
-        <span key="paused" className="font-medium text-neutral-700">
-          {t("tasks.project.paused")}
-        </span>
-      ),
-      p.total > 0 && t("tasks.project.progress", { done: p.done, total: p.total }),
-      p.active > 0 && plural("tasks.project.active", p.active),
-      p.waiting > 0 && t("tasks.project.waiting", { n: p.waiting }),
-    ].filter(Boolean);
-    const plan = (
-      <Link href={href(taskHref(task.id), query, { tab: "plan" })} prefetch={false} className="ml-auto text-foreground underline underline-offset-2">
-        {t("tasks.project.open")}
-      </Link>
-    );
-    const foot = "flex min-h-9 items-center gap-2.5 border-t bg-muted/40 py-2 pr-4 pl-3 text-xs leading-4 text-muted-foreground md:pl-10";
-    return (
-      <details key={task.id} open={n > 0} className="group/p flex min-w-0 flex-col border-t">
-        <summary className={cn("flex min-h-16 cursor-pointer list-none items-center py-2 pr-2 pl-3 hover:bg-muted/50 md:py-0 [&::-webkit-details-marker]:hidden", (task.need || n > 0) && AMBER_ROW)}>
-          <span className="flex w-7 shrink-0">
-            <ChevronRightIcon className="size-4 transition-transform group-open/p:rotate-90" />
-          </span>
-          <span className="hidden w-[84px] shrink-0 md:flex">
-            <span className="rounded-[4px] bg-primary px-[7px] font-mono text-[11px] leading-5 font-medium text-primary-foreground">{t("workOrders.project")}</span>
-          </span>
-          <span className="flex min-w-0 grow basis-0 flex-col gap-0.5 pr-3 md:pr-4">
-            <span className="flex min-w-0 items-center gap-2">
-              <Link href={open} prefetch={false} className={cn("truncate text-[15px] leading-5 font-semibold hover:underline md:text-sm", task.status === "done" && "text-muted-foreground")}>
-                {task.title}
-              </Link>
-              {p.total > 0 && <span className="shrink-0 font-mono text-xs leading-4 text-muted-foreground">{plural("tasks.project.tickets", p.total)}</span>}
-            </span>
-            <span className="flex min-w-0 items-center gap-2.5 text-xs leading-4 text-muted-foreground">
-              {p.total > 0 && (
-                <span className="hidden h-1 w-40 shrink-0 overflow-hidden rounded-full bg-border md:block">
-                  <span className="block h-full rounded-full bg-[#2563EB]" style={{ width: `${(100 * p.done) / p.total}%` }} />
-                </span>
-              )}
-              <span className="truncate">
-                {line.map((x, i) => (
-                  <span key={i}>
-                    {i > 0 && " · "}
-                    {x}
-                  </span>
-                ))}
-              </span>
-            </span>
-          </span>
-          <span className="hidden w-[128px] shrink-0 items-center gap-1.5 text-xs leading-4 text-neutral-700 md:flex">
-            {tracker ? (
-              <>
-                <SourceBadge tracker={tracker} />
-                <span className="truncate">{source?.workspace ?? trackerName(tracker)}</span>
-              </>
-            ) : (
-              <span className="text-ring">—</span>
-            )}
-          </span>
-          <span className="hidden w-[72px] shrink-0 truncate text-xs leading-4 text-neutral-700 md:block">{(task.board && names[task.board]) ?? "—"}</span>
-          <span className={cn("hidden w-[104px] shrink-0 truncate font-mono text-xs leading-4 md:block", task.account ? "text-foreground" : "text-ring")}>{task.account ?? "—"}</span>
-          <span className="flex shrink-0 justify-end md:w-[150px] md:pr-4">
-            {action ?? (owner && task.workOrder && (p.paused || p.pausable) && <ParentButton id={task.workOrder} paused={p.paused} canEdit={owner} />)}
-          </span>
-          <span className="hidden md:flex">{updated(task)}</span>
-        </summary>
-        {first.map(kid)}
-        {rest.length > 0 ? (
-          <details className="group/r flex min-w-0 flex-col">
-            <summary className={cn(foot, "cursor-pointer list-none [&::-webkit-details-marker]:hidden")}>
-              <span className="font-medium text-foreground underline underline-offset-2 group-open/r:hidden">{t("tasks.project.more", { n: rest.length })}</span>
-              <span className="hidden font-medium text-foreground underline underline-offset-2 group-open/r:inline">{t("tasks.project.less")}</span>
-              <span className="hidden md:inline">
-                {[restDone > 0 && t("tasks.project.done", { n: restDone }), rest.length > restDone && t("tasks.project.waiting", { n: rest.length - restDone })].filter(Boolean).join(" · ")}
-              </span>
-              {plan}
-            </summary>
-            {rest.map(kid)}
-          </details>
-        ) : (
-          <div className={foot}>{plan}</div>
-        )}
-      </details>
+      <span className={cn("flex min-w-0 items-center gap-2 text-[13px] leading-4", s === "paused" && "text-muted-foreground")}>
+        {icon}
+        <span className="truncate">{text}</span>
+      </span>
     );
   };
 
   const row = (task: Task) => {
-    if (task.project) return project(task);
     const parts = secondLine(task);
-    const action = needLink(task, query);
-    const source = task.source ? sources.get(task.source) : undefined;
-    const tracker = task.source?.split(":")[0] ?? null;
+    const need = needLink(task, query);
+    const act = rowAction(task);
     const open = href(taskHref(task.id), query);
+    const pr = task.second.kind === "work_order" && task.second.pr !== null;
     return (
       <PickRow
         key={task.id}
         canEdit={owner}
-        pick={canPlan(task) ? `task:${task.id}` : null}
+        pick={picked.has(`task:${task.id}`) ? `task:${task.id}` : null}
         href={open}
         inset={owner ? "pl-7" : ""}
         className={cn("md:h-14 md:pr-2 md:pl-3", task.need && "relative bg-warning/7 before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:bg-warning")}
         lead={
           <>
-            <span className="min-w-0 shrink-0 truncate font-mono text-xs leading-4 text-muted-foreground md:w-[84px] md:text-[13px]">{task.id}</span>
-            {/* Below md the source, board and account sit on the first line; from md they are columns. */}
-            <span className="flex min-w-0 items-center gap-1.5 truncate pl-2 text-xs leading-4 text-muted-foreground md:hidden">
-              {tracker && <SourceBadge tracker={tracker} />}
-              <span className="truncate">{[source?.workspace ?? (task.board && names[task.board]), task.account].filter(Boolean).join(" · ")}</span>
+            <span className="flex shrink-0 items-center gap-1.5 text-[13px] leading-4 md:w-[104px]">
+              <PriorityIcon priority={task.priority} />
+              <span className="max-md:sr-only">{t(`tasks.priority.${task.priority ?? "none"}`)}</span>
             </span>
+            <span className="min-w-0 shrink-0 truncate pl-2 font-mono text-xs leading-4 text-muted-foreground md:w-[96px] md:pl-0 md:text-[13px]">{task.id}</span>
             <time
               dateTime={task.updatedAt?.toISOString()}
               title={task.updatedAt ? fmt.exact(task.updatedAt) : undefined}
-              className="ml-auto shrink-0 pl-2 text-xs leading-4 whitespace-nowrap text-muted-foreground md:order-last md:ml-0 md:w-[72px] md:text-right"
+              className="ml-auto shrink-0 pl-2 text-xs leading-4 whitespace-nowrap text-muted-foreground md:hidden"
             >
               {fmt.ago(task.updatedAt)}
             </time>
@@ -342,31 +228,23 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
         }
         cols={
           <>
-            <span className="hidden w-[128px] shrink-0 items-center gap-1.5 text-xs leading-4 text-neutral-700 md:flex">
-              {tracker ? (
-                <>
-                  <SourceBadge tracker={tracker} />
-                  <span className="truncate">{source?.workspace ?? trackerName(tracker)}</span>
-                </>
-              ) : (
-                <span className="text-ring">—</span>
-              )}
-            </span>
-            <span className="hidden w-[72px] shrink-0 truncate text-xs leading-4 text-neutral-700 md:block">{(task.board && names[task.board]) ?? "—"}</span>
-            <span className={cn("hidden w-[104px] shrink-0 truncate font-mono text-xs leading-4 md:block", task.account ? "text-foreground" : "text-ring")}>{task.account ?? "—"}</span>
+            <span className="flex min-w-0 pt-1 pl-7 md:w-[220px] md:shrink-0 md:pt-0 md:pl-0 md:pr-4">{planChip(task)}</span>
+            <span className="flex min-w-0 pt-1 pl-7 md:w-[168px] md:shrink-0 md:pt-0 md:pl-0">{statusCell(task)}</span>
           </>
         }
         action={
-          canPlan(task) ? (
+          act && task.workOrder ? (
+            <TicketAction id={task.workOrder} action={act} pr={pr} canEdit={owner} className="md:pr-4" />
+          ) : canPlan(task) ? (
             <PlanTask id={task.id} canEdit={owner} strong={task.status === "todo"} className="md:pr-4" />
-          ) : action ? (
+          ) : need ? (
             <span className="md:pr-4">
               <Link
-                href={action.href}
+                href={need.href}
                 prefetch={false}
                 className="flex h-8 items-center rounded-sm border border-foreground bg-background px-3 text-[13px] leading-4 font-medium whitespace-nowrap hover:bg-muted md:h-[30px]"
               >
-                {t(`tasks.needAction.${action.reason}`)}
+                {t(`tasks.needAction.${need.reason}`)}
               </Link>
             </span>
           ) : null
@@ -550,8 +428,57 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
               {t("tasks.planLink")}
             </label>
           )}
-          <span className="text-[13px] leading-4 whitespace-nowrap text-muted-foreground">{t("tasks.filters.grouped")}</span>
+          <span className="text-[13px] leading-4 whitespace-nowrap text-muted-foreground">{t("tasks.filters.byPriority")}</span>
         </div>
+        {/* The plan chips: all, one per plan with done/total (amber: no plan record), and no project. */}
+        {chips.length > 2 && (
+          <ScrollRow label={t("tasks.plans.label")} className="-mx-5 items-center gap-2 px-5 md:mx-0 md:flex-wrap md:px-0">
+            <span className="shrink-0 pr-0.5 text-[13px] leading-4 text-muted-foreground">{t("tasks.plans.label")}</span>
+            {chips.map((c) => {
+              const on = planId === c.id;
+              const name = c.id === "all" ? t("tasks.plans.all") : c.id === "none" ? t("tasks.plans.none") : (c.title ?? c.id);
+              const plan = c.id !== "all" && c.id !== "none";
+              return (
+                <Link
+                  key={c.id}
+                  href={link({}, c.id)}
+                  prefetch={false}
+                  aria-current={on ? "true" : undefined}
+                  title={c.missing ? t("tasks.plans.missing") : undefined}
+                  className={cn(
+                    "flex h-8 shrink-0 items-center gap-2 rounded-sm border bg-background px-3 text-[13px] leading-4 whitespace-nowrap hover:bg-muted",
+                    c.missing && "border-warning/60 bg-warning/8 text-[#B45309] hover:bg-warning/15",
+                    on && "border-primary bg-primary text-primary-foreground hover:bg-primary",
+                  )}
+                >
+                  {c.missing && <TriangleAlertIcon aria-hidden className="size-3.5 shrink-0" />}
+                  <span className="max-w-[200px] truncate">{name}</span>
+                  {plan && !c.missing && c.total > 0 && (
+                    <span aria-hidden className="hidden h-1 w-12 overflow-hidden rounded-full bg-border md:block">
+                      <span className="block h-full rounded-full bg-success" style={{ width: `${(100 * c.done) / c.total}%` }} />
+                    </span>
+                  )}
+                  <span className={cn("font-mono text-xs", on ? "text-primary-foreground/70" : "text-muted-foreground", c.missing && !on && "text-[#B45309]")}>
+                    {plan ? `${c.done}/${c.total}` : c.total}
+                  </span>
+                </Link>
+              );
+            })}
+          </ScrollRow>
+        )}
+        {/* A project whose plan has no record: its tickets wait; the plan is registered from outside jidoka. */}
+        {missing.length > 0 && (
+          <p role="status" className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border-l-[3px] border-warning bg-warning/8 px-3.5 py-2.5 text-[13px] leading-5">
+            <TriangleAlertIcon aria-hidden className={cn("size-4 shrink-0", AMBER)} />
+            <span className={cn("font-semibold", AMBER)}>{plural("tasks.missing.title", missing.length)}</span>
+            <span className={AMBER}>{missing.map((m) => `${m.title ?? m.id} · ${plural("tasks.missing.waiting", m.waiting)}`).join(" · ")}</span>
+            <span className="text-muted-foreground">
+              {t("tasks.missing.skill", { skill: "\u0000" })
+                .split("\u0000")
+                .flatMap((x, i) => [i > 0 && <code key={i} className="font-mono text-xs text-foreground">register-plan</code>, x])}
+            </span>
+          </p>
+        )}
         {scoped.errors.map((e) => {
           const s = sources.get(e.source);
           return (
@@ -561,36 +488,18 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
           );
         })}
       </div>
-      {groups.length ? (
+      {rows.length ? (
         <PlanMany picks={picks} canEdit={owner} query={{ days: query.days, statuses: query.statuses, sources: query.sources, board: query.board, needs: query.needs }} accounts={accounts} boards={names}>
-          <div className="flex min-w-0 flex-col gap-[18px] md:gap-5">
-            <div className={cn("hidden h-6 shrink-0 items-center border-b pr-2 pl-3 text-xs leading-4 text-muted-foreground md:flex", owner && "pl-10")}>
-              <span className="w-[84px] shrink-0">{t("tasks.columns.id")}</span>
-              <span className="grow">{t("tasks.columns.task")}</span>
-              <span className="w-[128px] shrink-0">{t("tasks.columns.source")}</span>
-              <span className="w-[72px] shrink-0">{t("tasks.columns.board")}</span>
-              <span className="w-[104px] shrink-0">{t("tasks.columns.account")}</span>
+          <div className="flex min-w-0 flex-col border-b">
+            <div className={cn("hidden h-9 shrink-0 items-center pr-2 pl-3 text-xs leading-4 text-muted-foreground md:flex", owner && "pl-10")}>
+              <span className="w-[104px] shrink-0">{t("tasks.columns.priority")}</span>
+              <span className="w-[96px] shrink-0">{t("tasks.columns.ticket")}</span>
+              <span className="grow">{t("tasks.columns.title")}</span>
+              <span className="w-[220px] shrink-0">{t("tasks.columns.plan")}</span>
+              <span className="w-[168px] shrink-0">{t("tasks.columns.status")}</span>
               <span className="w-[150px] shrink-0" />
-              <span className="w-[72px] shrink-0 text-right">{t("tasks.columns.updated")}</span>
             </div>
-            {groups.map((g) => (
-              <details key={g.status} open={g.open} className="group flex min-w-0 flex-col">
-                <summary className="flex h-8 min-w-0 cursor-pointer list-none items-center gap-2 md:pl-1 [&::-webkit-details-marker]:hidden">
-                  <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-90" />
-                  <StatusIcon status={g.status} />
-                  <h2 className="shrink-0 text-sm leading-5 font-semibold">{t(`tasks.status.${g.status}`)}</h2>
-                  <span className="font-mono text-xs leading-4 text-muted-foreground">{g.tasks.length}</span>
-                  {g.status === "done" && <span className="hidden truncate pl-1 text-xs leading-4 text-muted-foreground md:inline">· {t("tasks.statusHint.done")}</span>}
-                  {g.needs > 0 && (
-                    <span className={cn("ml-auto flex shrink-0 items-center gap-1.5 pr-2 text-xs leading-4 font-medium", AMBER)}>
-                      <span className="size-1.5 rounded-full bg-warning" />
-                      {t(`tasks.needs.${g.needs === 1 ? "one" : "other"}`, { n: g.needs })}
-                    </span>
-                  )}
-                </summary>
-                <div className="flex min-w-0 flex-col border-b">{g.tasks.map(row)}</div>
-              </details>
-            ))}
+            {rows.map(row)}
           </div>
         </PlanMany>
       ) : (

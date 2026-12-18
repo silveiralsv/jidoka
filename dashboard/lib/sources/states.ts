@@ -23,6 +23,7 @@ export type State = {
   kind: string | null; // "work_order" for a jidoka v2 work order, "plan" for a plan record; null for a v1 state file
   plan: string | null; // a work order's plan record id (`plan:`); null for none
   paused: Date | null; // when the user paused the work order; null for none
+  pauseSent?: Date | null; // when the scheduler sent PAUSE to its live Lead (`pause_sent:`); null for none
   approved?: Date | null; // a plan record's approval time
   closed?: Date | null; // a plan record's closing time; null while open
   dependsOn: string[]; // a work order's `depends_on` tickets; [] for none
@@ -123,6 +124,7 @@ export function toState(text: string, folder: string): State {
     kind: s.kind || null,
     plan: some(s.plan),
     paused: parseTime(some(s.paused)),
+    pauseSent: parseTime(some(s.pause_sent)),
     ...(s.kind === "plan" ? { approved: parseTime(some(s.approved)), closed: parseTime(some(s.closed)) } : {}),
     dependsOn: some(s.depends_on)?.split(/[\s,]+/).filter(Boolean) ?? [],
     stack: s.stack === "true",

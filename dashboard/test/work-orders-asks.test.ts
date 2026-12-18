@@ -3,7 +3,8 @@
 //   `waitsApproval: boolean` (raw status `waiting_approval`).
 // - WorkOrderDetail (getWorkOrder) gains `asks` (the open asks, in file order: id, text, kind, why, recommendation,
 //   after, at; `kind` is the type word of `<word> · <rest>`, and `text` is then the rest), `score: { value, lines } |
-//   null`, `rawStatus` and `paused` (a parent whose raw status is `on_hold`).
+//   null`, `rawStatus`, and (PLANO-SEM-PAI P2) `paused` (the ticket's `paused:` is set: Retomar) and `pausable`
+//   (canPause: Pausar or Parar).
 // - needsYou(list): the work orders, top level and children, that have an open ask, wait for approval or are blocked,
 //   each counted once.
 // State files are built in a temp folder; lib/work-orders.ts exists, so each test fails on its assertion.
@@ -13,7 +14,7 @@ import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Status } from "../lib/status";
 import { snapshot } from "./helpers";
-import { stateFile, write } from "./work-order-actions-fixtures";
+import { planFile, stateFile, write } from "./work-order-actions-fixtures";
 
 type Ask = { id: string; text: string; kind: string | null; why: string | null; recommendation: string | null; after: string | null; at: Date | null };
 type WO = {
@@ -22,7 +23,7 @@ type WO = {
   rawStatus: string;
   asks: number;
   waitsApproval: boolean;
-  children: WO[];
+  children?: WO[];
 };
 type Detail = {
   workOrder: WO;
@@ -30,6 +31,7 @@ type Detail = {
   score: { value: number; lines: string[] } | null;
   rawStatus: string;
   paused: boolean;
+  pausable: boolean;
 };
 type Mod = {
   listWorkOrders(): Promise<WO[]>;
@@ -69,15 +71,15 @@ beforeEach(() => {
     ],
     answered: ["- 2026-12-01T16:00:00-0300 · a2 · access · read access to the SendHub sandbox", "  - Answer: 2026-12-01T16:10:00-0300 · granted"],
   });
-  // A parent on hold with three children: one blocked, one with an ask, one running.
-  stateFile(WF, "ACM-9900", { type: "project", shape: "parent", status: "on_hold", score: "9" });
-  stateFile(WF, "ACM-9901", { shape: "child", parent: "ACM-9900", status: "blocked" });
-  stateFile(WF, "ACM-9902", { shape: "child", parent: "ACM-9900", status: "implementing", asks: ["- 2026-12-01T17:00:00-0300 · a1 · ci · the e2e job fails on main too"] });
-  stateFile(WF, "ACM-9903", { shape: "child", parent: "ACM-9900", status: "implementing" });
-  // A single on hold (not a parent), a v1 file, and a parent without a state file (P-ACM-9890).
-  stateFile(WF, "ACM-9940", { status: "on_hold" });
+  // A plan record with three tickets: one blocked, one with an ask, one running and paused.
+  planFile(WF, "ACM-9900");
+  stateFile(WF, "ACM-9901", { plan: "ACM-9900", status: "blocked" });
+  stateFile(WF, "ACM-9902", { plan: "ACM-9900", status: "implementing", score: "9", asks: ["- 2026-12-01T17:00:00-0300 · a1 · ci · the e2e job fails on main too"] });
+  stateFile(WF, "ACM-9903", { plan: "ACM-9900", status: "implementing", paused: "2026-12-01T17:10:00-0300" });
+  // A ready ticket that is paused, a v1 file, and a ticket whose plan has no record (P-ACM-9890).
+  stateFile(WF, "ACM-9940", { status: "ready", paused: "2026-12-01T17:00:00-0300" });
   stateFile(WF, "ACM-9860", { kind: null, status: "waiting_approval", score: "7" });
-  stateFile(WF, "ACM-9891", { shape: "child", parent: "P-ACM-9890", status: "failed" });
+  stateFile(WF, "ACM-9891", { plan: "P-ACM-9890", status: "failed" });
   write(join(WF, "CTO-app-alfa", "state.md"), "---\ntype: cto\nticket: CTO-app-alfa\n---\n\n## Needs you\n\n- 2026-12-01T16:00:00-0300 · a1 · deploy · approve\n");
   vi.stubEnv("HOME", "/Users/dev");
   vi.stubEnv("JIDOKA_WORKFLOWS", WF);
@@ -86,7 +88,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllEnvs());
 
-const all = (l: WO[]): WO[] => l.flatMap((w) => [w, ...all(w.children)]);
+const all = (l: WO[]): WO[] => l.flatMap((w) => [w, ...all(w.children ?? [])]);
 const byId = async () => Object.fromEntries(all(await (await mod()).listWorkOrders()).map((w) => [w.id, w]));
 const detail = async (id: string) => {
   const d = await (await mod()).getWorkOrder(id);
@@ -98,15 +100,15 @@ describe("WorkOrder: asks and waitsApproval", () => {
   it("RF11: asks counts the open asks of the work order's own state; waitsApproval is the raw waiting_approval", async () => {
     const w = await byId();
     expect([w["ACM-9810"].asks, w["ACM-9810"].waitsApproval]).toEqual([3, true]);
-    expect([w["ACM-9900"].asks, w["ACM-9900"].waitsApproval]).toEqual([0, false]); // a child's ask is the child's
+    expect(w["ACM-9900"]).toBeUndefined(); // a plan record is not a work order
     expect([w["ACM-9902"].asks, w["ACM-9902"].waitsApproval]).toEqual([1, false]);
     expect([w["ACM-9901"].asks, w["ACM-9903"].asks, w["ACM-9940"].asks]).toEqual([0, 0, 0]);
   });
 
-  it("RF11: a v1 file has 0 asks and still waits for approval by its raw status; a synthesized parent has 0 and does not wait", async () => {
+  it("RF11: a v1 file has 0 asks and still waits for approval by its raw status; no parent is synthesized", async () => {
     const w = await byId();
     expect([w["ACM-9860"].asks, w["ACM-9860"].waitsApproval]).toEqual([0, true]);
-    expect([w["P-ACM-9890"].asks, w["P-ACM-9890"].waitsApproval]).toEqual([0, false]);
+    expect(w["P-ACM-9890"]).toBeUndefined();
   });
 });
 
@@ -146,41 +148,48 @@ describe("WorkOrderDetail: asks, score, rawStatus, paused", () => {
 
   it("RF11: score is the value and the five lines of ## Score; null when the state has none", async () => {
     expect((await detail("ACM-9810")).score).toEqual({ value: 6, lines: SCORE });
-    expect((await detail("ACM-9900")).score).toEqual({ value: 9, lines: [] });
+    expect((await detail("ACM-9902")).score).toEqual({ value: 9, lines: [] });
     expect((await detail("ACM-9903")).score).toBeNull(); // score: none
-    expect((await detail("P-ACM-9890")).score).toBeNull();
   });
 
-  it("RF11: rawStatus is the state's first status word; a synthesized parent's is empty", async () => {
+  it("RF11: rawStatus is the state's first status word", async () => {
     expect((await detail("ACM-9810")).rawStatus).toBe("waiting_approval");
     expect((await detail("ACM-9902")).rawStatus).toBe("implementing");
-    expect((await detail("P-ACM-9890")).rawStatus).toBe("");
   });
 
-  it("RF10: paused is true only for a parent whose raw status is on_hold", async () => {
-    expect((await detail("ACM-9900")).paused).toBe(true);
-    expect((await detail("ACM-9940")).paused).toBe(false); // on_hold, but a single
+  it("AC10: paused is true for a ticket whose `paused:` is set, whatever its status; a plan record has no detail", async () => {
+    expect((await detail("ACM-9940")).paused).toBe(true); // ready, paused
+    expect((await detail("ACM-9903")).paused).toBe(true); // implementing, paused (stopped)
+    expect((await detail("ACM-9902")).paused).toBe(false);
     expect((await detail("ACM-9810")).paused).toBe(false);
-    expect((await detail("P-ACM-9890")).paused).toBe(false);
+    expect(await (await mod()).getWorkOrder("ACM-9900")).toBeNull();
   });
 
-  it("RF11: a child, a v1 file and a synthesized parent: asks only of their own state, [] when they have none", async () => {
+  it("AC10 / AC12: pausable for an unpaused ticket that is queued or has live work; never while planning, done, paused or v1", async () => {
+    expect((await detail("ACM-9902")).pausable).toBe(true); // implementing: Parar
+    expect((await detail("ACM-9901")).pausable).toBe(true); // blocked: Parar
+    expect((await detail("ACM-9940")).pausable).toBe(false); // already paused
+    expect((await detail("ACM-9903")).pausable).toBe(false); // already paused
+    expect((await detail("ACM-9810")).pausable).toBe(false); // waiting_approval
+    expect((await detail("ACM-9860")).pausable).toBe(false); // v1
+  });
+
+  it("RF11: a ticket of a plan and a v1 file: asks only of their own state, [] when they have none", async () => {
     expect((await detail("ACM-9902")).asks.map((a) => [a.id, a.kind, a.text])).toEqual([["a1", "ci", "the e2e job fails on main too"]]);
-    expect((await detail("ACM-9900")).asks).toEqual([]);
+    expect((await detail("ACM-9901")).asks).toEqual([]);
     expect((await detail("ACM-9860")).asks).toEqual([]);
-    expect((await detail("P-ACM-9890")).asks).toEqual([]);
   });
 
   it("AC31: reading the new fields writes nothing", async () => {
     const before = snapshot(WF);
     await byId();
-    for (const id of ["ACM-9810", "ACM-9900", "P-ACM-9890"]) await detail(id);
+    for (const id of ["ACM-9810", "ACM-9903", "ACM-9940"]) await detail(id);
     expect(snapshot(WF)).toEqual(before);
   });
 });
 
 // needsYou is pure: the work orders are built here.
-const wo = (id: string, o: Partial<WO> = {}): WO => ({ id, status: "running", rawStatus: "implementing", asks: 0, waitsApproval: false, children: [], ...o });
+const wo = (id: string, o: Partial<WO> = {}): WO => ({ id, status: "running", rawStatus: "implementing", asks: 0, waitsApproval: false, ...o });
 
 describe("needsYou: the summary line's count", () => {
   it("RF11: an open ask, a wait for approval and blocked each count; a work order with all three counts once", async () => {
@@ -193,28 +202,20 @@ describe("needsYou: the summary line's count", () => {
     expect(needsYou([wo("ACM-9814"), wo("ACM-9815", { status: "done", rawStatus: "done" }), wo("ACM-9816", { status: "planned", rawStatus: "ready" })])).toBe(0);
   });
 
-  it("RF11: children count too, each once; a parent counts for its own ask or approval, not for its children's", async () => {
+  // PLANO-SEM-PAI P3: the list is flat (no children, no synthesized parent): each row counts once for its own need.
+  it("P3: a flat list: each row with a need counts once; rows without one do not", async () => {
     const { needsYou } = await mod();
-    const parent = wo("ACM-9900", {
-      rawStatus: "running",
-      children: [
-        wo("ACM-9901", { status: "blocked", rawStatus: "blocked" }),
-        wo("ACM-9902", { asks: 1 }),
-        wo("ACM-9903"),
-        wo("ACM-9904", { status: "blocked", rawStatus: "blocked", asks: 3 }),
-      ],
-    });
-    expect(needsYou([parent])).toBe(3);
-    expect(needsYou([{ ...parent, asks: 1 }, wo("ACM-9810", { asks: 1 })])).toBe(5);
+    const rows = [
+      wo("ACM-9901", { status: "blocked", rawStatus: "blocked" }),
+      wo("ACM-9902", { asks: 1 }),
+      wo("ACM-9903"),
+      wo("ACM-9904", { status: "blocked", rawStatus: "blocked", asks: 3 }),
+    ];
+    expect(needsYou(rows)).toBe(3);
+    expect(needsYou([...rows, wo("ACM-9810", { asks: 1 })])).toBe(4);
   });
 
-  it("RF11: a synthesized parent (rawStatus empty) blocked only by its child is not counted on top of that child", async () => {
-    const { needsYou } = await mod();
-    const synthesized = wo("P-ACM-9890", { status: "blocked", rawStatus: "", children: [wo("ACM-9891", { status: "blocked", rawStatus: "failed" }), wo("ACM-9892")] });
-    expect(needsYou([synthesized])).toBe(1);
-  });
-
-  it("RF11: the count of the real list: ACM-9810 (asks, approval), ACM-9901 (blocked), ACM-9902 (ask), ACM-9860 (approval), ACM-9891 (failed)", async () => {
+  it("RF11: the count of the real flat list: ACM-9810 (asks, approval), ACM-9901 (blocked), ACM-9902 (ask), ACM-9860 (approval), ACM-9891 (failed)", async () => {
     const { listWorkOrders, needsYou } = await mod();
     expect(needsYou(await listWorkOrders())).toBe(5);
   });

@@ -1,7 +1,8 @@
 // JIDOKA-ENXUTO P8b · app/actions.ts: the work order page's server actions, thin over lib/work-order-actions.ts.
 // approvePlanAction({ id }), stopPlanAction({ id }), requestChangesAction({ id, text }), answerAskAction({ id, ask,
-// text }), resumeParentAction({ id }), pauseParentAction({ id }): headers from next/headers, the input coerced, one
-// server log line with the result and the LENGTH of any text (`chars`), never the text.
+// text }), and (PLANO-SEM-PAI P2) pauseTicketsAction({ ids }), resumeTicketsAction({ ids }), planOnlyThisTicketAction({
+// id }): headers from next/headers, the input coerced, one server log line with the result and the LENGTH of any text
+// (`chars`), never the text. resumeParentAction and pauseParentAction are gone.
 // AC29 (forbidden for the three non-owner shapes) is in actions-auth.test.ts, whose table covers these six.
 // next/headers is mocked; every `@/` import of app/actions.ts goes to the real module; hc is a recording fake.
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -12,7 +13,7 @@ import { headers } from "next/headers";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setRunner } from "../lib/sources/herdr";
 import { missing } from "./helpers";
-import { LOCAL, OWNER, STAMP, fakeHc, lead, planner, sends, stateFile } from "./work-order-actions-fixtures";
+import { LOCAL, OWNER, STAMP, fakeHc, lead, planFile, planner, sends, stateFile } from "./work-order-actions-fixtures";
 
 vi.mock("next/headers", () => ({ headers: vi.fn(), cookies: vi.fn() }));
 
@@ -22,7 +23,7 @@ for (const [, p] of readFileSync(`${ROOT}app/actions.ts`, "utf8").matchAll(/from
   vi.doMock(`@/${p}`, () => vi.importActual(`${ROOT}${p}`));
 
 const actions = (await import("../app/actions")) as unknown as Record<string, (input?: unknown) => Promise<unknown>>;
-const NEW = ["approvePlanAction", "stopPlanAction", "requestChangesAction", "answerAskAction", "resumeParentAction", "pauseParentAction"];
+const NEW = ["approvePlanAction", "stopPlanAction", "requestChangesAction", "answerAskAction", "pauseTicketsAction", "resumeTicketsAction", "planOnlyThisTicketAction"];
 
 const tmp = mkdtempSync(join(tmpdir(), "enxuto-wo-server-actions-"));
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
@@ -46,9 +47,9 @@ beforeEach(() => {
     asks: ["- 2026-12-01T17:30:00-0300 · a3 · deviation · the invoice route also needs the reply-to header"],
   });
   stateFile(WF, "ACM-9850", { status: "planning", score: "9", log: ["2026-12-01T17:50:00-0300 veto window open until 2026-12-01T18:00:00-0300"] });
-  stateFile(WF, "ACM-9900", { type: "project", shape: "parent", status: "on_hold" });
-  stateFile(WF, "ACM-9901", { shape: "child", parent: "ACM-9900", status: "ready" });
-  stateFile(WF, "ACM-9930", { type: "project", shape: "parent", status: "running" });
+  planFile(WF, "ACM-9900");
+  stateFile(WF, "ACM-9901", { plan: "ACM-9900", status: "ready", paused: "2026-12-01T17:00:00-0300" });
+  stateFile(WF, "ACM-9930", { status: "ready" });
   vi.stubEnv("HOME", "/Users/dev");
   vi.stubEnv("JIDOKA_WORKFLOWS", WF);
   vi.stubEnv("JIDOKA_VAULT", join(R, "vault"));
@@ -78,9 +79,11 @@ afterEach(() => {
 // The JSON object of a log line.
 const fieldsOf = (line: string) => JSON.parse(/\{.*\}\s*$/.exec(line)?.[0] ?? "null") as Record<string, unknown> | null;
 
-describe("the six server actions of the work order page", () => {
-  it("AC29: app/actions.ts exports the six new actions", () => {
+describe("the server actions of the work order page", () => {
+  it("AC29: app/actions.ts exports the actions of the work order page, and no parent pause", () => {
     for (const name of NEW) expect(typeof actions[name], name).toBe("function");
+    expect(actions.resumeParentAction).toBeUndefined();
+    expect(actions.pauseParentAction).toBeUndefined();
   });
 
   it("AC20: approvePlanAction({ id }) reaches approvePlan: one `hc send -- t810 APPROVED`, one log line with the result", async () => {
@@ -121,27 +124,38 @@ describe("the six server actions of the work order page", () => {
     expect(sends(calls)).toEqual([]);
   });
 
-  it("RF10: resumeParentAction({ id }) writes the parent's state file and runs no hc", async () => {
-    expect(await actions.resumeParentAction({ id: "ACM-9900" })).toEqual({ ok: true });
-    const text = readFileSync(join(WF, "ACM-9900", "state.md"), "utf8");
+  it("AC10: pauseTicketsAction({ ids }) writes `paused:` on each ticket, runs no hc, and logs one line", async () => {
+    expect(await actions.pauseTicketsAction({ ids: ["ACM-9930"] })).toMatchObject({ ok: true, done: ["ACM-9930"], skipped: [] });
+    const text = readFileSync(join(WF, "ACM-9930", "state.md"), "utf8");
+    expect(text).toMatch(new RegExp(`^paused: ${STAMP}$`, "m"));
     expect(text).toMatch(/^status: ready$/m);
+    expect(text).toContain(`- ${STAMP} paused by the user (dashboard)`);
+    expect(calls).toEqual([]);
+    expect(lines).toHaveLength(1);
+    expect(fieldsOf(lines[0])).toMatchObject({ result: "ok" });
+  });
+
+  it("AC10: resumeTicketsAction({ ids }) clears `paused:` and `pause_sent:` and runs no hc", async () => {
+    expect(await actions.resumeTicketsAction({ ids: ["ACM-9901"] })).toMatchObject({ ok: true, done: ["ACM-9901"], skipped: [] });
+    const text = readFileSync(join(WF, "ACM-9901", "state.md"), "utf8");
+    expect(text).toMatch(/^paused: none$/m);
+    expect(text).toMatch(/^pause_sent: none$/m);
     expect(text).toContain(`- ${STAMP} resumed by the user (dashboard)`);
     expect(calls).toEqual([]);
     expect(lines).toHaveLength(1);
   });
 
-  it("RF10: pauseParentAction({ id }) writes on_hold and runs no hc", async () => {
-    expect(await actions.pauseParentAction({ id: "ACM-9930" })).toEqual({ ok: true });
-    const text = readFileSync(join(WF, "ACM-9930", "state.md"), "utf8");
-    expect(text).toMatch(/^status: on_hold$/m);
-    expect(text).toContain(`- ${STAMP} paused by the user (dashboard)`);
+  it("D1: planOnlyThisTicketAction({ id }) refuses a ticket that does not wait project_without_plan, with one log line", async () => {
+    expect(await actions.planOnlyThisTicketAction({ id: "ACM-9930" })).toEqual({ error: "not_waiting" });
     expect(calls).toEqual([]);
+    expect(lines).toHaveLength(1);
+    expect(fieldsOf(lines[0])).toMatchObject({ result: "not_waiting" });
   });
 
   it("RNF1: the input is coerced: nothing, a string or wrong types give an error result, never a throw, never a send", async () => {
     vi.mocked(headers).mockResolvedValue(new Headers(LOCAL) as never);
     for (const name of NEW)
-      for (const input of [undefined, null, "ACM-9810", { id: 9810 }, { id: ["ACM-9810"], ask: 3, text: { a: 1 } }]) {
+      for (const input of [undefined, null, "ACM-9810", { id: 9810, ids: "ACM-9810" }, { id: ["ACM-9810"], ids: [9810], ask: 3, text: { a: 1 } }]) {
         const result = await actions[name](input);
         expect(result, `${name} ${JSON.stringify(input)}`).toEqual({ error: expect.any(String) });
       }

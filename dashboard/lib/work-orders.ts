@@ -3,7 +3,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { cache } from "react";
-import { waitOf, type Wait } from "../runner/decide";
+import { planRecordOf, waitOf, type Wait } from "../runner/decide";
 import { repoAccounts } from "./accounts";
 import { boardClientOf, listBoards } from "./boards";
 import { fiveHourUsedOf, readLimits, weekUsedOf } from "./usage-limits";
@@ -18,18 +18,38 @@ export type WorkOrder = {
   title: string | null;
   url: string | null;
   status: Status;
-  rawStatus: string; // the first word of `status:`; "" for a parent without a state file
-  kind: "project" | "ticket";
+  rawStatus: string; // the first word of `status:`
+  kind: "ticket";
   repo: string | null;
   client: string | null; // the account its Lead runs on (state `account`), else the one a new Lead would get
-  children: WorkOrder[];
-  progress: { done: number; total: number } | null; // a project's children done of children total
   pr: string | null;
   updatedAt: Date | null;
-  asks: number; // the open asks of its own state file (a child's asks are the child's); 0 for a v1 file
+  asks: number; // the open asks of its own state file; 0 for a v1 file
   waitsApproval: boolean; // its raw status is waiting_approval (a v1 file too)
   waits: Wait | null; // why a ready work order waits, as the scheduler decides it (runner/decide.ts waitOf)
+  planLabel: PlanLabel;
+  paused: Date | null; // when the user paused it (`paused:`); null for none
 };
+
+// The plan a ticket runs: its `plan:` record (approved while open, closed once closed, missing with no record: then
+// titled with the id), else its own plan once approved, else none yet.
+export type PlanLabel = { kind: "own" } | { kind: "none" } | { kind: "plan"; id: string; title: string | null; state: "approved" | "missing" | "closed" };
+const PLANNING = ["planning", "designing", "waiting_approval"];
+export function planLabelOf(s: State, states: State[]): PlanLabel {
+  if (!s.plan) return PLANNING.includes(s.status) ? { kind: "none" } : { kind: "own" };
+  const r = planRecordOf(s, states);
+  return r ? recordLabel(r) : { kind: "plan", id: s.plan, title: s.plan, state: "missing" };
+}
+// How a label reads: its i18n key under tasks.planLabel, the plan's title, and its tone (green for an approved plan,
+// amber for a missing one, gray for a closed one, dashed for none yet).
+export function planLabelText(l: PlanLabel): { key: string; plan: string | null; tone: "ok" | "warn" | "muted" | "none" } {
+  if (l.kind !== "plan") return { key: `tasks.planLabel.${l.kind}`, plan: null, tone: l.kind === "own" ? "ok" : "none" };
+  const plan = l.title ?? l.id;
+  if (l.state === "missing") return { key: "tasks.planLabel.missing", plan, tone: "warn" };
+  return l.state === "closed" ? { key: "tasks.planLabel.ended", plan, tone: "muted" } : { key: "tasks.planLabel.ok", plan, tone: "ok" };
+}
+// The label of a plan record.
+export const recordLabel = (r: State): PlanLabel => ({ kind: "plan", id: r.ticket, title: r.title ?? r.ticket, state: r.closed ? "closed" : "approved" });
 
 // An old coordinator asks file (frontmatter `type: cto`) stays in the workflows root, as every state file does (never
 // migrated or deleted): it is not a work order, and not a ticket.
@@ -55,13 +75,13 @@ export const listWorkOrders = cache(async (): Promise<WorkOrder[]> => {
       kind: "ticket",
       repo: s.repo,
       client: s.account ?? clientOf(s.repo),
-      children: [],
-      progress: null,
       pr: s.pr,
       updatedAt: s.updatedAt,
       asks: s.asks.length,
       waitsApproval: s.status === "waiting_approval",
       waits: waitOf(s, byTicket, files),
+      planLabel: planLabelOf(s, files),
+      paused: s.paused,
     }),
   );
 });
@@ -69,20 +89,18 @@ export const listWorkOrders = cache(async (): Promise<WorkOrder[]> => {
 // `alarm`: a scheduler alarm on its ticket (lib/alarms.ts), set by listTasks when needOf gives nothing.
 export type Need = { reason: "approve" } | { reason: "answer"; count: number } | { reason: "blocked" } | { reason: "alarm" };
 
-// What one work order needs from the user, from its own state (a child's need is the child's), the first that holds: a
-// plan to approve, its open asks, blocked. A parent without a state file (rawStatus "") is blocked only through a
-// child: no need of its own. A row that only waits (`waits`) needs nobody.
+// What one work order needs from the user, from its own state, the first that holds: a plan to approve, its open asks,
+// blocked. A row that only waits (`waits`) needs nobody.
 export function needOf(w: WorkOrder): Need | null {
   if (w.waitsApproval) return { reason: "approve" };
   if (w.asks > 0) return { reason: "answer", count: w.asks };
-  if (w.status === "blocked" && w.rawStatus !== "") return { reason: "blocked" };
+  if (w.status === "blocked") return { reason: "blocked" };
   return null;
 }
 
-// How many work orders, top level and children, need the user. Each counts once.
-export const needsYou = (list: WorkOrder[]): number => list.reduce((n, w) => n + Number(needOf(w) !== null) + needsYou(w.children), 0);
-// A top-level row that needs the user, or has a child at any depth that does.
-const needsYouIn = (w: WorkOrder): boolean => needOf(w) !== null || w.children.some(needsYouIn);
+// How many work orders need the user.
+export const needsYou = (list: WorkOrder[]): number => list.filter((w) => needOf(w) !== null).length;
+const needsYouIn = (w: WorkOrder): boolean => needOf(w) !== null;
 
 // What the user may do on a work order, from its state file. The work order page shows these buttons and
 // lib/work-order-actions.ts refuses anything else. A v1 file (no `kind: work_order`) is read-only.
@@ -91,9 +109,9 @@ const v2 = (s: State) => s.kind === "work_order";
 export const canApprove = (s: State) => v2(s) && s.status === "waiting_approval";
 // Stop: an auto plan in its veto window, `planning` with a `veto window open` Log line. The line, else null.
 export const vetoLine = (s: State) => (v2(s) && s.status === "planning" ? (s.log.findLast((l) => /\bveto window open\b/.test(l.text)) ?? null) : null);
-// Resume, Pause: there is no parent to pause any more; the pause of a ticket is PLANO-SEM-PAI P2.
-export const canResume: (s: State) => boolean = () => false;
-export const canPause: (s: State) => boolean = () => false;
+// Retomar: a paused ticket. Pausar (queued) or Parar (live work): a ticket not paused, past its planning and not finished.
+export const canResume = (s: State) => v2(s) && s.paused !== null;
+export const canPause = (s: State) => v2(s) && s.paused === null && !["planning", "designing", "waiting_approval", "done", "cancelled"].includes(s.status);
 // Who answers the asks of a work order in this raw status: its Planner while it plans, else its Lead.
 export const askRole = (status: string): "planner" | "lead" => (["planning", "designing", "waiting_approval"].includes(status) ? "planner" : "lead");
 
@@ -109,8 +127,8 @@ const ORDER: Status[] = ["blocked", "running", "pr_open", "planning", "planned",
 const byClient = (a: string | null, b: string | null) => (a === b ? 0 : a === null ? 1 : b === null ? -1 : a.localeCompare(b));
 const newest = (w: WorkOrder) => w.updatedAt?.getTime() ?? -Infinity;
 
-// The list of top-level work orders filtered by client (null: the ones without a client) and status ("needs_you": the
-// rows that need the user, or have a child that does), grouped by client; in a group the rows that need the user
+// The work orders filtered by client (null: the ones without a client) and status ("needs_you": the rows that need the
+// user), grouped by client; in a group the rows that need the user
 // first, then by status, then newest first.
 export function boardOf(
   list: WorkOrder[],
@@ -139,17 +157,16 @@ export type Doc = { path: string; markdown: string }; // markdown: the file with
 export type OpenAsk = { id: string; kind: string | null; text: string; why: string | null; recommendation: string | null; after: string | null; at: Date | null };
 export type WorkOrderDetail = {
   workOrder: WorkOrder;
-  parent: { id: string; title: string | null } | null;
   goal: Doc | null;
   plan: Doc | null;
   paperUrl: string | null;
   asks: OpenAsk[]; // in file order; an item without id cannot be answered here and is left out
   score: { value: number; lines: string[] } | null; // the Planner's score and the bullets of "## Score"
-  rawStatus: string; // "" for a parent without a state file
-  paused: boolean; // a parent on hold: Retomar
+  rawStatus: string;
+  paused: boolean; // Retomar
   approvable: boolean; // Aprovar e executar, Pedir mudanças
   veto: { until: Date | null } | null; // an auto plan in its veto window: Parar
-  pausable: boolean; // Pausar
+  pausable: boolean; // Pausar (queued) or Parar (live work)
 };
 
 const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/;
@@ -165,7 +182,7 @@ const read = async (path: string) => {
 
 // goal.md and plan.md of <workflows root>/<folder> (a file or a symlink into the vault); when that folder has neither,
 // the vault folder whose plan.md has `ticket: <ticket>`. The Paper link: the goal's frontmatter `url:`, else design.md.
-async function docsOf({ id, ticket }: WorkOrder) {
+async function docsOf({ id, ticket }: { id: string; ticket: string }) {
   const dir = join(workflowsRoot(), id);
   let paths = { goal: join(dir, "goal.md"), plan: join(dir, "plan.md") };
   let [goal, plan] = await Promise.all([read(paths.goal), read(paths.plan)]);
@@ -182,29 +199,20 @@ async function docsOf({ id, ticket }: WorkOrder) {
   return { goal: doc(paths.goal, goal), plan: doc(paths.plan, plan), paperUrl };
 }
 
-// A work order at any depth by its id (the folder name), with its documents; a child without its own goal and plan
-// shows its parent's. null for an unknown id, and for an id that could leave the workflows root (nothing is read then).
+// A work order by its id (the folder name), with its documents; a ticket of a plan without its own goal and plan shows
+// its plan record's (the plan its Lead runs). null for an unknown id, a plan record, and an id that could leave the
+// workflows root (nothing is read then).
 export async function getWorkOrder(id: string): Promise<WorkOrderDetail | null> {
   if (!id || id === "." || id === ".." || /[/\\]/.test(id)) return null;
-  type Hit = { workOrder: WorkOrder; parent: WorkOrder | null };
-  const find = (list: WorkOrder[], parent: WorkOrder | null): Hit | null => {
-    for (const w of list) {
-      const hit = w.id === id ? { workOrder: w, parent } : find(w.children, w);
-      if (hit) return hit;
-    }
-    return null;
-  };
-  const hit = find(await listWorkOrders(), null);
-  if (!hit) return null;
-  const { workOrder, parent } = hit;
+  const workOrder = (await listWorkOrders()).find((w) => w.id === id);
+  if (!workOrder) return null;
   const [own, states] = await Promise.all([docsOf(workOrder), readStates()]);
-  const docs = !own.goal && !own.plan && parent ? await docsOf(parent) : own;
-  // A parent without a state file has none here.
   const s = states.find((x) => x.folder === workOrder.id && isTicket(x));
+  const record = s && planRecordOf(s, states);
+  const docs = !own.goal && !own.plan && record ? await docsOf({ id: record.folder, ticket: record.ticket }) : own;
   const veto = s && vetoLine(s);
   return {
     workOrder,
-    parent: parent && { id: parent.id, title: parent.title },
     ...docs,
     asks: (s?.asks ?? []).flatMap(({ id, text, why, recommendation, after, at }) => {
       if (!id) return [];

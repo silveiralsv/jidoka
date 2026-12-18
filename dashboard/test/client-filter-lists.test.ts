@@ -142,13 +142,13 @@ const wo = (id: string, status: Status, client: string | null): WorkOrder => ({
   kind: "ticket",
   repo: null,
   client,
-  children: [],
-  progress: null,
   pr: null,
   updatedAt: null,
   asks: 0,
   waitsApproval: false,
   waits: null,
+  planLabel: { kind: "own" }, // PLANO-SEM-PAI P3
+  paused: null,
 });
 const LIST = [
   wo("ACM-9901", "blocked", "claude-acme"),

@@ -4,8 +4,8 @@ title: "Quotes: carrier line component"
 url: https://linear.app/example/issue/ACM-9701/quotes-carrier-line-component
 type: feature
 kind: work_order
-shape: child
-parent: ACM-9700
+plan: ACM-9700
+paused: none
 depends_on: none
 score: none
 planner: planner-acm-9700

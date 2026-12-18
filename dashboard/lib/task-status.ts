@@ -30,3 +30,29 @@ export function taskStatusOf({ tracker, raw, name }: { tracker: TrackerState | n
   const s = OF_STATUS[statusOf(raw)];
   return s !== "tracker" ? s : tracker === "backlog" || tracker === "todo" ? tracker : "todo";
 }
+
+// What the Status column of a task says: paused wins; a ready work order is in the queue, or waits for its project's
+// plan; any other task its TaskStatus.
+type Shown = { paused: Date | null; waits: { reason: string } | null; status: TaskStatus; workOrder: string | null; second: { kind: "tracker" } | { kind: "work_order"; raw: string } };
+export type DisplayStatus = "paused" | "queued" | "project_without_plan" | TaskStatus;
+export function displayStatus(task: Omit<Shown, "workOrder">): DisplayStatus {
+  if (task.paused) return "paused";
+  if (task.second.kind === "work_order" && task.second.raw === "ready") return task.waits?.reason === "project_without_plan" ? "project_without_plan" : "queued";
+  return task.status;
+}
+
+// The i18n key of a DisplayStatus.
+export const displayKey = (s: DisplayStatus) =>
+  (TASK_STATUSES as readonly string[]).includes(s) ? `tasks.status.${s}` : `tasks.display.${s === "queued" ? "inQueue" : s}`;
+
+// The one button of a row: Retomar a paused ticket, Planejar só este ticket one that waits for its project's plan,
+// Pausar a queued one, Parar live work; none while it plans, once it is finished, or without a work order.
+export type RowAction = "pause" | "stop" | "resume" | "plan_only";
+const LIVE = new Set(["running", "testing", "implementing", "verifying", "publishing", "pr_open", "blocked"]);
+export function rowAction(task: Omit<Shown, "status">): RowAction | null {
+  if (task.workOrder === null || task.second.kind !== "work_order") return null;
+  if (task.paused) return "resume";
+  const raw = task.second.raw;
+  if (raw === "ready") return task.waits?.reason === "project_without_plan" ? "plan_only" : "pause";
+  return LIVE.has(raw) ? "stop" : null;
+}

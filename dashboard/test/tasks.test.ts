@@ -13,6 +13,11 @@
 // - `Task = { id, title, url, status, source, board, account, parent: { id, title } | null, need, waits, second,
 //   updatedAt, workOrder }` with `second = { kind: "tracker"; state: string | null } | { kind: "work_order"; raw: string;
 //   pr: { number: number; url: string } | null; asks: number; score: number | null }`.
+// - PLANO-SEM-PAI P3: the list is flat. A plan record (`kind: plan`) is never a row, even when a tracker returns its
+//   ticket; no task is a project and none is nested. Task gains `planLabel` ({ kind: "plan", id, title, state:
+//   "approved" | "missing" | "closed" } | { kind: "own" } | { kind: "none" }; a tracker ticket without a work order
+//   takes the OPEN plan record of its parent, project or epic, else none), `paused: Date | null` and `priority: number |
+//   null` (the tracker's), and loses `project`.
 // - `groupTasks(tasks) -> { status, tasks, needs }[]`, `getTask(id, deps?) -> Promise<{ task, detail } | null>`
 //   (detail: lib/work-orders.ts getWorkOrder(task.workOrder), null without a state file).
 // Everything lives in a temp folder (HOME, the workflows root with settings.json and the state files, the Claude homes,
@@ -37,7 +42,9 @@ type Task = {
   board: string | null;
   account: string | null;
   parent: { id: string; title: string | null } | null;
-  project: object | null;
+  planLabel: { kind: string; id?: string; title?: string | null; state?: string };
+  paused: Date | null;
+  priority: number | null;
   need: { reason: string; count?: number } | null;
   waits: { reason: string; ids?: string[] } | null;
   second: { kind: "tracker"; state: string | null } | { kind: "work_order"; raw: string; pr: { number: number; url: string } | null; asks: number; score: number | null };
@@ -76,8 +83,8 @@ function writeState(folder: string, f: Record<string, string> = {}, body = "") {
     url: `https://linear.app/acme/issue/${folder}/work-order`,
     type: "feature",
     kind: "work_order",
-    shape: "single",
-    parent: "none",
+    plan: "none",
+    paused: "none",
     depends_on: "none",
     repo: ALFA,
     pr: "none",
@@ -88,6 +95,13 @@ function writeState(folder: string, f: Record<string, string> = {}, body = "") {
   mkdirSync(join(W, folder), { recursive: true });
   const lines = Object.entries(fm).map(([k, v]) => `${k}: ${v}`);
   writeFileSync(join(W, folder, "state.md"), `---\n${lines.join("\n")}\n---\n\n## Needs you\n${body}\n## Log\n`);
+}
+
+// A plan record, as the register-plan skill writes it: no status.
+function writePlanRecord(ticket: string, title: string) {
+  mkdirSync(join(W, ticket), { recursive: true });
+  const fm = [`kind: plan`, `ticket: ${ticket}`, `title: "${title}"`, `url: https://linear.app/acme/issue/${ticket}/plan`, `repo: ${ALFA}`, "approved: 2026-12-01T09:00:00-0300", "closed: none"];
+  writeFileSync(join(W, ticket, "state.md"), `---\n${fm.join("\n")}\n---\n\n## Log\n`);
 }
 
 function writeSecrets(boards: unknown) {
@@ -138,10 +152,10 @@ function writeWorld() {
   writeState("ACM-492", { status: "done", updated: at(-2 * DAY).toISOString() });
   // Two folders, one ticket: the folder named like the ticket wins (stateByTicket).
   writeState("ACM-475", { status: "running", updated: at(-9 * H).toISOString() });
-  writeState("ACM-475-old", { ticket: "ACM-475", kind: "", shape: "", status: "done", updated: at(-30 * DAY).toISOString() });
-  // A parent and its child.
-  writeState("ACM-414", { shape: "parent", title: "Billing revamp", status: "ready", updated: at(-12 * H).toISOString() });
-  writeState("ACM-415", { shape: "child", parent: "ACM-414", depends_on: "ACM-480", status: "ready", updated: at(-3.5 * H).toISOString() });
+  writeState("ACM-475-old", { ticket: "ACM-475", kind: "", plan: "", paused: "", status: "done", updated: at(-30 * DAY).toISOString() });
+  // A plan record (the tracker still returns its ticket ACM-414) and a ticket of it.
+  writePlanRecord("ACM-414", "Billing revamp");
+  writeState("ACM-415", { plan: "ACM-414", depends_on: "ACM-480", status: "ready", updated: at(-3.5 * H).toISOString() });
   // An old coordinator asks file: not a ticket.
   mkdirSync(join(W, "CTO-app-alfa"), { recursive: true });
   writeFileSync(join(W, "CTO-app-alfa", "state.md"), "---\ntype: cto\nticket: CTO-app-alfa\nstatus: idle\n---\n\n## Needs you\n");
@@ -250,7 +264,6 @@ const ALL = [
   "ACM-480",
   "ACM-9800",
   "ACM-475",
-  "ACM-414", // a project: its plan is approved
   // in_review
   "ACM-472",
   // done
@@ -277,7 +290,9 @@ describe("AC3 / AC5: the tasks of every board", () => {
       board: "acme",
       account: null,
       parent: null,
-      project: null,
+      planLabel: { kind: "none" }, // P3: no parent, project or epic
+      paused: null,
+      priority: null, // the fake tracker gives none
       need: null,
       waits: null,
       second: { kind: "tracker", state: "Todo" },
@@ -304,7 +319,9 @@ describe("AC3 / AC5: the tasks of every board", () => {
       board: "acme",
       account: "claude-acme",
       parent: null,
-      project: null,
+      planLabel: { kind: "none" }, // P3: its own plan waits for approval
+      paused: null,
+      priority: null,
       need: { reason: "approve" },
       waits: null,
       second: { kind: "work_order", raw: "waiting_approval", pr: null, asks: 0, score: 7 },
@@ -350,7 +367,9 @@ describe("AC3 / AC5: the tasks of every board", () => {
       board: "acme",
       account: "claude-acme",
       parent: null,
-      project: null,
+      planLabel: { kind: "own" }, // P3: its own plan is approved
+      paused: null,
+      priority: null,
       need: null,
       waits: null,
       second: { kind: "work_order", raw: "implementing", pr: null, asks: 0, score: null },
@@ -371,8 +390,8 @@ describe("AC3 / AC5: the tasks of every board", () => {
     const r = await (await mod()).listTasks(deps);
     const rows = new Set(r.tasks.map((t) => t.workOrder));
     // ACM-490 cancelled, ACM-491 done 20 days ago, ACM-475-old the second
-    // folder of ACM-475, CTO-app-alfa not a ticket.
-    expect([...rows].sort()).toEqual(["ACM-414", "ACM-415", "ACM-470", "ACM-473", "ACM-474", "ACM-475", "ACM-480", "ACM-492", "ACM-9800", "ACM-472-v2", "BET-95", "acm-471"].sort());
+    // folder of ACM-475, CTO-app-alfa not a ticket, ACM-414 a plan record.
+    expect([...rows].sort()).toEqual(["ACM-415", "ACM-470", "ACM-473", "ACM-474", "ACM-475", "ACM-480", "ACM-492", "ACM-9800", "ACM-472-v2", "BET-95", "acm-471"].sort());
   });
 
   it("AC5: two folders with one ticket are one row, on the folder named like the ticket", async () => {
@@ -399,50 +418,27 @@ describe("AC3 / AC5: the tasks of every board", () => {
   });
 });
 
-describe("RF3 / RF11: parents", () => {
-  it("project row: a `shape: parent` state file is one row, in progress once its plan is approved, with its children's counts and its first child's source and board", async () => {
+describe("P3 (RF10): a flat list; the plan is a label", () => {
+  it("AC13: a plan record is never a row, even when a tracker returns its ticket; no task is a project", async () => {
     const { deps } = world();
     const r = await (await mod()).listTasks(deps);
-    expect(byId(r)["ACM-414"]).toMatchObject({
-      status: "in_progress",
-      source: "linear:acme",
-      board: "acme",
-      // ACM-415 (the work order tree) and ACM-416 (the tracker says its parent): each once.
-      project: { total: 2, done: 0, active: 0, waiting: 2, paused: false, pausable: true },
-    });
-    expect(byId(r)["ACM-415"]).toMatchObject({ parent: { id: "ACM-414", title: "Billing revamp" }, project: null });
+    expect(ids(r)).not.toContain("ACM-414");
+    for (const t of r.tasks) expect((t as unknown as { project?: unknown }).project ?? null, t.id).toBeNull();
   });
 
-  it("project row: a project on hold is in progress and paused; one that waits for approval is planning", async () => {
-    writeState("ACM-414", { shape: "parent", title: "Billing revamp", status: "on_hold", updated: at(-12 * H).toISOString() });
+  it("AC13: a ticket of the plan (work order) and a tracker ticket whose parent issue is the plan carry its label", async () => {
     const { deps } = world();
-    const m = await mod();
-    expect(byId(await m.listTasks(deps))["ACM-414"]).toMatchObject({ status: "in_progress", project: { paused: true, pausable: false } });
+    const t = byId(await (await mod()).listTasks(deps));
+    const label = { kind: "plan", id: "ACM-414", title: "Billing revamp", state: "approved" };
+    expect(t["ACM-415"]).toMatchObject({ status: "planning", planLabel: label, waits: { reason: "dependency", ids: ["ACM-480"] } });
+    expect(t["ACM-416"]).toMatchObject({ status: "todo", planLabel: label });
   });
 
-  it("project row: a child follows its project through the status filter; nest puts it under the project, and projectKids shows what is not done first", async () => {
+  it("P3: a tracker ticket whose project has no plan record has no plan label (none) until it is a work order", async () => {
     const { deps } = world();
-    const m = await mod();
-    const view = await import("../lib/task-view");
-    expect(ids(await m.listTasks(deps, { statuses: ["planning"] }))).not.toContain("ACM-415");
-    const r = await m.listTasks(deps, { statuses: ["in_progress"] });
-    const { tops, kidsOf } = view.nest(r.tasks as never);
-    expect(tops.map((t) => t.id)).not.toContain("ACM-415");
-    expect(kidsOf(byId(r)["ACM-414"] as never).map((t) => t.id).sort()).toEqual(["ACM-415", "ACM-416"]);
-
-    const kid = (id: string, o: object) => ({ ...byId(r)["ACM-415"], id, need: null, ...o });
-    const kids = [
-      kid("d1", { status: "done" }),
-      kid("q1", { status: "planning" }),
-      kid("r1", { status: "in_review" }),
-      kid("p1", { status: "in_progress" }),
-      kid("y1", { status: "in_progress", need: { reason: "blocked" } }),
-      kid("q2", { status: "todo" }),
-    ];
-    const got = view.projectKids(kids as never);
-    expect(got.shown.map((t) => t.id)).toEqual(["y1", "p1", "r1", "q1"]);
-    expect(got.rest.map((t) => t.id)).toEqual(["q2", "d1"]);
-    expect(got.needs).toBe(1);
+    const t = byId(await (await mod()).listTasks(deps));
+    expect(t["ACM-417"].planLabel).toEqual({ kind: "none" });
+    expect(t["sc-102"].planLabel).toEqual({ kind: "none" });
   });
 
   it("RF3: a tracker ticket's parent issue gives its parent (title from the parent's state file)", async () => {
@@ -490,7 +486,7 @@ describe("AC6 (RF4): sources and filters", () => {
   it("AC6: one source per board token, in board order and Linear before Shortcut, with its workspace name, board and count", async () => {
     const { deps } = world();
     expect((await (await mod()).listTasks(deps)).sources).toEqual([
-      { id: "linear:acme", tracker: "linear", workspace: "Acme", board: "acme", count: 10 },
+      { id: "linear:acme", tracker: "linear", workspace: "Acme", board: "acme", count: 9 }, // ACM-414 is a plan record
       { id: "shortcut:acme-stories", tracker: "shortcut", workspace: "Acme Stories", board: "acme", count: 3 },
       { id: "linear:beta", tracker: "linear", workspace: "Beta", board: "beta", count: 1 },
     ]);
@@ -501,8 +497,8 @@ describe("AC6 (RF4): sources and filters", () => {
     const m = await mod();
     const all = await m.listTasks(deps);
     const r = await m.listTasks(deps, { statuses: ["todo", "in_review"], sources: ["linear:acme"] });
-    // ACM-416 (todo) is a child of the project ACM-414 (in progress): it follows its project.
-    expect(ids(r)).toEqual(["ACM-452", "ACM-472"]);
+    // P3: ACM-416 (todo, a ticket of the plan ACM-414) is a row of its own.
+    expect(ids(r)).toEqual(["ACM-416", "ACM-452", "ACM-472"]);
     expect(r.sources).toEqual(all.sources);
   });
 
@@ -545,7 +541,7 @@ describe("AC6 (RF4): sources and filters", () => {
     expect(linearTasks).not.toHaveBeenCalled();
     expect(shortcutTasks).not.toHaveBeenCalled();
     // Without a tracker ticket the id is the state file's `ticket:` (its folder when it has none).
-    expect(ids(r)).toEqual(["ACM-473", "ACM-470", "BET-95", "ACM-415", "ACM-474", "acm-471", "ACM-480", "ACM-9800", "ACM-475", "ACM-414", "ACM-472", "ACM-492"]);
+    expect(ids(r)).toEqual(["ACM-473", "ACM-470", "BET-95", "ACM-415", "ACM-474", "acm-471", "ACM-480", "ACM-9800", "ACM-475", "ACM-472", "ACM-492"]);
   });
 });
 
@@ -655,7 +651,7 @@ describe("RF3 / RF5: groupTasks", () => {
       ["ACM-417", "sc-102", "ACM-460"],
       ["BET-10", "ACM-416", "sc-101", "ACM-452"],
       ["ACM-473", "ACM-470", "BET-95", "ACM-415"],
-      ["ACM-474", "ACM-471", "ACM-461", "ACM-480", "ACM-9800", "ACM-475", "ACM-414"],
+      ["ACM-474", "ACM-471", "ACM-461", "ACM-480", "ACM-9800", "ACM-475"],
       ["ACM-472"],
       ["sc-103", "ACM-493", "ACM-492"],
     ]);

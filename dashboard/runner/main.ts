@@ -85,7 +85,7 @@ export async function runOnce(ctx: RunCtx): Promise<{ actions: Action[]; waiting
     if (s.status === "done" && s.pr && leads.has(s.ticket))
       prs[s.ticket] = await ctx.run("gh", ["pr", "view", s.pr, "--json", "state", "-q", ".state"]).then((o) => o.trim(), () => "");
 
-  const out = decide({ states, sessions, prs, clientOf: ctx.clientOf, groupOf: ctx.groupOf, maxParallel: ctx.maxParallel, weekUsed: ctx.weekUsed, priority: ctx.priority, stopped: ctx.stopped });
+  const out = decide({ states, sessions, prs, clientOf: ctx.clientOf, groupOf: ctx.groupOf, maxParallel: ctx.maxParallel, weekUsed: ctx.weekUsed, priority: ctx.priority, stopped: ctx.stopped, now: ctx.now });
   if (ctx.dryRun) return { ...out, errors: [] };
 
   const errors: string[] = [];

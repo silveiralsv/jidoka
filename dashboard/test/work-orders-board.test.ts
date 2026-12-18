@@ -31,26 +31,26 @@ const readQuery = async (sp: Record<string, string | string[] | undefined>) =>
     client: string | null;
   };
 
-const wo = (id: string, status: Status, client: string | null, updated: string | null, children: WorkOrder[] = []): WorkOrder => ({
+const wo = (id: string, status: Status, client: string | null, updated: string | null): WorkOrder => ({
   id,
   ticket: id,
   title: `Title of ${id}`,
   url: null,
   status,
   rawStatus: status,
-  kind: children.length ? "project" : "ticket",
+  kind: "ticket",
   repo: null,
   client,
-  children,
-  progress: children.length ? { done: children.filter((c) => c.status === "done").length, total: children.length } : null,
   pr: null,
   updatedAt: updated ? new Date(`2026-12-${updated}T12:00:00-03:00`) : null,
   asks: 0, // P8b: the two new WorkOrder fields; boardOf's grouping ignores them
   waitsApproval: false,
   waits: null, // JIDOKA-FLUXO F1: why a ready row waits; boardOf ignores it
+  planLabel: { kind: "own" }, // PLANO-SEM-PAI P3; boardOf ignores it
+  paused: null,
 });
 
-// 13 top-level work orders of four clients; ACM-9906 is a project with three children of other statuses.
+// 13 work orders of four clients, flat (PLANO-SEM-PAI P3: no project rows, no children).
 const LIST: WorkOrder[] = [
   wo("ACM-9902", "running", "claude-acme", "03"),
   wo("ACM-9911", "todo", "claude-beta", "01"),
@@ -59,11 +59,7 @@ const LIST: WorkOrder[] = [
   wo("ACM-9904", "done", "claude-acme", "06"),
   wo("ACM-9905", "planned", "claude-acme", null),
   wo("ACM-9912", "pr_open", "claude-beta", "02"),
-  wo("ACM-9906", "running", "claude-acme", "04", [
-    wo("ACM-9961", "done", "claude-acme", "01"),
-    wo("ACM-9962", "blocked", "claude-acme", "02"),
-    wo("ACM-9963", "todo", "claude-acme", "03"),
-  ]),
+  wo("ACM-9906", "running", "claude-acme", "04"),
   wo("ACM-9931", "planned", "claude", "05"),
   wo("ACM-9903", "running", "claude-acme", "05"),
   wo("ACM-9913", "done", "claude-beta", "03"),
@@ -81,13 +77,9 @@ const CLIENTS = [
 ];
 
 describe("AC2: boardOf, the rows", () => {
-  it("AC2: the rows are the top-level work orders only; a project keeps its children, kind and progress", async () => {
+  it("AC2: the rows are the work orders of the list, each once", async () => {
     const b = await boardOf(LIST, {});
     expect(rows(b).map((r) => r.id).sort()).toEqual(LIST.map((w) => w.id).sort());
-    expect(rows(b).map((r) => r.id)).not.toContain("ACM-9961");
-    const project = rows(b).find((r) => r.id === "ACM-9906")!;
-    expect(project).toMatchObject({ kind: "project", progress: { done: 1, total: 3 } });
-    expect(project.children.map((c) => c.id)).toEqual(["ACM-9961", "ACM-9962", "ACM-9963"]);
   });
 
   it("AC2: groups by client name, null client last; in a group by status (blocked, running, pr_open, planned, todo, done), then newest first", async () => {
@@ -118,8 +110,8 @@ describe("AC2: boardOf, the rows", () => {
 });
 
 describe("AC2: boardOf, the counters", () => {
-  it("AC2: counts of every status over the top-level rows (children not counted); all = their sum", async () => {
-    expect((await boardOf(LIST, {})).counts).toEqual({ all: 13, todo: 1, planning: 0, planned: 3, running: 4, pr_open: 1, blocked: 1, done: 3, needs_you: 2 });
+  it("AC2: counts of every status over the rows; all = their sum; needs_you: the one blocked row", async () => {
+    expect((await boardOf(LIST, {})).counts).toEqual({ all: 13, todo: 1, planning: 0, planned: 3, running: 4, pr_open: 1, blocked: 1, done: 3, needs_you: 1 });
   });
 
   it("AC2: counts come after the client filter and before the status filter", async () => {

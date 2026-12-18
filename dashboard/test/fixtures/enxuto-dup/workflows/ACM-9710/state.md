@@ -4,8 +4,8 @@ title: "Billing: export the invoices as CSV"
 url: https://linear.app/example/issue/ACM-9710
 type: feature
 kind: work_order
-shape: single
-parent: none
+plan: none
+paused: none
 depends_on: none
 repo: /Users/dev/www/app-gama
 pr: none
