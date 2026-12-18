@@ -235,6 +235,9 @@ const AC33_ALLOW: Allow[] = [
   // PLANO-SEM-PAI P1: `approved` and `closed` are the plan record's time fields, not statuses.
   { file: "dashboard/lib/sources/states.ts", line: /^(approved|closed)$/, reason: "the plan record's time fields `approved` and `closed` (kind: plan), parsed as times; not a work-order status" },
   { file: "dashboard/lib/plan-match.ts", line: /^closed$/, reason: "findPlan skips a plan record whose `closed` time is set (D3); a field of the plan record, not a work-order status" },
+  // PLANO-SEM-PAI P5: the one-time plans migration reads and rewrites the old raw statuses (rules M1-M8).
+  { file: "dashboard/lib/plan-migrate.ts", line: /./, reason: "the plans migration: a parent done or cancelled is closed, an on_hold work order becomes ready and paused" },
+  { file: "dashboard/runner/migrate-plans.ts", line: /^closed$/, reason: "prints the migration report's count of closed plan records; a field of the report, not a status" },
   { file: "dashboard/runner/apply.ts", line: /./, reason: "the scheduler writes the raw status back (ready after a failed start) and skips a work order that left ready" },
   // Not a status: the same word in another sense.
   { file: "dashboard/lib/herdr.ts", line: /^\/Command failed:/, reason: "the error text of a failed `hc run` (the regex strips the command line from it), not a status" },
