@@ -59,7 +59,7 @@ goal: "[[goal]]"
 
 ## B · Tickets
 
-<Só no pai (projeto, épico, ticket grande). Omita no ticket sozinho.>
+<Só no plano de um projeto, de um épico ou de um ticket dividido em tickets. Omita no plano de um ticket só.>
 
 | # | O quê | Repo | Fecha | Depende de | Status |
 | --- | --- | --- | --- | --- | --- |
@@ -67,7 +67,7 @@ goal: "[[goal]]"
 
 ### Desvios
 
-<Filhos que saíram do plano aprovado escrevem aqui, um callout cada.>
+<Tickets que saíram do plano aprovado escrevem aqui, um callout cada.>
 
 ---
 

@@ -59,7 +59,7 @@ goal: "[[goal]]"
 
 ## B · Tickets
 
-<Parents only (project, epic, parent ticket). Omit for a single ticket.>
+<Only in the plan of a project, an epic, or a ticket that is split into tickets. Omit in the plan of one ticket.>
 
 | # | What | Repo | Closes | Depends on | Status |
 | --- | --- | --- | --- | --- | --- |
@@ -67,7 +67,7 @@ goal: "[[goal]]"
 
 ### Deviations
 
-<Children that left the approved plan write here, one callout each.>
+<Tickets that left the approved plan write here, one callout each.>
 
 ---
 

@@ -23,16 +23,19 @@ This repository applies the same idea to software. It is a small homage to the p
 
 ## Work orders
 
-A work order is one block of work with one finish line. It is one of these:
+A work order is one ticket. Every ticket is the same kind of work order, with the same queue rules: priority, `depends_on`, the board's places, and the account's limit.
 
-- a **parent**: a Linear project, a Shortcut epic, or a large ticket with children;
-- a **single** ticket.
+A project (a Linear project, a Shortcut epic, or a parent ticket) is not a work order. It is a **plan record**: an approved `goal.md` and `plan.md`, and a state file with `kind: plan`. You write the project's plan outside jidoka, with any model, and register it with the [`register-plan`](./skills/register-plan/SKILL.md) skill. Registering is approving. jidoka never plans a project.
 
-Each work order has one `goal.md` (the finish line) and one `plan.md`. The children of a parent have no plan of their own. Each child runs toward the parent's finish line, and the parent's plan says which criteria each child closes.
+- A ticket of a registered plan has `plan: <PLAN>`. It gets no Planner: its Lead runs the project's plan, and the plan's `B · Tickets` table says which criteria each ticket closes.
+- A ticket with no project has `plan: none`. A Planner writes its own `goal.md` (the finish line) and `plan.md`.
+- A ticket whose project has no plan record waits, and the Tasks page shows "the project has no plan". Register the plan, or choose "plan only this ticket" to give it a Planner of its own.
 
-Each work order has a state file, `<workflows>/<TICKET>/state.md` (`<workflows>` is `~/claude-workflows` by default). The state file is the only signal: the sessions write it, and the dashboard and the scheduler read it.
+Each work order and each plan record has a state file, `<workflows>/<ID>/state.md` (`<workflows>` is `~/claude-workflows` by default). The state file is the only signal: the sessions write it, and the dashboard and the scheduler read it.
 
-The dashboard shows seven statuses:
+You pause, stop and resume each ticket on its own. A paused ticket never starts and takes no place. Pausing a ticket whose Lead runs stops that Lead: it writes where it stopped in the Log, and its tab closes. When you resume, a new Lead goes on from that note and the worktree.
+
+The dashboard shows seven statuses, and "Paused" for a paused ticket, whatever its status:
 
 | Status | What it means |
 | --- | --- |
@@ -55,10 +58,10 @@ flowchart LR
   lead --> tdd[tdd-expert] --> impl[implementer] --> verify[evidence-verifier] --> pr[pr-writer]
 ```
 
-1. **Plan.** On the Work orders page, paste the link of a ticket, a project or an epic. Pick the client, the model and the effort. jidoka writes the state file, opens a Herdr space `<client> · <subject>`, and starts the Planner in its `plano` tab, on the client's account.
+1. **Plan.** On the Tasks page, paste the link of a ticket. Pick the client, the model and the effort. A project or an epic link is refused: register its plan with `register-plan`. jidoka writes the state file, opens a Herdr space `<client> · <subject>`, and starts the Planner in its `plano` tab, on the client's account.
 2. **The Planner** (`opus-high-planner`) runs steps 1–3 of `orchestrated-development`. It reads the work, writes `goal.md`, draws the screen in Paper for front-end work, and writes `plan.md`. Then it scores the plan from 0 to 10.
-3. **You approve.** The work order page shows the goal, the plan and the score. "Aprovar e executar" approves the plan. You can also ask for changes. For a parent, the Planner then creates the child tickets. One approval of the parent covers every child.
-4. **The scheduler** starts one Lead per ready ticket, in a tab `<TICKET> <short title>` of the work order's space. Children run in parallel when nothing blocks them, up to the client's limit.
+3. **You approve.** The work order page shows the goal, the plan and the score. "Aprovar e executar" approves the plan. You can also ask for changes. When the plan splits the ticket into several tickets, the Planner creates them, and the ticket becomes their plan record. One approval covers every ticket of the split.
+4. **The scheduler** starts one Lead per ready ticket, highest priority first, in a tab `<TICKET> <short title>` of the work order's space. Tickets run in parallel when nothing blocks them, up to the client's limit.
 5. **The Lead** runs steps 4–10 of `orchestrated-development`: tests first, the implementation, the review, the evidence and the pull request. It settles by itself what the plan already answers, and takes the option closest to the plan. On a hard block it writes an ask in its state file and waits. You answer on the work order page.
 6. **You approve the pull request.** After the merge, the Lead sets `done`. The scheduler closes its tab and removes the merged worktree.
 
@@ -82,11 +85,11 @@ After the pull request opens, the Lead runs the skill saved for its client in Co
 
 ### Goal and plan in Obsidian
 
-With `JIDOKA_VAULT` set to an Obsidian vault, the Planner writes `goal.md` and `plan.md` there, in `<repo>/Tickets/<TICKET>-<title>/` (or `<repo>/Projects/<title>/` for a parent). It links them from the work order's folder. `JIDOKA_LANGUAGE` (`en` or `pt-BR`) sets the language of their headings. Templates: [`templates/`](./skills/orchestrated-development/templates/).
+With `JIDOKA_VAULT` set to an Obsidian vault, the Planner writes `goal.md` and `plan.md` there, in `<repo>/Tickets/<TICKET>-<title>/`. `register-plan` writes a project's plan in `<repo>/Projects/<title>/`. Both link them from the work order's folder. `JIDOKA_LANGUAGE` (`en` or `pt-BR`) sets the language of their headings. Templates: [`templates/`](./skills/orchestrated-development/templates/).
 
 ### Auto-intake
 
-Turn on auto intake for a client in Configurações. Every 15 minutes, the scheduler takes the Todo tickets assigned to the user of that client's Linear token and opens a Planner for each (at most 3 per pass). A ticket whose parent (a parent ticket, a Linear project or a Shortcut epic) already has a plan opens no Planner: it joins that work order as a child, and runs when the parent's plan is approved.
+Turn on auto intake for a client in Configurações. Every 15 minutes, the scheduler takes the Todo tickets assigned to the user of that client's Linear token and opens a Planner for each (at most 3 per pass). A ticket whose project (a parent ticket, a Linear project or a Shortcut epic) has a registered plan opens no Planner and gets no score: it is written `ready` with `plan:`, and joins the queue like every ticket. A ticket whose project has no plan record opens no Planner either: it waits until you register the plan.
 
 The Planner checks the [`auto-intake`](./skills/auto-intake/SKILL.md) gates and scores the plan. A plan with a score of 8 or more and no criterion at 0 runs without your approval, after a 10-minute veto window. A lower score waits for you. A plan that you start with "Planejar" always waits for you. You still approve every pull request.
 
@@ -96,7 +99,7 @@ The Planner checks the [`auto-intake`](./skills/auto-intake/SKILL.md) gates and 
 
 | Page | What it shows |
 | --- | --- |
-| **Work orders** | The work orders by client, with the seven statuses, what needs you, the filters, and "Planejar". A work order page shows `goal.md`, `plan.md`, the Paper link, the child tickets and the chats, with the controls to approve, stop, pause and answer. |
+| **Tasks** | One flat list of the tickets by priority, with no project rows. Each row has a chip with its plan; a filter per plan shows its done and total tickets. Also the statuses, what needs you, "Planejar", and the notice "the project has no plan" with its waiting tickets. Pause, stop and resume one ticket, or the tickets you select. A ticket page shows `goal.md`, `plan.md` (the project's for a ticket of a plan), the Paper link and the chats, with the controls to approve, stop, pause, resume and answer. |
 | **Chats** | The Claude sessions in Herdr, by account: the messages (from the transcript), the context use, a box to send a message, and a new chat. Select text in a goal or a plan to quote it in a message. |
 | **Custos** | The list-price cost of the transcripts, by agent, space, skill, model and ticket. It is an estimate, not your bill. |
 | **Configurações** | Per client: the repositories, the Linear token, auto intake, the chats in parallel, and the skill a Lead runs when its pull request opens. A board can name its GitHub organizations and the folder of their checkouts: the Planner then picks the repository of each ticket. Also the owner's tailnet devices. |
@@ -119,8 +122,8 @@ jidoka reads the accounts from the machine. Each `~/.claude*` folder with a `pro
 
 [`dashboard/runner/`](./dashboard/runner) is a Node process with no model. It reads the state files and the live sessions. Then it:
 
-- starts a Lead for each ready ticket whose dependencies are done, within the client's limit and the account's week limit;
-- sets a parent to `running` when its first child starts, and to `done` when every child is done;
+- starts a Lead for each ready ticket that is not paused and whose dependencies are done, highest priority first, within the client's limit and the account's week limit; a ticket whose `plan:` has no plan record waits;
+- sends `PAUSE` to the Lead of a ticket that you paused, and closes its tab when the Lead wrote its note (or after 5 minutes);
 - closes the Planner's tab when the plan is finished, and the Lead's tab when its pull request is merged;
 - removes the worktrees of merged pull requests, but never one with changes or a running process;
 - runs the auto-intake watch;
@@ -135,7 +138,11 @@ It runs as a LaunchAgent. See [dashboard/runner/README.md](./dashboard/runner/RE
 - There is one Herdr space per work order, not one per repository.
 - The `/jidoka` skill and the `cto-board` Herdr mod are gone. The worktree sweep moved to `dashboard/runner/worktree-sweep.sh`, and the state file parser moved to `dashboard/lib/state-parse.ts`.
 - The Overview, PRs, Log and Plans pages are gone. Work orders, Chats and Notificações replace them. The settings are per client.
-- The state file format did not change. Old state files show as they are, and a machine that still runs v2 reads the new ones.
+- The state file format did not change from v2.
+
+### Migrating from parents and children
+
+An earlier version had parent work orders and child tickets (`shape:` and `parent:` in the state files). Migrate them once: stop the scheduler, then in `dashboard/` run `pnpm migrate-plans --dry-run`, read its changes, and run `pnpm migrate-plans`. It keeps a copy `state.md.bak-…` beside each file it changes, and a second run changes nothing. Then start the scheduler. Details: [docs/architecture.md](./docs/architecture.md#migrating-from-parents-and-children).
 
 ## Contents
 
@@ -150,6 +157,7 @@ agents/
 skills/
   orchestrated-development/         the line, for the Planner and the Lead
   auto-intake/                      the score rubric and the veto window
+  register-plan/                    registers a project's plan, written outside jidoka, as approved
   ste-explain/                      explanations in ASD-STE100 Simplified Technical English
 bin/
   jidoka-statusline.mjs             the status line tap: the context and the limits of each session
