@@ -1,23 +1,22 @@
 // JIDOKA-ENXUTO P5 review round, defect 2 · two folders with the same `ticket:` (a v1 folder `ACM-9710-v1` next to the
 // v2 folder `ACM-9710`). Rules:
 // - `State.folder`: the folder name under the workflows root (readStates sets it).
-// - `WorkOrder.id` = the folder name (unique); `WorkOrder.ticket` = the frontmatter ticket (what the row shows). A
-//   synthesized parent (no state file) has id = ticket = the `parent:` value.
-// - A child's `parent:` names the state whose folder equals it, else the first state, by folder name, whose ticket
-//   equals it.
+// - `WorkOrder.id` = the folder name (unique); `WorkOrder.ticket` = the frontmatter ticket (what the row shows).
+// - PLANO-SEM-PAI P3: a plan record (`kind: plan`) is not a row. A ticket's `plan: X` names the record of ticket X; two
+//   folders with ticket X: the folder named X, else the first by name (stateByTicket). Its title is the row's label.
 // - getWorkOrder(id) takes the folder name; the vault fallback still looks for the ticket.
 //
 // Fixture (fixtures/enxuto-dup/workflows):
 // - ACM-9710 (ticket ACM-9710, v2, waiting_approval) and ACM-9710-v1 (ticket ACM-9710, v1, done), each with a goal.md.
-// - P-ACM-9850-plan (ticket P-ACM-9850, parent) <- ACM-9851 (`parent: P-ACM-9850`, no folder of that name).
-// - ACM-9860-a and ACM-9860-b (both ticket ACM-9860, parents) <- ACM-9861 (`parent: ACM-9860`: the first by folder,
-//   ACM-9860-a) and ACM-9862 (`parent: ACM-9860-b`: the folder).
+// - P-ACM-9850-plan (ticket P-ACM-9850, a plan record) <- ACM-9851 (`plan: P-ACM-9850`, no folder of that name).
+// - ACM-9860-a and ACM-9860-b (both ticket ACM-9860, plan records) <- ACM-9861 and ACM-9862 (`plan: ACM-9860`: the first
+//   by folder, ACM-9860-a).
 // - ACM-9870-retry (ticket ACM-9870, no files); its goal and plan are in fixtures/enxuto-dup/vault.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { STATUSES } from "../lib/status";
 import { FIXTURES, snapshot } from "./helpers";
 
-type WO = { id: string; ticket: string; title: string | null; status: string; rawStatus: string; kind: string; children: WO[] };
+type WO = { id: string; ticket: string; title: string | null; status: string; rawStatus: string; kind: string; children?: WO[]; planLabel?: unknown };
 type Detail = { workOrder: WO; parent: { id: string; title: string | null } | null; goal: { path: string; markdown: string } | null; plan: { path: string } | null };
 
 const FX = `${FIXTURES}enxuto-dup`;
@@ -28,7 +27,7 @@ const mod = async () =>
     getWorkOrder: (id: string) => Promise<Detail | null>;
     boardOf: (l: WO[], f: object) => { groups: { rows: WO[] }[] };
   };
-const all = (l: WO[]): WO[] => l.flatMap((w) => [w, ...all(w.children)]);
+const all = (l: WO[]): WO[] => l.flatMap((w) => [w, ...all(w.children ?? [])]);
 const byId = (l: WO[]) => Object.fromEntries(all(l).map((w) => [w.id, w]));
 
 beforeEach(() => {
@@ -56,27 +55,26 @@ describe("AC3: two folders with the same ticket", () => {
     ]);
   });
 
-  it("AC3: every work order appears: two rows for the pair, id = the folder, ticket = the frontmatter ticket", async () => {
+  it("AC3: every work order appears, flat: two rows for the pair, id = the folder, ticket = the frontmatter ticket; no plan record", async () => {
     const l = await (await mod()).listWorkOrders();
     expect(l.map((w) => [w.id, w.ticket]).sort()).toEqual([
       ["ACM-9710", "ACM-9710"],
       ["ACM-9710-v1", "ACM-9710"],
-      ["ACM-9860-a", "ACM-9860"],
-      ["ACM-9860-b", "ACM-9860"],
+      ["ACM-9851", "ACM-9851"],
+      ["ACM-9861", "ACM-9861"],
+      ["ACM-9862", "ACM-9862"],
       ["ACM-9870-retry", "ACM-9870"],
-      ["P-ACM-9850-plan", "P-ACM-9850"],
     ]);
     const w = byId(l);
     expect(w["ACM-9710"]).toMatchObject({ title: "Billing: export the invoices as CSV", status: "planned", rawStatus: "waiting_approval" });
     expect(w["ACM-9710-v1"]).toMatchObject({ title: "Billing: export the invoices as CSV (first try)", status: "done", rawStatus: "done" });
   });
 
-  it("AC3: a child's parent is the folder of that name, else the first folder by name whose ticket it is", async () => {
+  it("P3: a ticket's plan label is the record of that ticket id; two records with one ticket: the first folder by name", async () => {
     const w = byId(await (await mod()).listWorkOrders());
-    expect(w["P-ACM-9850-plan"].children.map((c) => c.id)).toEqual(["ACM-9851"]);
-    expect(w["ACM-9860-a"].children.map((c) => c.id)).toEqual(["ACM-9861"]);
-    expect(w["ACM-9860-b"].children.map((c) => c.id)).toEqual(["ACM-9862"]);
-    expect(w["ACM-9851"].ticket).toBe("ACM-9851");
+    expect(w["ACM-9851"].planLabel).toEqual({ kind: "plan", id: "P-ACM-9850", title: "Catalog: route pages", state: "approved" });
+    expect(w["ACM-9861"].planLabel).toEqual({ kind: "plan", id: "ACM-9860", title: "Quotes: carrier lines (a)", state: "approved" });
+    expect(w["ACM-9862"].planLabel).toEqual({ kind: "plan", id: "ACM-9860", title: "Quotes: carrier lines (a)", state: "approved" });
   });
 
   it("AC3: both rows of the pair open with getWorkOrder(folder), each with its own state and goal", async () => {
@@ -90,9 +88,11 @@ describe("AC3: two folders with the same ticket", () => {
     expect(v1?.goal?.markdown.trim()).toBe("# Goal · first try");
   });
 
-  it("AC3: a child opens with its parent's folder as parent id", async () => {
-    const d = await (await mod()).getWorkOrder("ACM-9851");
-    expect(d?.parent).toEqual({ id: "P-ACM-9850-plan", title: "Catalog: route pages" });
+  it("P3: a plan record is not a work order: getWorkOrder of its folder is null; a ticket of it opens", async () => {
+    const m = await mod();
+    expect(await m.getWorkOrder("P-ACM-9850-plan")).toBeNull();
+    expect(await m.getWorkOrder("ACM-9860-a")).toBeNull();
+    expect((await m.getWorkOrder("ACM-9851"))?.workOrder).toMatchObject({ id: "ACM-9851", ticket: "ACM-9851" });
   });
 
   it("AC3: a folder named unlike its ticket finds its vault goal and plan by the ticket", async () => {

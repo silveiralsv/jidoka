@@ -98,15 +98,16 @@ Before changing anything:
 ### 2. Understand (no code)
 
 Find out what the work asks before you read any code. Read the ticket, its
-comments, and its parent when it has one (step "Parents and children"), the
-docs, logs, data, and the current screens. Do not read source code in this
+comments, and its project's plan when it has one (see "Tickets with a
+project plan"), the docs, logs, data, and the current screens. Do not read source code in this
 step: the goal says what and how it is proven, never how it is built. The
 code belongs to step 3.
 
 Gather the context yourself. Do not ask the user for context, and do not open a
 loop of questions. When something is unclear, choose the most likely answer,
 write it as an assumption, and go on. The most likely answer is the one
-closest to what the ticket and its parent already say ("Before you ask").
+closest to what the ticket and its project's plan already say ("Before you
+ask").
 The user corrects assumptions at the gate. Only two kinds of question go to the user, and only at a gate, in
 `5. Decisions for you`: a product decision (UX, copy, policy, who may do
 what, cost) and an action that is hard to undo (a migration of existing
@@ -202,27 +203,45 @@ Write for Obsidian: frontmatter properties, tables, callouts, and links
 (`[[goal#^rf1|RF1]]`, `[[goal#02 Acceptance criteria|AC1]]`). In a table,
 escape the pipe of a link as `\|`.
 
-### Parents and children
+### Tickets with a project plan
 
-A parent is a Linear project, a Shortcut epic, or a large ticket split into
-child tickets. The goal and the plan belong to the parent, not to each child.
+A project is a Linear project, a Shortcut epic, or a parent ticket with
+child tickets. A project is not a work order. It is a plan record:
+`~/claude-workflows/<PLAN>/state.md` with `kind: plan`, and `goal.md` and
+`plan.md` in the same folder. The user writes the project's plan outside
+jidoka and registers it with the `register-plan` skill. Registering is
+approving.
 
-- Detect it in step 2: the ticket's `project` (Linear), `epic` (Shortcut), or
-  parent ticket. A ticket with none of them is a single ticket, and owns its
-  goal and plan.
-- The parent's goal comes from the parent's description (project overview,
-  epic description, parent ticket). Never from its first child.
-- The parent's plan adds `B · Tickets`: one row per child, with the criteria
-  it closes, its repository, what it depends on, and its status. A parent
-  without children gets the split as a proposal: rows `P1`, `P2`, … with
-  status "proposed". The split comes from the code, so it is written in
-  step 3.
-- The user approves the parent's goal, plan, and split once. Then each child
-  skips the plan gate (see "Running as a Lead") and returns to the
-  user only on a deviation: a new criterion, an obstacle it must cross, a
-  product decision, or a change in a contract between two children.
-- Only one Lead writes a parent's plan. Other children of that parent wait
-  until it is approved.
+- Every ticket is one kind of work order. A ticket of a project has
+  `plan: <PLAN>` in its state file; any other ticket has `plan: none`. The
+  queue rules (priority, `depends_on`, the board's places, the account's
+  limit) are the same for all tickets.
+- The only difference: the plan already exists. No Planner runs for the
+  ticket, and the `Plan:` line of the Lead's brief points to the plan
+  record's `plan.md`.
+- Detect it in step 2: the ticket's parent ticket, `project` (Linear), or
+  `epic` (Shortcut), in this order. The plan id is the parent ticket's id,
+  `P-<PROJECT NAME>`, or `sc-epic-<id>` (the exact rule is in
+  `register-plan`). A ticket with none of them owns its goal and plan.
+- The project's goal comes from the project's description (project
+  overview, epic description, parent ticket). Never from one of its
+  tickets.
+- The project's plan has `B · Tickets`: one row per ticket, with the
+  criteria it closes, its repository, what it depends on, and its status.
+- A ticket of a registered plan returns to the user only on a deviation: a
+  new criterion, an obstacle it must cross, a product decision, or a change
+  in a contract between two tickets of the plan. The deviation goes under
+  `Deviations` in the project's plan.
+- A ticket whose project has no plan record waits with the reason
+  `project_without_plan`. The user registers the plan, or chooses "plan
+  only this ticket": the ticket then gets `plan: none` and a Planner of its
+  own.
+- A plan record with a time in `closed:` is closed. A new ticket of that
+  project gets a Planner of its own, as a ticket with no project.
+- The Planner never plans a project, an epic, or a parent ticket on its own
+  initiative. The one exception is in `opus-high-planner`: the plan of one
+  ticket splits it into several tickets, and that ticket becomes a plan
+  record.
 
 ### 2b. Design in Paper (front-end only)
 
@@ -284,7 +303,7 @@ words. The user must see the problem and the request before any code detail.
 5. Decisions for you: only product decisions and actions that are hard to
    undo (step 2), one callout each, with your recommendation. "None" when
    there are none. Choices you make alone go in `T6`. A decision that the
-   ticket, its comments, its parent or a standing answer already settles
+   ticket, its comments, its project's plan or a standing answer settles
    is not a decision for the user ("Before you ask"): it goes in `T6`.
 6. Finish line: a short table of the criteria that matter most, each linked
    to its AC and requirement in `goal.md`, then one callout with the
@@ -293,7 +312,8 @@ words. The user must see the problem and the request before any code detail.
 
 Add `Goal changes` after item 6 only when the code changed the goal.
 
-**B · Tickets**: only for a parent (see "Parents and children").
+**B · Tickets**: only for a project's plan (see "Tickets with a project
+plan").
 
 **C · Technical plan**, always these eight sections:
 
@@ -569,7 +589,8 @@ For a Lead, every `~/claude-workflows` path in this skill means that
 folder.
 
 The Lead is the technical owner of its work order. The Planner already ran
-steps 1–3, and the plan is approved. Rules:
+steps 1–3, or the user registered the project's plan, and the plan is
+approved. Rules:
 
 1. The session starts in the worktree named in the brief. Work only there,
    and never in the main checkout. If the cwd is not that worktree, ask
@@ -578,12 +599,15 @@ steps 1–3, and the plan is approved. Rules:
    (step 1). Read `goal.md`, the plan named in the brief (`Plan:`), and
    `design.md` when it exists. Then go to step 4. Do not run steps 2–3,
    write no goal or plan of your own, and pass no design or plan gate.
-   - Child (`shape: child` in the state file): the plan is the parent's.
-     Link the parent's `goal.md` and `plan.md` into
-     `~/claude-workflows/<TICKET>/`. Your row in `B · Tickets` says which
-     criteria you close. Set your row to your status as you go.
-3. Own the state file, and keep `title`, `url`, `kind`, `shape`, `parent`,
-   `depends_on`, `score`, `## Score`, and `## Planned files`. Update
+   - A ticket whose brief `Plan:` points to a plan record (`plan: <PLAN>`
+     in the state file): the plan is the project's. Link the record's
+     `goal.md` and `plan.md` into `~/claude-workflows/<TICKET>/`. Your row
+     in `B · Tickets` says which criteria you close. Set your row's status
+     as you go.
+3. Own the state file, and keep `title`, `url`, `kind`, `plan`, `paused`,
+   `pause_sent`, `depends_on`, `score`, `## Score`, and `## Planned files`.
+   Never write `paused` or `pause_sent`: the dashboard and the scheduler
+   own them. Update
    `status` and `updated` at every phase change: `testing` (step 4),
    `implementing` (steps 5–7), `verifying` (steps 8–9), `publishing`
    (step 10), `pr_open`, `promoting`, `done`, and `blocked` or `failed`.
@@ -622,9 +646,10 @@ steps 1–3, and the plan is approved. Rules:
    (see "Asks"). Set `blocked`, and wait. A hard block is:
    - a deviation from the plan or the finish line that the plan, the goal
      and the ticket do not settle: a new criterion, an obstacle to cross, a
-     product decision, or a contract change with another child. Also write
-     it as a callout under `Deviations` in the plan (the parent's plan for a
-     child), and mark the change 🆕 in `goal.md` when it changes the goal;
+     product decision, or a contract change with another ticket of the
+     plan. Also write it as a callout under `Deviations` in the plan (the
+     project's plan for a ticket with `plan:`), and mark the change 🆕 in
+     `goal.md` when it changes the goal;
    - a CI or review failure that you cannot fix. When the failure is outside
      your change and can clear alone (CI starts no job, a provider is down),
      wait 30 minutes and retry once before you ask;
@@ -697,7 +722,7 @@ steps 1–3, and the plan is approved. Rules:
    that merges after the required approvals). Never close your own tab: the
    jidoka scheduler closes it after `done`.
 8. Messages in this tab come from the dashboard or from the user; treat both
-   the same.
+   the same. Only `PAUSE` comes from the scheduler (rule 12).
 9. If the state file already has `status: pr_open`, or a `pr:` URL that is
    still open, or the brief says `Resume: watch <url>`, the work is already
    done and only the pull request remains. Set `pr_open`, skip steps 1–10,
@@ -714,6 +739,24 @@ steps 1–3, and the plan is approved. Rules:
     the result (confirmed, insufficient, or inconclusive) to
     `~/claude-workflows/<TICKET>/verify.md`. Never open a pull request. Set
     `done`, with the `verify.md` path in the Log line.
+12. Pause. A message with exactly the text `PAUSE` comes from the jidoka
+    scheduler: the user paused this ticket. Then:
+    - let the command in progress finish, and start nothing new: no step,
+      no worker, no pull request;
+    - stop every process that you started;
+    - append the Log line `paused: <where you stopped and the next step>`;
+    - set `status: ready` and `updated`;
+    - stop, and wait.
+
+    The scheduler then closes this tab. It closes the tab also when no
+    `paused:` line comes 5 minutes after `PAUSE`, so write the line before
+    you wait for a long worker. Keep `pr:`, and never close the pull
+    request.
+13. Resume. A brief with `Resume: paused at <time>` means that a Lead
+    stopped this ticket before. Read the Log from the last `paused:` line,
+    the worktree's `git status` and `git log`, and `pr:`. Go on from the
+    next step that the line names. Do not redo the commits that the
+    worktree has. If `pr:` is an open pull request, go to rule 9.
 
 ### Before you ask
 
@@ -721,9 +764,9 @@ The user answers most asks with the option that is closest to the approved
 plan. Decide those yourself. Before every ask, the Planner and the Lead go
 down this list and stop at the first step that settles the question:
 
-1. Already answered. The plan, `goal.md`, the ticket and its comments, or
-   an item in `## Answered` (yours or the parent's) gives the answer:
-   follow it.
+1. Already answered. The plan (the project's plan for a ticket with
+   `plan:`), `goal.md`, the ticket and its comments, or an item in
+   `## Answered` gives the answer: follow it.
 2. Standing answer. `~/claude-workflows/standing-answers.md`, when it
    exists, has one line for each kind of ask that the user already settled
    for later tickets: `- <GitHub org, or all> · <kind of ask> · <what to

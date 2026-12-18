@@ -1,15 +1,17 @@
 // The scheduler's decision, a pure function: the state files, the live sessions, the PR states and the limits in; the
-// actions to run and the reasons a ready work order waits out. No I/O and no clock, so a restart decides the same.
+// actions to run and the reasons a ready work order waits out. No I/O; the clock comes in as `now`, so a restart decides
+// the same.
 import type { Role } from "../lib/herdr";
 import { stateByTicket, type State } from "../lib/sources/states";
 
 export type Action =
   | { type: "start_lead"; ticket: string }
   | { type: "set_status"; ticket: string; status: string; log: string }
-  | { type: "close_session"; ticket: string; role: "planner" | "lead"; address: string; reason: "plan finished" | "done" | "cancelled" }
+  | { type: "close_session"; ticket: string; role: "planner" | "lead"; address: string; reason: "plan finished" | "done" | "cancelled" | "paused" }
+  | { type: "send_pause"; ticket: string; address: string }
   | { type: "sweep_worktrees"; repo: string };
 
-export type Reason = "dependency" | "limit" | "account_limit" | "parent_on_hold" | "parent_not_approved" | "no_repo" | "no_account" | "pr_closed";
+export type Reason = "dependency" | "limit" | "account_limit" | "project_without_plan" | "no_repo" | "no_account" | "pr_closed";
 export type Waiting = { ticket: string; reason: Reason; ids?: string[] };
 
 export type Input = {
@@ -26,38 +28,46 @@ export type Input = {
   // Lead tickets that take no place: stopped on their account's limit while the board has another account with room
   // (runner/failover.ts stoppedLeads).
   stopped?: Set<string>;
+  // The time of the pass; without it, the pause timeout never fires.
+  now?: Date;
 };
+
+// A Lead that got PAUSE and wrote no note in this long is closed anyway.
+const PAUSE_TIMEOUT_MS = 5 * 60_000;
+// The statuses that say a Lead works on the work order.
+const LIVE_WORK = new Set(["running", "testing", "implementing", "verifying", "publishing", "pr_open", "blocked"]);
 
 // A Planner runs while its work order is in one of these.
 const PLANNING = new Set(["planning", "designing", "waiting_approval"]);
 const FINISHED = new Set(["done", "cancelled"]);
 
-export type Wait = { reason: "dependency"; ids: string[] } | { reason: "parent_on_hold" } | { reason: "parent_not_approved" } | { reason: "no_repo" };
+export type Wait = { reason: "dependency"; ids: string[] } | { reason: "project_without_plan" } | { reason: "no_repo" };
 
-// Why a ready single or child waits, from the state files only (no sessions, limits or accounts): its `depends_on`
-// tickets that are not finished (no state file: not finished), else a parent on hold, else a parent whose plan is not
-// approved yet (a child joined after the plan is written ready at once), else no repo yet (an org board's Planner did not
-// write one: `repo: none`). Null for any other state, and for a child of a
-// finished parent (decide skips it; it gets a plan of its own). `byTicket`: stateByTicket of the states. Pure; the
-// Work orders list shows the same reason (lib/work-orders.ts).
-// Stacked pull requests (`stack: true` on the work order or its parent): a dependency whose pull request is open no
-// longer holds the work order back; its Lead branches from that pull request's branch (runner/apply.ts). The
-// dependencies it stacks on, in `depends_on` order.
+// The plan record a work order's `plan:` names (open or closed), from the states.
+export const planRecordOf = (s: State, states: State[]): State | null =>
+  (s.plan && stateByTicket(states.filter((x) => x.kind === "plan")).get(s.plan)) || null;
+// A work order's repo, else its plan record's (a ticket joined with no repo of its own).
+export const repoOf = (s: State, states: State[]) => s.repo ?? planRecordOf(s, states)?.repo ?? null;
+
+// Stacked pull requests (`stack: true` on the work order): a dependency whose pull request is open no longer holds the
+// work order back; its Lead branches from that pull request's branch (runner/apply.ts). The dependencies it stacks on,
+// in `depends_on` order.
 export function stackBase(s: State, byTicket: Map<string, State>): string[] {
-  const parent = s.shape === "child" && s.parent ? byTicket.get(s.parent) : undefined;
-  if (!s.stack && !parent?.stack) return [];
+  if (!s.stack) return [];
   return s.dependsOn.filter((d) => byTicket.get(d)?.status === "pr_open");
 }
 
-export function waitOf(s: State, byTicket: Map<string, State>): Wait | null {
-  if (s.kind !== "work_order" || (s.shape !== "single" && s.shape !== "child") || s.status !== "ready") return null;
-  const parent = s.shape === "child" && s.parent ? byTicket.get(s.parent) : undefined;
-  if (parent && FINISHED.has(parent.status)) return null;
+// Why a ready work order waits, from the state files only (no sessions, limits or accounts): its `depends_on` tickets
+// that are not finished (no state file: not finished), else a `plan:` with no plan record at all (open or closed), else
+// no repo (neither its own nor its plan record's: an org board's Planner did not write one). Null for any other state.
+// `states`: every state; `byTicket`: stateByTicket of them. Pure; the Work orders list shows the same reason
+// (lib/work-orders.ts).
+export function waitOf(s: State, byTicket: Map<string, State>, states: State[]): Wait | null {
+  if (s.kind !== "work_order" || s.status !== "ready") return null;
   const ids = s.dependsOn.filter((d) => !FINISHED.has(byTicket.get(d)?.status ?? "") && !stackBase(s, byTicket).includes(d));
   if (ids.length) return { reason: "dependency", ids };
-  if (parent?.status === "on_hold") return { reason: "parent_on_hold" };
-  if (parent && PLANNING.has(parent.status)) return { reason: "parent_not_approved" };
-  if (!s.repo) return { reason: "no_repo" };
+  if (s.plan && !planRecordOf(s, states)) return { reason: "project_without_plan" };
+  if (!repoOf(s, states)) return { reason: "no_repo" };
   return null;
 }
 
@@ -90,12 +100,28 @@ export function decide(input: Input): { actions: Action[]; waiting: Waiting[] } 
       if (pr === "CLOSED") waiting.push({ ticket: s.ticket, reason: "pr_closed" });
       if (pr !== null && pr !== "MERGED") continue;
       actions.push({ type: "close_session", ticket: s.ticket, role: "lead", address: x.address, reason: "done" });
-      if (pr === "MERGED" && s.repo && !swept.has(s.repo)) {
-        swept.add(s.repo);
-        actions.push({ type: "sweep_worktrees", repo: s.repo });
+      const repo = repoOf(s, input.states);
+      if (pr === "MERGED" && repo && !swept.has(repo)) {
+        swept.add(repo);
+        actions.push({ type: "sweep_worktrees", repo });
       }
+    } else if (x.role === "lead" && s.paused) {
+      // Paused with a live Lead: PAUSE once; the Lead writes its note and sets `ready`, then its session closes. A Lead
+      // that does not answer is closed after PAUSE_TIMEOUT_MS. `pr:` stays.
+      const close = { type: "close_session", ticket: s.ticket, role: "lead", address: x.address, reason: "paused" } as const;
+      if (!s.pauseSent) actions.push({ type: "send_pause", ticket: s.ticket, address: x.address });
+      else if (s.status === "ready") actions.push(close);
+      else if (input.now && input.now.getTime() - s.pauseSent.getTime() >= PAUSE_TIMEOUT_MS)
+        actions.push(close, { type: "set_status", ticket: s.ticket, status: "ready", log: "paused: closed without a note" });
     }
   }
+
+  // Paused with no live Lead while its status still says that one works: back to `ready`, so that a resume puts it in
+  // the queue again. `pr:` stays.
+  const live = new Set(sessions.filter((x) => x.role === "lead").map((x) => x.ticket));
+  for (const s of states)
+    if (s.kind === "work_order" && s.paused && !live.has(s.ticket) && LIVE_WORK.has(s.status))
+      actions.push({ type: "set_status", ticket: s.ticket, status: "ready", log: "paused: no live Lead" });
 
   // Places taken per group of clients: every live Lead, also one whose work order waits on its pull request (it still
   // works: CI failures and review comments). A Lead stopped on its account's limit while the board has another account
@@ -106,29 +132,26 @@ export function decide(input: Input): { actions: Action[]; waiting: Waiting[] } 
   const freed = new Map<string, number>();
   for (const ticket of leads) {
     const s = byTicket.get(ticket);
-    const client = s ? clientOf(s.repo) : null;
+    const client = s ? clientOf(repoOf(s, input.states)) : null;
     if (!client) continue;
     const group = groupOf(client);
     if (input.stopped?.has(ticket) && (freed.get(group) ?? 0) < input.maxParallel(group)) freed.set(group, (freed.get(group) ?? 0) + 1);
     else used.set(group, (used.get(group) ?? 0) + 1);
   }
 
-  // Work orders to start: the highest priority first, then the oldest.
+  // Work orders to start: the highest priority first, then the oldest. A paused one never starts and takes no place.
   const rank = (s: State) => input.priority?.(s.ticket) ?? Infinity;
-  const runningParents = new Set<string>();
   const candidates = states
-    .filter((s) => s.kind === "work_order" && (s.shape === "single" || s.shape === "child") && s.status === "ready" && !leads.has(s.ticket))
+    .filter((s) => s.kind === "work_order" && s.status === "ready" && !s.paused && !leads.has(s.ticket))
     .sort((a, b) => (rank(a) === rank(b) ? 0 : rank(a) - rank(b)) || byAge(a, b));
   for (const s of candidates) {
-    const parent = s.shape === "child" && s.parent ? byTicket.get(s.parent) : undefined;
-    if (parent && FINISHED.has(parent.status)) continue;
     const hold = (reason: Reason, ids?: string[]) => waiting.push({ ticket: s.ticket, reason, ...(ids ? { ids } : {}) });
-    const wait = waitOf(s, byTicket);
+    const wait = waitOf(s, byTicket, input.states);
     if (wait) {
       hold(wait.reason, "ids" in wait ? wait.ids : undefined);
       continue;
     }
-    const client = clientOf(s.repo);
+    const client = clientOf(repoOf(s, input.states));
     if (!client) {
       hold("no_account");
       continue;
@@ -144,18 +167,6 @@ export function decide(input: Input): { actions: Action[]; waiting: Waiting[] } 
     }
     used.set(group, (used.get(group) ?? 0) + 1);
     actions.push({ type: "start_lead", ticket: s.ticket });
-    if (parent?.status === "ready" && !runningParents.has(parent.ticket)) {
-      runningParents.add(parent.ticket);
-      actions.push({ type: "set_status", ticket: parent.ticket, status: "running", log: "running: first child started" });
-    }
-  }
-
-  // A parent is done when it has children and every one is done or cancelled.
-  for (const p of states) {
-    if (p.shape !== "parent" || FINISHED.has(p.status)) continue;
-    const children = states.filter((s) => s.parent === p.ticket);
-    if (children.length && children.every((c) => FINISHED.has(c.status)))
-      actions.push({ type: "set_status", ticket: p.ticket, status: "done", log: "done: every child is done" });
   }
 
   return { actions, waiting };

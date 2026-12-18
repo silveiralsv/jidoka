@@ -20,10 +20,14 @@ export type State = {
   ticket: string;
   folder: string; // the folder under the workflows root; two folders can hold one ticket (a v1 next to a v2)
   type: string | null; // the frontmatter `type`; an old coordinator asks file has one and is not a ticket
-  kind: string | null; // "work_order" for a jidoka v2 work order; null for a v1 state file
-  shape: string | null; // a work order's single | parent | child
-  dependsOn: string[]; // a child's `depends_on` tickets; [] for none
-  stack?: boolean; // `stack: true` (on the work order or its parent): do not wait for a dependency's pull request to merge
+  kind: string | null; // "work_order" for a jidoka v2 work order, "plan" for a plan record; null for a v1 state file
+  plan: string | null; // a work order's plan record id (`plan:`); null for none
+  paused: Date | null; // when the user paused the work order; null for none
+  pauseSent?: Date | null; // when the scheduler sent PAUSE to its live Lead (`pause_sent:`); null for none
+  approved?: Date | null; // a plan record's approval time
+  closed?: Date | null; // a plan record's closing time; null while open
+  dependsOn: string[]; // a work order's `depends_on` tickets; [] for none
+  stack?: boolean; // `stack: true` on the work order: do not wait for a dependency's pull request to merge
   planner: string | null; // the Planner's terminal name
   score: number | null; // the Planner's score, 0-10; null for none
   scoreLines: string[]; // the bullets of "## Score": "<criterion> <points>: <text>"
@@ -32,7 +36,6 @@ export type State = {
   url: string | null;
   status: string;
   auto: boolean;
-  parent: string | null;
   space: string | null;
   repo: string | null;
   worktree: string | null;
@@ -119,7 +122,10 @@ export function toState(text: string, folder: string): State {
     folder,
     type: s.type || null,
     kind: s.kind || null,
-    shape: s.shape || null,
+    plan: some(s.plan),
+    paused: parseTime(some(s.paused)),
+    pauseSent: parseTime(some(s.pause_sent)),
+    ...(s.kind === "plan" ? { approved: parseTime(some(s.approved)), closed: parseTime(some(s.closed)) } : {}),
     dependsOn: some(s.depends_on)?.split(/[\s,]+/).filter(Boolean) ?? [],
     stack: s.stack === "true",
     planner: some(s.planner),
@@ -130,7 +136,6 @@ export function toState(text: string, folder: string): State {
     url: s.url,
     status: (s.status ?? "").split(" ")[0],
     auto: s.auto === "true",
-    parent: some(s.parent),
     space: s.space || null,
     repo: path(some(s.repo)), // `none`: an org board's work order before its Planner picks the repo
     worktree: path(s.worktree),

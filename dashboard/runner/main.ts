@@ -19,7 +19,7 @@ import { readAlarms } from "../lib/alarms";
 import { boardClientOf, boardOf, listBoards, reposOf, type Board } from "../lib/boards";
 import { intakeRepo, readClientSettings, type ClientSettings } from "../lib/client-settings";
 import { closeTab, findSession, listSpaces, moveSpace, openSession, openSpace, renameSpace, type Role } from "../lib/herdr";
-import { intakeDeps, joinParent, planWorkOrder } from "../lib/intake";
+import { intakeDeps, joinPlan, planWorkOrder } from "../lib/intake";
 import { createLinear } from "../lib/linear";
 import { workflowsRoot } from "../lib/paths";
 import { boardToken, linearToken, sessionEnvFrom, shortcutToken } from "../lib/secrets";
@@ -85,7 +85,7 @@ export async function runOnce(ctx: RunCtx): Promise<{ actions: Action[]; waiting
     if (s.status === "done" && s.pr && leads.has(s.ticket))
       prs[s.ticket] = await ctx.run("gh", ["pr", "view", s.pr, "--json", "state", "-q", ".state"]).then((o) => o.trim(), () => "");
 
-  const out = decide({ states, sessions, prs, clientOf: ctx.clientOf, groupOf: ctx.groupOf, maxParallel: ctx.maxParallel, weekUsed: ctx.weekUsed, priority: ctx.priority, stopped: ctx.stopped });
+  const out = decide({ states, sessions, prs, clientOf: ctx.clientOf, groupOf: ctx.groupOf, maxParallel: ctx.maxParallel, weekUsed: ctx.weekUsed, priority: ctx.priority, stopped: ctx.stopped, now: ctx.now });
   if (ctx.dryRun) return { ...out, errors: [] };
 
   const errors: string[] = [];
@@ -263,7 +263,7 @@ async function main(args: string[]) {
         createShortcut,
         readStates,
         planWorkOrder: (input) => planWorkOrder(input, intakeDeps()),
-        joinParent: (input, parent) => joinParent(input, parent, intakeDeps()),
+        joinPlan: (input, plan) => joinPlan(input, plan, intakeDeps()),
         listBoards,
         boardToken,
         weekUsed: ctx.weekUsed,

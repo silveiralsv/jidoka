@@ -9,7 +9,7 @@ import { canSend } from "./auth";
 import { listBoards, pickAccount, repoFor, repoKey, type Board } from "./boards";
 import { intakeRepo } from "./client-settings";
 import { matchesClient } from "./clients";
-import { joinOrPlan, joinParent, planWorkOrder, type IntakeInput, type IntakeResult, type JoinResult } from "./intake";
+import { joinOrPlan, joinPlan, planWorkOrder, type IntakeInput, type IntakeResult, type JoinResult } from "./intake";
 import { createLinear, LinearError, type Notification } from "./linear";
 import { boardToken, boardWorkspace, linearToken, linearWorkspace, shortcutToken, type Tracker } from "./secrets";
 import { readStates, stateByTicket, type State } from "./sources/states";
@@ -103,21 +103,21 @@ export const filterNotifications = <G extends { account: string }>(groups: G[], 
 type PlanDeps = Deps & {
   intakeRepo: (account: string) => Promise<string | null>;
   planWorkOrder: (input: IntakeInput) => Promise<IntakeResult>;
-  joinParent: (input: IntakeInput, parent: State) => Promise<JoinResult>;
+  joinPlan: (input: IntakeInput, plan: string) => Promise<JoinResult>;
   readLimits?: () => Promise<AccountLimits[]>; // a board group's account when none is chosen; left out: none is used
 };
 const PLAN_DEFAULTS: PlanDeps = {
   ...DEFAULTS,
   intakeRepo,
   planWorkOrder: (input) => planWorkOrder(input),
-  joinParent: (input, parent) => joinParent(input, parent),
+  joinPlan: (input, plan) => joinPlan(input, plan),
   readLimits: () => readLimits(),
 };
 type PlanError = "forbidden" | "not_found" | "unknown_account" | "no_account" | "unknown_repo" | "linear_auth" | "linear_unavailable";
 
 // The Planejar of a notification row: the owner check first, then the notification is found again by id in the
 // account's notifications (the 60 s cache; never a title or URL from the browser), then the planFromLink path on the
-// account's repo: a join of the parent that already has a plan (the parent read from Linear), else a plan that waits
+// account's repo: a join of its project's plan (the parent and project read from Linear), else a plan that waits
 // for the user's approval. A Linear that refuses or does not answer plans nothing. A row of a board group (`board`):
 // the board's token, the account the user chose in the board, else the board's account with the most weekly limit
 // left, and the repo the board knows for the issue's team (an org board: none, its Planner picks it).

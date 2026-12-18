@@ -232,6 +232,12 @@ const AC33_ALLOW: Allow[] = [
   { file: "dashboard/lib/work-order-actions.ts", line: /./, reason: "writes the protocol's raw status of a parent: on_hold when paused, ready or running when resumed" },
   { file: "dashboard/lib/intake.ts", line: /./, reason: "writes the first state.md of a work order (status planning) and marks a Planner that could not open (failed)" },
   { file: "dashboard/runner/decide.ts", line: /./, reason: "the scheduler implements the protocol: it starts ready work orders and holds the others by their raw status" },
+  // PLANO-SEM-PAI P1: `approved` and `closed` are the plan record's time fields, not statuses.
+  { file: "dashboard/lib/sources/states.ts", line: /^(approved|closed)$/, reason: "the plan record's time fields `approved` and `closed` (kind: plan), parsed as times; not a work-order status" },
+  { file: "dashboard/lib/plan-match.ts", line: /^closed$/, reason: "findPlan skips a plan record whose `closed` time is set (D3); a field of the plan record, not a work-order status" },
+  // PLANO-SEM-PAI P5: the one-time plans migration reads and rewrites the old raw statuses (rules M1-M8).
+  { file: "dashboard/lib/plan-migrate.ts", line: /./, reason: "the plans migration: a parent done or cancelled is closed, an on_hold work order becomes ready and paused" },
+  { file: "dashboard/runner/migrate-plans.ts", line: /^closed$/, reason: "prints the migration report's count of closed plan records; a field of the report, not a status" },
   { file: "dashboard/runner/apply.ts", line: /./, reason: "the scheduler writes the raw status back (ready after a failed start) and skips a work order that left ready" },
   // Not a status: the same word in another sense.
   { file: "dashboard/lib/herdr.ts", line: /^\/Command failed:/, reason: "the error text of a failed `hc run` (the regex strips the command line from it), not a status" },
@@ -242,12 +248,17 @@ const AC33_ALLOW: Allow[] = [
   { file: "dashboard/lib/i18n/pt-BR.json", key: "notifications.many.failed", reason: "a step of the Notificações batch plan (a row that failed, a row waiting its turn), not a work-order status" },
   { file: "dashboard/lib/i18n/pt-BR.json", key: "notifications.many.row.queued", reason: "a step of the Notificações batch plan (a row that failed, a row waiting its turn), not a work-order status" },
   { file: "dashboard/lib/i18n/pt-BR.json", key: "notifications.many.row.failed", reason: "a step of the Notificações batch plan (a row that failed, a row waiting its turn), not a work-order status" },
+  { file: "dashboard/lib/i18n/en.json", key: "tasks.status.queued", reason: "the label of the task status queued (a ready work order waits in the queue), named by taskStatusOf()" },
+  { file: "dashboard/lib/i18n/pt-BR.json", key: "tasks.status.queued", reason: "the label of the task status queued (a ready work order waits in the queue), named by taskStatusOf()" },
 ];
 
 describe("AC33: the raw status words live in lib/status.ts and the protocol modules only", () => {
   it("AC33: app/ and components/ hold no raw status word: the screens call statusOf()", () => {
     // The batch plan's own step words (failed, queued), read from lib/plan-many.ts: not a work-order status.
-    const ui: Allow[] = [{ file: "dashboard/components/plan-many.tsx", line: /./, reason: "the batch plan's step words, not a status" }];
+    const ui: Allow[] = [
+      { file: "dashboard/components/plan-many.tsx", line: /./, reason: "the batch plan's step words, not a status" },
+      { file: "dashboard/components/task-bits.tsx", line: /^queued$/, reason: "the task status queued of taskStatusOf(): its color and icon, not a raw state value" },
+    ];
     expect(show(rawHits(["dashboard/app", "dashboard/components"]).filter((h) => !allowed(ui, h)))).toEqual([]);
   });
 

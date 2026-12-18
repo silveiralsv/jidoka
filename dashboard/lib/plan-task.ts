@@ -3,12 +3,12 @@
 // on the account the user chose in the board, else the board's account with the most weekly limit left; in the repo
 // the user chose (then remembered for the task's team or project), else the one the board remembers, else the
 // board's only default repo, else the user is asked. An org board (with `home`) never asks and remembers nothing: the
-// Planner picks the repo. A task whose parent already has a plan joins it, with no repo.
+// Planner picks the repo. A task of a project joins its plan, with no repo question.
 // A plan the user asked for always waits for approval (autoIntake false).
 import { canSend } from "./auth";
 import { listBoards, pickAccount, rememberRepo, repoFor, repoKey, type Board } from "./boards";
 import { normRepo, repoPath, type RequestHeaders } from "./client-settings";
-import { intakeDeps, joinOrPlan, joinParent, planWorkOrder, type IntakeInput, type IntakeResult, type JoinResult } from "./intake";
+import { intakeDeps, joinOrPlan, joinPlan, planWorkOrder, type IntakeInput, type IntakeResult, type JoinResult } from "./intake";
 import type { Tracker } from "./secrets";
 import { readStates, type State } from "./sources/states";
 import { listTasks, type Task } from "./tasks";
@@ -20,7 +20,7 @@ export type PlanTaskDeps = {
   readLimits: () => Promise<AccountLimits[]>;
   readStates: () => Promise<State[]>;
   planWorkOrder: (input: IntakeInput) => Promise<IntakeResult>;
-  joinParent: (input: IntakeInput, parent: State) => Promise<JoinResult>;
+  joinPlan: (input: IntakeInput, plan: string) => Promise<JoinResult>;
   rememberRepo: (input: { id: string; key: string; repo: string; headers: RequestHeaders }) => Promise<{ ok: true } | { error: string }>;
 };
 
@@ -34,7 +34,7 @@ const DEFAULTS: PlanTaskDeps = {
     const deps = intakeDeps();
     return planWorkOrder(input, { ...deps, knownRepos: async () => [...(await deps.knownRepos()), input.repo] });
   },
-  joinParent: (input, parent) => joinParent(input, parent),
+  joinPlan: (input, plan) => joinPlan(input, plan),
   rememberRepo,
 };
 

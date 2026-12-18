@@ -1,3 +1,4 @@
+// PLANO-SEM-PAI P1: joinPlan is now joinPlan(input, plan id); a parent work order is now a plan record (kind: plan).
 // board-org-alarms · planning on an org board (a board with `home`): no repo question, the Planner picks the repo
 // (AC3, AC6). An old board (no `home`) keeps today's rules: board-org-safety.test.ts.
 // Contracts fixed here (the manifest ~/claude-workflows/board-org-alarms/tdd.md has the full text):
@@ -22,7 +23,7 @@ import type { State } from "../lib/sources/states";
 import { readStates } from "../lib/sources/states";
 import { decide, type Input } from "../runner/decide";
 import { plannerPrompt } from "../runner/prompts";
-import { realTmp, wo } from "./runner-fixtures";
+import { planRecord, realTmp, ticketWo, wo } from "./runner-fixtures";
 
 const LOCAL = { host: "127.0.0.1:4400" };
 const LIN_ACME = "test-token-aaaa1111";
@@ -81,7 +82,7 @@ describe("AC3: watchIntake on an org board", () => {
       createShortcut: vi.fn(() => ({ myTodo: vi.fn(async () => o.shortcut ?? [sc(811)]) })),
       readStates: vi.fn(async () => states),
       planWorkOrder: vi.fn(async (i: { ticket: string }) => ({ ok: true, id: i.ticket, address: "t50" })),
-      joinParent: vi.fn(async (i: { ticket: string }, p: State) => ({ ok: true, id: i.ticket, joined: p.ticket })),
+      joinPlan: vi.fn(async (i: { ticket: string }, plan: string) => ({ ok: true, id: i.ticket, joined: plan })),
       listBoards: vi.fn(async () => o.boards ?? [board()]),
       boardToken: vi.fn(async (_b: string, tracker: string) => (tracker === "linear" ? LIN_ACME : SC_ACME)),
       weekUsed: vi.fn((a: string) => (a === "claude-acme" ? 70 : 30)),
@@ -148,7 +149,7 @@ describe("AC3: planTask on an org board", () => {
     readLimits: vi.fn(async () => [{ account: "claude-acme", week: { used: 80, resetsAt: null }, fiveHour: null, at: null, stale: false }]),
     readStates: vi.fn(async () => [] as State[]),
     planWorkOrder: vi.fn(async (i: { ticket: string }) => ({ ok: true, id: i.ticket, address: "t60" })),
-    joinParent: vi.fn(async (i: { ticket: string }, p: State) => ({ ok: true, id: i.ticket, joined: p.ticket })),
+    joinPlan: vi.fn(async (i: { ticket: string }, plan: string) => ({ ok: true, id: i.ticket, joined: plan })),
     rememberRepo: vi.fn(async () => ({ ok: true })),
   });
   const plan = async (input: Record<string, unknown>, d: ReturnType<typeof deps>) =>
@@ -326,8 +327,8 @@ describe("AC6: decide holds a ready work order with no repo", () => {
     expect(out.waiting).toEqual([{ ticket: "ACM-1", reason: "no_repo" }]);
   });
 
-  it("AC6: a ready child with no repo too", () => {
-    const out = decide(input([wo("ACM-10", { shape: "parent", status: "ready" }), wo("ACM-11", { shape: "child", parent: "ACM-10", repo: null })]));
+  it("AC6: a ready ticket of a plan with no repo, and a plan record with none either, too", () => {
+    const out = decide(input([planRecord("ACM-10", { repo: null }), ticketWo("ACM-11", { plan: "ACM-10", repo: null })]));
     expect(starts(out)).toEqual([]);
     expect(out.waiting).toEqual([{ ticket: "ACM-11", reason: "no_repo" }]);
   });

@@ -1,8 +1,10 @@
 // JIDOKA-FLUXO "planejar vários" · the wiring and the texts (a source guard: no DOM library here). The sources are
 // parsed with the TypeScript compiler, as in fluxo-list-pages.test.ts.
 // - The selection lives in the client component `components/plan-many.tsx` ("use client"), which imports the pure
-//   lib/plan-many.ts, calls summary, allState, prune and runMany, and plans with the server actions planNotification (a
-//   notification row) and planTaskAction (a task row of the Tasks screen), both from app/actions.ts. JIDOKA-TASKS B4:
+//   lib/plan-many.ts, calls allState, prune and runMany, and plans with the server actions planNotification (a
+//   notification row) and planTaskAction (a task row of the Tasks screen), both from app/actions.ts. PLANO-SEM-PAI P3:
+//   `summary` and the texts plans/joins/joinsMany are gone (deleted here); the bar also pauses, stops and resumes the
+//   checked tickets with pauseTicketsAction and resumeTicketsAction from app/actions.ts. JIDOKA-TASKS B4:
 //   planAssigned left with the assigned block of Notificações (tasks-screens.test.ts checks it is never called).
 // - app/notifications/page.tsx imports it from "@/components/plan-many" and renders it only for the owner: every element
 //   of that module sits under a condition on `owner` (or `canEdit` / mayWrite), or gets `canEdit={owner}`.
@@ -89,7 +91,7 @@ describe("lib/plan-many.ts is pure: a client component imports it", () => {
     expect(bad).toEqual([]);
   });
 
-  it("exports summary, allState, prune and runMany", () => {
+  it("exports allState, prune and runMany", () => {
     const file = parse(LIB);
     const exported = new Set(
       file.statements.flatMap((s) => {
@@ -100,7 +102,7 @@ describe("lib/plan-many.ts is pure: a client component imports it", () => {
         return [];
       }),
     );
-    for (const name of ["summary", "allState", "prune", "runMany"]) expect(exported.has(name), name).toBe(true);
+    for (const name of ["allState", "prune", "runMany"]) expect(exported.has(name), name).toBe(true);
   });
 });
 
@@ -116,13 +118,20 @@ describe("components/plan-many.tsx: the selection, the bar and the run", () => {
     expect(files.some((f) => imports(f).some((s) => /(^@\/|\.\.?\/)(.*\/)?lib\/plan-many$/.test(spec(s)) || spec(s) === "@/lib/plan-many"))).toBe(true);
   });
 
-  it.each(["summary", "allState", "prune", "runMany"])("calls %s", (name) => {
+  it.each(["allState", "prune", "runMany"])("calls %s", (name) => {
     expect(componentFiles().some((f) => callsOf(f, name).length > 0)).toBe(true);
   });
 
-  it.each(["planNotification", "planTaskAction"])("calls the server action %s, imported from app/actions", (name) => {
+  // A plan action is called directly; pauseTicketsAction (Pausar and Parar) and resumeTicketsAction (Retomar) may be
+  // picked into a variable that is then called.
+  it.each([
+    ["planNotification", true],
+    ["planTaskAction", true],
+    ["pauseTicketsAction", false],
+    ["resumeTicketsAction", false],
+  ] as const)("uses the server action %s, imported from app/actions (called directly: %s)", (name, direct) => {
     const files = componentFiles();
-    expect(files.some((f) => callsOf(f, name).length > 0), `a ${name}(...) call`).toBe(true);
+    expect(files.some((f) => callsOf(f, name).length > 0 || (!direct && mentionsAny(f, [name]))), `a use of ${name}`).toBe(true);
     const from = files.flatMap((f) => imports(f).filter((s) => /(^@\/|\.\.?\/)(.*\/)?app\/actions$/.test(spec(s))));
     expect(from.some((s) => s.importClause?.namedBindings && ts.isNamedImports(s.importClause.namedBindings) && s.importClause.namedBindings.elements.some((e) => e.name.text === name))).toBe(true);
   });
@@ -192,12 +201,6 @@ const holes = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort
 const KEYS: Record<string, string[]> = {
   "selected.one": [],
   "selected.other": ["n"],
-  "plans.one": [],
-  "plans.other": ["n"],
-  "joins.one": ["parent"],
-  "joins.other": ["n", "parent"],
-  "joinsMany.one": [],
-  "joinsMany.other": ["n"],
   account: ["account"],
   accounts: ["n"],
   clear: [],
@@ -215,8 +218,6 @@ const KEYS: Record<string, string[]> = {
 // The pt-BR texts of the approved design (design-multi/*.png).
 const PT: [string, string][] = [
   ["selected.other", "{n} selecionados"],
-  ["plans.other", "{n} ganham plano"],
-  ["joins.one", "1 entra em {parent}"],
   ["account", "na conta {account}"],
   ["accounts", "em {n} contas"],
   ["clear", "Limpar"],

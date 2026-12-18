@@ -8,7 +8,8 @@
     "start": "next start -H 127.0.0.1 -p 4400",
     "lint": "eslint",
     "test": "vitest run",
-    "runner": "tsx runner/main.ts"
+    "runner": "tsx runner/main.ts",
+    "migrate-plans": "tsx runner/migrate-plans.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

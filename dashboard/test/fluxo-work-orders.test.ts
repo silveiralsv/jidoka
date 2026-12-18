@@ -44,16 +44,16 @@ const wo = (id: string, status: Status, client: string | null, updated: string |
   url: null,
   status,
   rawStatus: RAW[status],
-  kind: o.children?.length ? "project" : "ticket",
+  kind: "ticket",
   repo: null,
   client,
-  children: [],
-  progress: o.children?.length ? { done: 0, total: o.children.length } : null,
   pr: null,
   updatedAt: updated ? new Date(`2026-12-${updated}T12:00:00-03:00`) : null,
   asks: 0,
   waitsApproval: false,
   waits: null,
+  planLabel: { kind: "own" },
+  paused: null,
   ...o,
 });
 const approve = { status: "planned" as const, rawStatus: "waiting_approval", waitsApproval: true };
@@ -70,13 +70,11 @@ describe("AC7: needOf, one row's need", () => {
     ["blocked (raw blocked)", wo("ACM-9815", "blocked", null, null), { reason: "blocked" }],
     ["blocked (raw failed)", wo("ACM-9816", "blocked", null, null, { rawStatus: "failed" }), { reason: "blocked" }],
     ["blocked, approval and asks at once: approve", wo("ACM-9817", "blocked", null, null, { rawStatus: "blocked", waitsApproval: true, asks: 3 }), { reason: "approve" }],
-    ["a parent without a state file, blocked by its child", wo("P-ACM-9890", "blocked", null, null, { rawStatus: "", children: [wo("ACM-9891", "blocked", null, null)] }), null],
     ["running, no ask", wo("ACM-9818", "running", null, null), null],
     ["planning, no ask", wo("ACM-9819", "planning", null, null), null],
     ["planned and ready", wo("ACM-9820", "planned", null, null), null],
     ["on hold", wo("ACM-9821", "planned", null, null, { rawStatus: "on_hold" }), null],
     ["done", wo("ACM-9822", "done", null, null), null],
-    ["a parent whose child has an ask: the child's need, not the parent's", wo("ACM-9823", "running", null, null, { children: [wo("ACM-9824", "running", null, null, { asks: 1 })] }), null],
   ])("AC7: %s", async (_, w, need) => {
     const got = (await mod()).needOf(w);
     if (need === null) expect(got).toBeNull();
@@ -96,23 +94,22 @@ describe("AC7: needOf, one row's need", () => {
 
 // ---------- needsYou = rows with a need ----------
 
-const flat = (l: WorkOrder[]): WorkOrder[] => l.flatMap((w) => [w, ...flat(w.children)]);
-
-describe("AC7: needsYou keeps its number: the rows, children included, with a need", () => {
+// PLANO-SEM-PAI P3: the list is flat; no row has children and no parent is synthesized.
+describe("AC7: needsYou keeps its number: the rows with a need", () => {
   const LISTS: [string, WorkOrder[]][] = [
     ["empty", []],
     [
-      "mixed, with children and a parent without a state file",
+      "mixed, flat",
       [
         wo("ACM-9810", "planned", "claude-acme", "01", approve),
         wo("ACM-9811", "running", "claude-acme", "02", { asks: 2 }),
         wo("ACM-9812", "blocked", "claude-beta", "03", { rawStatus: "failed", asks: 1, waitsApproval: true }),
-        wo("ACM-9900", "running", "claude-acme", "04", {
-          rawStatus: "running",
-          asks: 1,
-          children: [wo("ACM-9901", "blocked", "claude-acme", "01"), wo("ACM-9902", "running", "claude-acme", "02"), wo("ACM-9903", "planning", "claude-acme", "03", { asks: 1 })],
-        }),
-        wo("P-ACM-9890", "blocked", null, "05", { rawStatus: "", children: [wo("ACM-9891", "blocked", null, "01", { rawStatus: "failed" }), wo("ACM-9892", "done", null, "02")] }),
+        wo("ACM-9900", "running", "claude-acme", "04", { rawStatus: "running", asks: 1 }),
+        wo("ACM-9901", "blocked", "claude-acme", "01"),
+        wo("ACM-9902", "running", "claude-acme", "02"),
+        wo("ACM-9903", "planning", "claude-acme", "03", { asks: 1 }),
+        wo("ACM-9891", "blocked", null, "01", { rawStatus: "failed" }),
+        wo("ACM-9892", "done", null, "02"),
         wo("ACM-9830", "planning", null, "06"),
         wo("ACM-9831", "done", null, "07"),
       ],
@@ -121,7 +118,7 @@ describe("AC7: needsYou keeps its number: the rows, children included, with a ne
 
   it.each(LISTS)("AC7: %s", async (_, list) => {
     const { needOf, needsYou } = await mod();
-    expect(needsYou(list)).toBe(flat(list).filter((w) => needOf(w) !== null).length);
+    expect(needsYou(list)).toBe(list.filter((w) => needOf(w) !== null).length);
   });
 
   it("AC7: the mixed list: ACM-9810, ACM-9811, ACM-9812, ACM-9900, ACM-9901, ACM-9903, ACM-9891 need you (7)", async () => {
@@ -129,7 +126,7 @@ describe("AC7: needsYou keeps its number: the rows, children included, with a ne
     const list = LISTS[1][1];
     expect(needsYou(list)).toBe(7);
     expect(
-      flat(list)
+      list
         .filter((w) => needOf(w))
         .map((w) => w.id)
         .sort(),
@@ -139,15 +136,15 @@ describe("AC7: needsYou keeps its number: the rows, children included, with a ne
 
 // ---------- boardOf: planning, needs_you, the order ----------
 
-// claude-acme: two rows that need you (A1 ask, A2 approval), plain rows of every active status, a project whose child
-// is blocked (A4) and one whose child is fine (A5). claude-beta: a blocked row and a plan to approve. No client: a
-// parent without a state file whose child failed (S1), and a running row with an ask (N1).
+// claude-acme: two rows that need you (ACM-9701 ask, ACM-9702 approval), a blocked row (ACM-9741) and plain rows of
+// every active status. claude-beta: a blocked row and a plan to approve. No client: a failed row (ACM-9791) and a
+// running row with an ask (ACM-9721). Flat: no parents, no children (PLANO-SEM-PAI P3).
 const LIST: WorkOrder[] = [
   wo("ACM-9708", "todo", "claude-acme", "08"),
   wo("ACM-9707", "planned", "claude-acme", "07"),
   wo("ACM-9706", "planning", "claude-acme", "06"),
-  wo("ACM-9705", "running", "claude-acme", "03", { kind: "project", children: [wo("ACM-9751", "running", "claude-acme", "01")] }),
-  wo("ACM-9704", "running", "claude-acme", "04", { kind: "project", children: [wo("ACM-9741", "blocked", "claude-acme", "01")] }),
+  wo("ACM-9705", "running", "claude-acme", "03"),
+  wo("ACM-9741", "blocked", "claude-acme", "01"),
   wo("ACM-9703", "running", "claude-acme", "05"),
   wo("ACM-9702", "planned", "claude-acme", "06", approve),
   wo("ACM-9701", "running", "claude-acme", "01", { asks: 1 }),
@@ -155,7 +152,7 @@ const LIST: WorkOrder[] = [
   wo("ACM-9712", "planned", "claude-beta", "09", approve),
   wo("ACM-9711", "blocked", "claude-beta", "01", { rawStatus: "failed" }),
   wo("ACM-9713", "pr_open", "claude-beta", "02"),
-  wo("P-ACM-9790", "blocked", null, "09", { rawStatus: "", children: [wo("ACM-9791", "blocked", null, "01", { rawStatus: "failed" })] }),
+  wo("ACM-9791", "blocked", null, "09", { rawStatus: "failed" }),
   wo("ACM-9721", "running", null, "01", { asks: 2 }),
 ];
 const ids = (b: Board) => b.groups.map((g) => [g.client, g.rows.map((r) => r.id)]);
@@ -184,31 +181,22 @@ describe("AC6: boardOf and the planning status", () => {
 });
 
 describe("AC7: boardOf and what needs you", () => {
-  it("AC7: in a group the rows that need you come first, then the existing order; a parent whose child needs you keeps its place", async () => {
+  it("AC7: in a group the rows that need you come first then the existing order (blocked, running, …, planned)", async () => {
     const { boardOf } = await mod();
     expect(ids(boardOf(LIST))).toEqual([
-      ["claude-acme", ["ACM-9701", "ACM-9702", "ACM-9703", "ACM-9704", "ACM-9705", "ACM-9706", "ACM-9707", "ACM-9708", "ACM-9709"]],
+      ["claude-acme", ["ACM-9741", "ACM-9701", "ACM-9702", "ACM-9703", "ACM-9705", "ACM-9706", "ACM-9707", "ACM-9708", "ACM-9709"]],
       ["claude-beta", ["ACM-9711", "ACM-9712", "ACM-9713"]],
-      // the parent without a state file is blocked, but only through its child: the row with an ask comes first
-      [null, ["ACM-9721", "P-ACM-9790"]],
+      [null, ["ACM-9791", "ACM-9721"]],
     ]);
   });
 
-  it("AC7: ?status=needs_you keeps the top-level rows that need you or have a child that does, in the same order", async () => {
+  it("AC7: ?status=needs_you keeps the rows that need you, in the same order", async () => {
     const { boardOf } = await mod();
     expect(ids(boardOf(LIST, { status: "needs_you" }))).toEqual([
-      ["claude-acme", ["ACM-9701", "ACM-9702", "ACM-9704"]],
+      ["claude-acme", ["ACM-9741", "ACM-9701", "ACM-9702"]],
       ["claude-beta", ["ACM-9711", "ACM-9712"]],
-      [null, ["ACM-9721", "P-ACM-9790"]],
+      [null, ["ACM-9791", "ACM-9721"]],
     ]);
-  });
-
-  it("AC7: a child of a child that needs you counts for the top-level row", async () => {
-    const { boardOf } = await mod();
-    const deep = wo("ACM-9600", "running", "claude", "01", {
-      children: [wo("ACM-9610", "running", "claude", "01", { children: [wo("ACM-9611", "running", "claude", "01", { asks: 1 })] })],
-    });
-    expect(ids(boardOf([deep, wo("ACM-9620", "running", "claude", "02")], { status: "needs_you" }))).toEqual([["claude", ["ACM-9600"]]]);
   });
 
   it("AC7: counts.needs_you counts those rows after the client filter, and is not part of counts.all", async () => {
@@ -256,12 +244,12 @@ afterAll(() => rmSync(tmp, { recursive: true, force: true }));
 afterEach(() => vi.unstubAllEnvs());
 let n = 0;
 
-// A workflows root with one state per entry: [ticket, raw status, parent?].
+// A workflows root with one state per entry: [ticket, raw status, plan?].
 function root(states: [string, string, string?][]) {
   const r = join(tmp, `r-${++n}`);
-  for (const [ticket, status, parent] of states) {
+  for (const [ticket, status, plan] of states) {
     mkdirSync(join(r, ticket), { recursive: true });
-    const fm = [`ticket: ${ticket}`, "kind: work_order", `shape: ${parent ? "child" : "single"}`, `parent: ${parent ?? "none"}`, "repo: /Users/dev/www/app-gama", `status: ${status}`];
+    const fm = [`ticket: ${ticket}`, "kind: work_order", `plan: ${plan ?? "none"}`, "paused: none", "repo: /Users/dev/www/app-gama", `status: ${status}`];
     writeFileSync(join(r, ticket, "state.md"), `---\n${fm.join("\n")}\n---\n`);
   }
   vi.stubEnv("HOME", "/Users/dev");
@@ -287,14 +275,14 @@ describe("AC6: listWorkOrders gives planning", () => {
     });
   });
 
+  // PLANO-SEM-PAI P3: tickets of one plan id are flat rows, each with its own status; no parent row is made of them.
   it.each([
-    [["planning", "done"], "planning"],
-    [["designing", "ready"], "planning"],
-    [["planning", "pr_open"], "pr_open"],
-    [["ready", "queued", "done"], "planned"],
-  ])("AC6: children %j make a parent without a state file %s", async (statuses, expected) => {
+    [["planning", "done"], ["planning", "done"]],
+    [["designing", "ready"], ["planning", "planned"]],
+    [["planning", "pr_open"], ["planning", "pr_open"]],
+  ])("P3: tickets %j of plan P-ACM-9590 are rows of their own, %j", async (statuses, expected) => {
     root(statuses.map((s, i): [string, string, string] => [`ACM-95${String(i + 10)}`, s, "P-ACM-9590"]));
     const l = await (await mod()).listWorkOrders();
-    expect(l.map((w) => [w.id, w.status])).toEqual([["P-ACM-9590", expected]]);
+    expect(l.map((w) => [w.id, w.status])).toEqual(statuses.map((_, i) => [`ACM-95${String(i + 10)}`, expected[i]]));
   });
 });

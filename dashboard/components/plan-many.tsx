@@ -1,7 +1,8 @@
 "use client";
 // "Planejar vários" on Tasks and Notificações: the owner checks the rows that can be planned (Backlog and Todo tasks,
 // Linear notifications), a bar at the bottom says what the click does, and "Planejar N" plans them one at a time, top
-// to bottom (the actions planTaskAction and planNotification). A task whose board has no repo for its team or project
+// to bottom (the actions planTaskAction and planNotification). On Tasks a ticket with a work order can be checked too:
+// the bar pauses, stops or resumes the checked ones its action applies to (pauseTicketsAction, resumeTicketsAction). A task whose board has no repo for its team or project
 // is asked: its row shows the repo choice. The selection survives the page's auto-refresh, loses the rows that left
 // the list and goes when the page is left. PlanMany holds it and draws the bar; PickRow is one row of the list (its
 // checkbox lane and its state during a run); SelectAll is a block's header checkbox. `canEdit` false (a visitor who may
@@ -9,19 +10,21 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createContext, Fragment, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { planNotification, planTaskAction } from "@/app/actions";
+import { pauseTicketsAction, planNotification, planTaskAction, resumeTicketsAction } from "@/app/actions";
 import { useI18n } from "@/components/i18n-provider";
 import { RepoChoice } from "@/components/plan-task";
 import { Button } from "@/components/ui/button";
 import { planErrorText } from "@/components/work-order-actions";
-import { allState, prune, runMany, summary, type Pick, type Step } from "@/lib/plan-many";
+import { allState, prune, runMany, type Pick, type Step } from "@/lib/plan-many";
 import { href, taskHref, type LinkQuery } from "@/lib/query";
-import { barAccount } from "@/lib/task-view";
+import { barAccount, type RowAction } from "@/lib/task-view";
 import { cn } from "@/lib/utils";
 
 // A row the page offers: its ticket (the checkbox's label) and what its action needs: a task's board, or a
-// notification's id and, in a board's group, its board.
-export type PlanPick = Pick & { ticket: string; id?: string; board?: string | null };
+// notification's id and, in a board's group, its board. `act` and `workOrder`: a ticket with a work order, which the bar
+// pauses, stops or resumes instead of planning.
+export type PlanPick = Pick & { ticket: string; id?: string; board?: string | null; act?: RowAction; workOrder?: string };
+const ACTS = ["pause", "stop", "resume"] as const;
 type Query = LinkQuery;
 
 type Selection = {
@@ -75,6 +78,8 @@ export function PlanMany({
   const [asked, setAsked] = useState(() => new Map<string, string[]>());
   const [step, setStep] = useState<Step | null>(null);
   const [queue, setQueue] = useState<string[]>([]);
+  const [acting, setActing] = useState(false);
+  const [skipped, setSkipped] = useState(0);
 
   // A refresh that changed the rows: the ones that left leave the selection (and lose their done or failed mark).
   const keys = picks.map((p) => p.key);
@@ -94,8 +99,9 @@ export function PlanMany({
     setSelected((s) => (on ? new Set([...s, ...ks]) : new Set([...s].filter((k) => !ks.includes(k)))));
     if (!on) setErrors((m) => without(m, (k) => !ks.includes(k)));
   };
-  const chosen = picks.filter((p) => selected.has(p.key)); // page order
-  const busy = step !== null;
+  const checked = picks.filter((p) => selected.has(p.key)); // page order
+  const chosen = checked.filter((p) => !p.act); // the ones to plan
+  const busy = step !== null || acting;
 
   const planned = (key: string, workOrder: string) => {
     setAsked((m) => without(m, (k) => k !== key));
@@ -132,6 +138,19 @@ export function PlanMany({
     router.refresh();
   };
 
+  // Pausar and Parar are one write, Retomar another; the ones it applied to leave the selection.
+  const act = async (a: (typeof ACTS)[number]) => {
+    const ps = checked.filter((p) => p.act === a);
+    setActing(true);
+    const send = a === "resume" ? resumeTicketsAction : pauseTicketsAction;
+    const r = await send({ ids: ps.map((p) => p.workOrder ?? p.ticket) }).catch(() => ({ error: "network" }));
+    const done = new Set("done" in r ? r.done : []);
+    setSkipped(ps.length - done.size);
+    setSelected((sel) => new Set([...sel].filter((k) => !ps.some((p) => p.key === k && done.has(p.workOrder ?? p.ticket)))));
+    setActing(false);
+    router.refresh();
+  };
+
   const plural = (key: string, n: number, vars: Record<string, string> = {}) => t(`${key}.${n === 1 ? "one" : "other"}`, { n, ...vars });
   const retry = !busy && chosen.length > 0 && chosen.every((p) => errors.has(p.key));
   let label: ReactNode = null;
@@ -158,13 +177,15 @@ export function PlanMany({
         </Fragment>
       ));
     if (asking) detail = [detail, <Fragment key="asked"> · {plural("tasks.many.asked", asking)}</Fragment>];
-  } else if (chosen.length && chosen.every((p) => p.kind === "task")) {
+  } else if (checked.length && checked.every((p) => p.kind === "task")) {
     // Tasks: the account the plans go to, when they are all of one board.
-    const account = barAccount(chosen, accounts);
-    const board = chosen[0].board;
-    label = retry ? <span className="text-destructive">{plural("notifications.many.failed", chosen.length)}</span> : plural("notifications.many.selected", chosen.length);
+    const account = chosen.length ? barAccount(chosen, accounts) : null;
+    const board = chosen[0]?.board;
+    label = retry ? <span className="text-destructive">{plural("notifications.many.failed", chosen.length)}</span> : plural("notifications.many.selected", checked.length);
     detail =
-      account && board ? (
+      skipped > 0 ? (
+        <span className="text-destructive">{plural("tasks.bar.skipped", skipped)}</span>
+      ) : account && board ? (
         <>
           <span className="max-md:hidden">
             {t("tasks.many.account", { account: "\u0000", board: boards[board] ?? board })
@@ -175,34 +196,13 @@ export function PlanMany({
         </>
       ) : null;
   } else if (chosen.length) {
-    const sum = summary(chosen);
-    const [before, after] = plural("notifications.many.joins", sum.joins, { parent: "\u0000" }).split("\u0000");
-    const parts: ReactNode[] = [
-      sum.plans > 0 && plural("notifications.many.plans", sum.plans),
-      sum.joins > 0 &&
-        (sum.parent ? (
-          <>
-            {before}
-            <span className="font-mono">{sum.parent}</span>
-            {after}
-          </>
-        ) : (
-          plural("notifications.many.joinsMany", sum.joins)
-        )),
-      sum.accounts.length === 1 ? t("notifications.many.account", { account: sum.accounts[0] }) : t("notifications.many.accounts", { n: sum.accounts.length }),
-    ].filter(Boolean);
+    const accountsOf = [...new Set(chosen.map((p) => p.account))];
     label = retry ? <span className="text-destructive">{plural("notifications.many.failed", chosen.length)}</span> : plural("notifications.many.selected", chosen.length);
-    // Below md the bar has no room for the account, the last part.
-    detail = parts.map((part, i) => (
-      <span key={i} className={cn(i > 0 && i === parts.length - 1 && "max-md:hidden")}>
-        {i > 0 && " · "}
-        {part}
-      </span>
-    ));
+    detail = accountsOf.length === 1 ? t("notifications.many.account", { account: accountsOf[0] }) : t("notifications.many.accounts", { n: accountsOf.length });
   }
 
   const clear = !busy && (
-    <button type="button" onClick={() => toggle([...selected], false)} className="px-1 text-[13px] leading-4 font-medium text-muted-foreground underline decoration-1 underline-offset-2 hover:text-foreground">
+    <button type="button" onClick={() => (toggle([...selected], false), setSkipped(0))} className="px-1 text-[13px] leading-4 font-medium text-muted-foreground underline decoration-1 underline-offset-2 hover:text-foreground">
       {t("notifications.many.clear")}
     </button>
   );
@@ -210,7 +210,7 @@ export function PlanMany({
   return (
     <Ctx.Provider value={{ picks: new Map(picks.map((p) => [p.key, p])), selected, done, errors, asked, step, queue, query, toggle, planned }}>
       {children}
-      {(busy || chosen.length > 0) && (
+      {(busy || checked.length > 0) && (
         // Below md fixed 12 px above the tab bar (this box keeps its room at the end of the list); from md it floats at
         // the bottom of the main column.
         <div className="h-[60px] md:sticky md:bottom-6 md:z-10 md:h-auto">
@@ -223,9 +223,19 @@ export function PlanMany({
               <p className="truncate text-xs leading-4 text-muted-foreground md:text-[13px] md:leading-5">{detail}</p>
             </div>
             <span className="flex max-md:hidden">{clear}</span>
-            <Button disabled={busy} onClick={start} className="h-9 rounded-sm px-3.5 text-[13px] leading-4 md:h-8">
-              {busy ? t("notifications.planning") : t(retry ? "notifications.many.retry" : "notifications.many.plan", { n: chosen.length })}
-            </Button>
+            {ACTS.map(
+              (a) =>
+                checked.some((p) => p.act === a) && (
+                  <Button key={a} variant="outline" disabled={busy} onClick={() => act(a)} className="h-9 rounded-sm px-3.5 text-[13px] leading-4 md:h-8">
+                    {t(`tasks.bar.${a}`)}
+                  </Button>
+                ),
+            )}
+            {(chosen.length > 0 || step) && (
+              <Button disabled={busy} onClick={start} className="h-9 rounded-sm px-3.5 text-[13px] leading-4 md:h-8">
+                {step ? t("notifications.planning") : t(retry ? "notifications.many.retry" : "notifications.many.plan", { n: chosen.length })}
+              </Button>
+            )}
           </div>
         </div>
       )}

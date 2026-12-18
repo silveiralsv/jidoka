@@ -243,7 +243,7 @@ describe("AC29: every page asks mayWrite and passes the answer to its write cont
 
 // Each component that takes the prop: it declares `canEdit` and uses it.
 const TAKES: Record<string, string[]> = {
-  "components/work-order-actions.tsx": ["PlanButtons", "VetoLine", "ParentButton", "AsksBlock"],
+  "components/work-order-actions.tsx": ["PlanButtons", "VetoLine", "TicketAction", "AsksBlock"], // PLANO-SEM-PAI: TicketAction (pause, stop, resume, plan only) replaces ParentButton
   "components/chat-client.tsx": ["CitationProvider", "NewChat"],
   "components/plan-bar.tsx": ["PlanBar"],
 };

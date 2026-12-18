@@ -74,28 +74,16 @@ describe("AC17: the scheduler writes the state file of the folder", () => {
     expect(p.prompt).toContain(`State file: ${join(W, "ACM-9820-v1", "state.md")}`);
   });
 
-  it("AC17: set_status running of a parent in another folder writes that folder; its child's Lead gets the parent folder's plan", async () => {
-    state("ACM-9830-plan", { ticket: "ACM-9830", title: '"Quotes: carrier lines"', shape: "parent", parent: "none", status: "ready" });
-    state("ACM-9831", { ticket: "ACM-9831", title: '"Quotes: carrier line component"', shape: "child", parent: "ACM-9830", status: "ready" });
+  // PLANO-SEM-PAI P1: a plan record never gets a status write; its ticket's Lead gets the record folder's plan.
+  it("AC17: a plan record in another folder: only the ticket is written; its Lead gets that folder's plan", async () => {
+    state("ACM-9830-plan", { ticket: "ACM-9830", kind: "plan", title: '"Quotes: carrier lines"', approved: "2026-12-01T09:00:00-0300", closed: "none" });
+    state("ACM-9831", { ticket: "ACM-9831", title: '"Quotes: carrier line component"', plan: "ACM-9830", paused: "none", status: "ready" });
     const c = ctx();
     const out = await runOnce(c);
     expect(out.errors).toEqual([]);
-    expect(writes(c).sort()).toEqual(
-      [
-        [join(W, "ACM-9830-plan", "state.md"), "running"],
-        [join(W, "ACM-9831", "state.md"), "running"],
-      ].sort(),
-    );
+    expect(writes(c)).toEqual([[join(W, "ACM-9831", "state.md"), "running"]]);
     expect(prompts(c)[0].prompt).toContain(`Plan: ${join(W, "ACM-9830-plan", "plan.md")}`);
   });
 
-  it("AC17: set_status done of a parent in another folder writes that folder", async () => {
-    state("ACM-9840-plan", { ticket: "ACM-9840", title: '"Catalog: route pages"', shape: "parent", parent: "none", status: "running" });
-    state("ACM-9841", { ticket: "ACM-9841", shape: "child", parent: "ACM-9840", status: "done" });
-    state("ACM-9842", { ticket: "ACM-9842", shape: "child", parent: "ACM-9840", status: "cancelled" });
-    const c = ctx();
-    const out = await runOnce(c);
-    expect(out.errors).toEqual([]);
-    expect(writes(c)).toEqual([[join(W, "ACM-9840-plan", "state.md"), "done"]]);
-  });
+  // PLANO-SEM-PAI P1: "set_status done of a parent" deleted: the parent auto-done rule is gone (a plan record never changes, AC1).
 });

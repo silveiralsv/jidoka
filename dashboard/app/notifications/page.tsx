@@ -63,7 +63,7 @@ export default async function NotificationsPage({ searchParams }: { searchParams
     ? groups.flatMap((g) =>
         (g.state === "ok" ? g.items : [])
           .filter(plannable)
-          .map((n) => ({ key: noteKey(g, n), account: g.account, kind: "notification" as const, joins: null, ticket: n.ref!, id: n.id, board: g.board ?? null })),
+          .map((n) => ({ key: noteKey(g, n), account: g.account, kind: "notification" as const, ticket: n.ref!, id: n.id, board: g.board ?? null })),
       )
     : [];
   const [before, after] = t("notifications.onlyTracker", { tasks: "\u0000" }).split("\u0000");

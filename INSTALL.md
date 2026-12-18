@@ -49,6 +49,7 @@ Never link or replace the whole account folder.
 ```text
 <CLAUDE_HOME>/skills/orchestrated-development  -> <checkout>/skills/orchestrated-development
 <CLAUDE_HOME>/skills/auto-intake               -> <checkout>/skills/auto-intake
+<CLAUDE_HOME>/skills/register-plan             -> <checkout>/skills/register-plan
 <CLAUDE_HOME>/skills/ste-explain               -> <checkout>/skills/ste-explain
 <CLAUDE_HOME>/agents/opus-high-planner.md            -> <checkout>/agents/opus-high-planner.md
 <CLAUDE_HOME>/agents/opus-medium-paper-designer.md   -> <checkout>/agents/opus-medium-paper-designer.md
@@ -68,6 +69,9 @@ ln -s /Users/dev/jidoka/agents/opus-high-planner.md ~/.claude-acme/agents/opus-h
 
 Then start new Claude Code sessions, so that they load the skills and the
 agents.
+
+A model outside Claude Code needs no link: to register a project's plan,
+it reads `skills/register-plan/SKILL.md` from the checkout.
 
 ## 4. Environment variables
 
@@ -217,6 +221,14 @@ never on a command line.
    only those.
 6. A second machine can stay on v2. It reads the same state file format, and
    the scheduler never touches another machine's terminals.
+
+## Upgrading from parents and children
+
+A version whose state files have `shape:` and `parent:` needs a migration
+once. Projects become plan records (`kind: plan`), and their tickets get
+`plan:`. Follow "Migrating from parents and children" in
+[docs/architecture.md](./docs/architecture.md). Link the new skill
+`register-plan` (step 3).
 
 ## Rules for an agent
 

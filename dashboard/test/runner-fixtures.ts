@@ -9,14 +9,15 @@ import type { State } from "../lib/sources/states";
 
 export const SWEEP_SCRIPT = fileURLToPath(new URL("../runner/worktree-sweep.sh", import.meta.url));
 
-// A v2 work order: a `ready` single on app-alfa, updated 2026-12-01 10:00 -03:00. `o` overrides any field.
+// A v2 work order (PLANO-SEM-PAI format: plan none, not paused): a `ready` ticket on app-alfa, updated 2026-12-01 10:00 -03:00. `o` overrides any field.
 export function wo(ticket: string, o: Partial<State> = {}): State {
   return {
     ticket,
     folder: ticket, // review round: the folder name under the workflows root, the ticket's by default
     type: "feature",
     kind: "work_order",
-    shape: "single",
+    plan: null,
+    paused: null,
     dependsOn: [],
     planner: null,
     score: null,
@@ -26,7 +27,6 @@ export function wo(ticket: string, o: Partial<State> = {}): State {
     url: `https://linear.app/acme/issue/${ticket}/work-order`,
     status: "ready",
     auto: false,
-    parent: null,
     account: null,
     space: null,
     repo: "/Users/dev/www/app-alfa",
@@ -41,6 +41,28 @@ export function wo(ticket: string, o: Partial<State> = {}): State {
     answered: [],
     ...o,
   };
+}
+
+// PLANO-SEM-PAI P1 · a ticket work order in the new format: `wo` without `shape` and `parent`, with `plan` and
+// `paused` (none: null). `o` overrides any field.
+export function ticketWo(ticket: string, o: Record<string, unknown> = {}): State {
+  const { shape: _shape, parent: _parent, ...rest } = wo(ticket) as State & { shape?: unknown; parent?: unknown };
+  void _shape;
+  void _parent;
+  return { ...rest, plan: null, paused: null, ...o } as unknown as State;
+}
+
+// PLANO-SEM-PAI P1 · a plan record (`kind: plan`): no status, approved, open (`closed: null`) unless `o` says so.
+export function planRecord(ticket: string, o: Record<string, unknown> = {}): State {
+  return ticketWo(ticket, {
+    kind: "plan",
+    status: "",
+    title: `Plan ${ticket}`,
+    url: `https://linear.app/acme/project/${ticket.toLowerCase()}`,
+    approved: new Date("2026-12-01T09:00:00-03:00"),
+    closed: null,
+    ...o,
+  });
 }
 
 // A temp folder with its real path (macOS /var -> /private/var), so git, lsof and the script agree on every path.

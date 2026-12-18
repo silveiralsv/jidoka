@@ -1,3 +1,4 @@
+// PLANO-SEM-PAI P1: joinPlan is now joinPlan(input, plan id); a parent work order is now a plan record (kind: plan).
 // board-org-alarms · safety net (phase 1): today's behaviour that the plan keeps for a board WITHOUT `home` (AC4) and
 // for what the org board does not change. Each test passes on the code before the change. The rest of AC4 is covered
 // by the existing tests: repoFor (boards.test.ts), "needs a repo" (runner-intake-boards.test.ts), planTask's repo
@@ -12,7 +13,7 @@ import { planWorkOrder } from "../lib/intake";
 import { readStates, type State } from "../lib/sources/states";
 import { watchIntake } from "../runner/intake";
 import { plannerPrompt } from "../runner/prompts";
-import { realTmp, wo } from "./runner-fixtures";
+import { planRecord, realTmp, ticketWo, wo } from "./runner-fixtures";
 
 const ALFA = "/Users/dev/www/app-alfa";
 const OLD = { id: "acme", name: "Acme", accounts: ["claude-acme", "claude-acme2"], autoIntake: true, accountFailover: true, maxParallel: 3, onPrOpen: null, repos: {}, defaultRepos: [] } as unknown as Board;
@@ -79,7 +80,7 @@ describe("AC4: plannerPrompt without repos", () => {
 
 describe("AC3 / AC4: a ticket whose parent has a plan joins it on any board, with no repo", () => {
   it("joins; a ticket that already has a work order is skipped", async () => {
-    const states: State[] = [wo("ACM-801", { status: "planning" }), wo("ACM-700", { shape: "parent", status: "ready" })];
+    const states: State[] = [wo("ACM-801", { status: "planning" }), planRecord("ACM-700")];
     const lin = (identifier: string, parent: string | null = null) => ({ identifier, title: `Issue ${identifier}`, url: `https://linear.app/acme/issue/${identifier}/issue`, team: "ACM", parent });
     const d = {
       workflows: "/Users/dev/claude-workflows",
@@ -91,7 +92,7 @@ describe("AC3 / AC4: a ticket whose parent has a plan joins it on any board, wit
       createShortcut: () => ({ myTodo: async () => [] }),
       readStates: async () => states,
       planWorkOrder: vi.fn(async () => ({ ok: true, id: "x", address: "t1" })),
-      joinParent: vi.fn(async (i: { ticket: string }, p: State) => ({ ok: true, id: i.ticket, joined: p.ticket })),
+      joinPlan: vi.fn(async (i: { ticket: string }, plan: string) => ({ ok: true, id: i.ticket, joined: plan })),
       listBoards: async () => [OLD],
       boardToken: async (_b: string, t: string) => (t === "linear" ? "test-token-aaaa1111" : null),
       weekUsed: () => 0,

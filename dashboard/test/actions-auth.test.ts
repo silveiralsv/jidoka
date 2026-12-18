@@ -35,8 +35,10 @@ const NEW = [
   "stopPlanAction",
   "requestChangesAction",
   "answerAskAction",
-  "resumeParentAction",
-  "pauseParentAction",
+  // PLANO-SEM-PAI P2: the ticket pause, resume and plan-only replace resumeParentAction and pauseParentAction.
+  "pauseTicketsAction",
+  "resumeTicketsAction",
+  "planOnlyThisTicketAction",
 ];
 const EXPORTED = Object.keys(actions).filter((k) => typeof actions[k] === "function");
 const CHECKED = [...new Set([...EXPORTED.filter((k) => !ALLOW.includes(k)), ...NEW])].sort();
@@ -58,8 +60,9 @@ const INPUTS: Record<string, unknown> = {
   stopPlanAction: { id: "ACM-399" },
   requestChangesAction: { id: "ACM-399", text: "Split T3 in two." },
   answerAskAction: { id: "ACM-399", ask: "a1", text: "SendHub" },
-  resumeParentAction: { id: "ACM-398" },
-  pauseParentAction: { id: "ACM-398" },
+  pauseTicketsAction: { ids: ["ACM-398"] },
+  resumeTicketsAction: { ids: ["ACM-398"] },
+  planOnlyThisTicketAction: { id: "ACM-398" },
 };
 
 const LS = {

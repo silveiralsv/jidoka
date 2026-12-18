@@ -16,8 +16,11 @@ export type StateOpts = {
   ticket?: string; // the frontmatter ticket; the folder name by default
   kind?: string | null; // null: a v1 file, without `kind:`
   type?: string;
-  shape?: string;
-  parent?: string;
+  plan?: string; // PLANO-SEM-PAI: the plan record id, "none" by default
+  paused?: string; // the time of the user's pause request, "none" by default
+  pauseSent?: string; // `pause_sent:`, when the scheduler sent PAUSE to the Lead; "none" by default
+  pr?: string;
+  extra?: string[]; // more frontmatter lines, "<key>: <value>"
   status: string;
   score?: string;
   scoreLines?: string[];
@@ -43,15 +46,17 @@ export function stateFile(root: string, folder: string, o: StateOpts) {
     `url: https://linear.app/acme/issue/${ticket}/billing-export`,
     `type: ${o.type ?? "feature"}`,
     ...(o.kind === null ? [] : [`kind: ${o.kind ?? "work_order"}`]),
-    `shape: ${o.shape ?? "single"}`,
-    `parent: ${o.parent ?? "none"}`,
+    `plan: ${o.plan ?? "none"}`,
+    `paused: ${o.paused ?? "none"}`,
+    `pause_sent: ${o.pauseSent ?? "none"}`,
     "depends_on: none",
     `score: ${o.score ?? "none"}`,
     `planner: ${o.planner ?? `plan-${ticket.toLowerCase()}`}`,
     `lead: ${o.lead ?? "none"}`,
     `space: ${SP}`,
     `repo: ${ALFA}`,
-    "pr: none",
+    `pr: ${o.pr ?? "none"}`,
+    ...(o.extra ?? []),
     `status: ${o.status}`,
     "updated: 2026-12-01T16:00:00-0300",
   ];
@@ -72,6 +77,22 @@ export function stateFile(root: string, folder: string, o: StateOpts) {
     "",
   ];
   return write(join(root, folder, "state.md"), ["---", ...fm, "---", "", ...body].join("\n"));
+}
+
+// PLANO-SEM-PAI · <root>/<folder>/state.md of a plan record (`kind: plan`), as the register-plan skill writes it.
+export function planFile(root: string, folder: string, o: { ticket?: string; title?: string; closed?: string; repo?: string } = {}) {
+  const ticket = o.ticket ?? folder;
+  const fm = [
+    "kind: plan",
+    `ticket: ${ticket}`,
+    `title: "${o.title ?? `Plan ${ticket}`}"`,
+    `url: https://linear.app/acme/project/${ticket.toLowerCase()}`,
+    `repo: ${o.repo ?? ALFA}`,
+    "approved: 2026-12-01T09:00:00-0300",
+    `closed: ${o.closed ?? "none"}`,
+    "updated: 2026-12-01T09:00:00-0300",
+  ];
+  return write(join(root, folder, "state.md"), ["---", ...fm, "---", "", "## Log", "", "- 2026-12-01T09:00:00-0300 plan registered", ""].join("\n"));
 }
 
 // A live terminal of `hc ls --json` and its `hc get --json` labels (null: `hc get` fails for it).

@@ -2,8 +2,8 @@
 // component on Notificações imports it). Contracts (plan.md):
 // - `type Pick = { key: string; account: string; kind: "assigned" | "notification"; joins: string | null }`, key
 //   `assigned:<account>:<tracker>:<identifier>` or `notification:<account>:<id>`.
-// - `summary(picks)` -> `{ total, plans, joins, parent, accounts }`: plans = picks with no `joins`, joins = picks with
-//   one; parent = the one parent every join shares, else null (null too with no join); accounts sorted, unique.
+// - PLANO-SEM-PAI P3: `summary` is gone (it counted the picks that join a parent; a ticket now joins its plan in the
+//   scheduler, not in the bar). Its six tests are deleted.
 // - `allState(keys, selected)` -> "none" | "some" | "all" (the select-all of an account's assigned block).
 // - `prune(selected, present)` -> a new Set of the selected keys still on the page; the input is not changed.
 // - `runMany(picks, planOne, onStep)`: planOne(pick) strictly in the given order, never two at once. A thrown planOne
@@ -16,7 +16,6 @@ import { describe, expect, it, vi } from "vitest";
 type Pick = { key: string; account: string; kind: "assigned" | "notification"; joins: string | null };
 type Step = { index: number; total: number; done: string[]; failed: { key: string; error: string }[]; running: string | null };
 type Mod = {
-  summary: (picks: Pick[]) => { total: number; plans: number; joins: number; parent: string | null; accounts: string[] };
   allState: (keys: string[], selected: Set<string>) => "none" | "some" | "all";
   prune: (selected: Set<string>, present: string[]) => Set<string>;
   runMany: (
@@ -45,33 +44,6 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 const flush = () => new Promise((r) => setTimeout(r, 0));
-
-describe("summary: the bar's counts", () => {
-  it("the design's case: 3 picks, 2 get a plan, 1 joins ACM-414, one account", async () => {
-    expect((await mod()).summary([N461, A452, A453])).toEqual({ total: 3, plans: 2, joins: 1, parent: "ACM-414", accounts: ["claude-acme"] });
-  });
-
-  it("no join: parent null", async () => {
-    expect((await mod()).summary([A452, A455])).toEqual({ total: 2, plans: 2, joins: 0, parent: null, accounts: ["claude-acme"] });
-  });
-
-  it("joins of two different parents: parent null, joins counts both", async () => {
-    expect((await mod()).summary([A453, B96])).toMatchObject({ total: 2, plans: 0, joins: 2, parent: null });
-  });
-
-  it("every join shares one parent: that parent", async () => {
-    const other = assigned("claude-acme", "ACM-454", "ACM-414");
-    expect((await mod()).summary([A453, other, A452])).toMatchObject({ joins: 2, parent: "ACM-414" });
-  });
-
-  it("accounts: sorted and unique, whatever the pick order", async () => {
-    expect((await mod()).summary([B95, A452, B96, N461]).accounts).toEqual(["claude-acme", "claude-beta"]);
-  });
-
-  it("no pick: all zero, parent null, no account", async () => {
-    expect((await mod()).summary([])).toEqual({ total: 0, plans: 0, joins: 0, parent: null, accounts: [] });
-  });
-});
 
 describe("allState: the select-all of an account's assigned block", () => {
   const keys = [A452.key, A453.key, A455.key];

@@ -1,11 +1,12 @@
 // A new work order and its Planner: the dashboard's "Planejar" and the scheduler's auto intake. planWorkOrder refuses
 // first (nothing written, no Herdr call), then writes `<workflows>/<ticket>/state.md` (status planning), opens the
-// space `<client> · <ticket> <title>` (a project: `<client> · <title>`, shape parent) in the repo, records it in .runner/spaces.json, starts the Planner in the space's
+// space `<client> · <ticket> <title>` in the repo, records it in .runner/spaces.json, starts the Planner in the space's
 // `plano` tab on the account, and closes the placeholder tab. A failed space or session marks the state `failed`.
 // An org board's work order (no repo, the account's board has `home`): `repo: none`, the Planner runs in `home` and its
 // brief lists the board's repos (reposOf); it picks the repo.
-// joinParent: a ticket whose parent already has a plan (lib/parent-match.ts) becomes a `ready` child of that parent, with
-// no Planner, space or session (RF3); the scheduler holds it until the parent is approved (runner/decide.ts).
+// joinPlan: a ticket of a project (lib/plan-match.ts) becomes a `ready` work order with `plan: <id>`, with no Planner,
+// space or session; the scheduler holds it until that plan is registered (runner/decide.ts). A project itself is never
+// planned here: its plan comes from outside jidoka.
 import { existsSync } from "node:fs";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -30,7 +31,7 @@ import {
   writeSpaces,
 } from "./herdr";
 import { createLinear } from "./linear";
-import { findParent, type ParentRef } from "./parent-match";
+import { planOf, type PlanRef } from "./plan-match";
 import { boardOf, listBoards, reposOf, type Board } from "./boards";
 import { workflowsRoot } from "./paths";
 import { resolveLink, type LinkDeps, type PlanLinkError } from "./plan-link";
@@ -45,7 +46,6 @@ export type IntakeInput = {
   title: string;
   url: string | null;
   type?: string; // feature (default) | bug
-  kind?: "issue" | "project" | "other"; // default issue; a project is a parent, any other value an issue
   account: string;
   repo: string;
   request: string;
@@ -112,27 +112,27 @@ const badInput = (i: IntakeInput) =>
   typeof i.request !== "string";
 
 // The state file as the Planner and the parser read it. The title is double-quoted: the parser strips one pair. With
-// `parent`, a child joined after that parent's plan: ready at once, no Planner.
-const stateText = (i: IntakeInput, repo: string, now: Date, parent?: string) => {
+// `plan`, a ticket of that plan: ready at once, no Planner.
+const stateText = (i: IntakeInput, repo: string, now: Date, plan?: string) => {
   const t = stamp(now);
   return `---
 ticket: ${i.ticket}
 title: "${i.title}"
 url: ${i.url ?? "none"}
 kind: work_order
-shape: ${parent ? "child" : i.kind === "project" ? "parent" : "single"}
-parent: ${parent ?? "none"}
+plan: ${plan ?? "none"}
+paused: none
 depends_on: none
 score: none
 type: ${i.type ?? "feature"}
 repo: ${repo}
 worktree: none
-planner: ${parent ? "none" : terminalName("planner", i.ticket)}
+planner: ${plan ? "none" : terminalName("planner", i.ticket)}
 lead: none
 client: ${i.account}
 auto: ${i.autoIntake === true}
 pr: none
-status: ${parent ? "ready" : "planning"}
+status: ${plan ? "ready" : "planning"}
 updated: ${t}
 ---
 
@@ -150,7 +150,7 @@ updated: ${t}
 
 ## Log
 
-- ${t} ${parent ? `ready: child of ${parent} (joined after the plan)` : `planning: plan requested (${i.autoIntake === true ? "auto intake" : "dashboard"})`}
+- ${t} ${plan ? `ready: a ticket of the plan ${plan}` : `planning: plan requested (${i.autoIntake === true ? "auto intake" : "dashboard"})`}
 `;
 };
 
@@ -184,12 +184,18 @@ export async function planWorkOrder(input: IntakeInput, deps: IntakeDeps = intak
   const home = input.repo === "" && board?.home ? board.home : null;
   const repo = typeof input.repo === "string" ? normRepo(input.repo) : "";
   if (!home && (!repo.startsWith("/") || repo === normRepo(homedir()) || !(await deps.knownRepos()).some((r) => normRepo(r) === repo))) return { error: "unknown_repo" };
-  const cwd = home ?? repo;
-  const { ticket } = input;
   // (a) the state file.
-  const file = await writeNew(deps, ticket, stateText(input, home ? "none" : repo, deps.now));
+  const file = await writeNew(deps, input.ticket, stateText(input, home ? "none" : repo, deps.now));
   if (!file) return { error: "exists" };
+  return openPlanner(input, account, board, home ? null : repo, file, deps);
+}
 
+// (b) to (d) of planWorkOrder for the work order whose state file is `file` (already `planning`): its space, its
+// Planner on `account`, in `repo` (null: the board's `home`). A failed space or session marks the state `failed`.
+async function openPlanner(input: IntakeInput, account: Account, board: Board | null, repo: string | null, file: string, deps: IntakeDeps): Promise<IntakeResult> {
+  const { ticket } = input;
+  const home = repo === null ? board!.home! : null;
+  const cwd = home ?? repo!;
   try {
     // (b) the space, recorded before the session opens, so the scheduler's Leads find it: the board's one space, else
     // (an account in no board) a space of the work order's own.
@@ -198,7 +204,7 @@ export async function planWorkOrder(input: IntakeInput, deps: IntakeDeps = intak
       const b = await boardSpace(deps.workflows, board, cwd, deps);
       opened = { space: b.space, tab: b.placeholder };
     } else {
-      opened = await deps.openSpace({ name: spaceName(input.account, input.kind === "project" ? input.title : `${ticket} ${input.title}`), folder: repo });
+      opened = await deps.openSpace({ name: spaceName(input.account, `${ticket} ${input.title}`), folder: cwd });
       await writeSpaces(deps.workflows, { ...(await readSpaces(deps.workflows)), [ticket]: opened.space });
     }
     // (c) the Planner, on the chosen account: in the `plano` tab of the work order's own space, or in a tab of the
@@ -223,7 +229,7 @@ export async function planWorkOrder(input: IntakeInput, deps: IntakeDeps = intak
         title: input.title,
         url: input.url,
         type: input.type ?? "feature",
-        repo: home ? "none" : repo,
+        repo: repo ?? "none",
         worktree: null,
         request: input.request,
         autoIntake: input.autoIntake === true,
@@ -240,52 +246,65 @@ export async function planWorkOrder(input: IntakeInput, deps: IntakeDeps = intak
   }
 }
 
-// A ready child of `parent` on the parent's repo: the same refusals as planWorkOrder (but the repo), then the state file
-// only. `client` is the input's account, `auto` as given.
-export async function joinParent(input: IntakeInput, parent: State, deps: IntakeDeps = intakeDeps()): Promise<JoinResult> {
-  if (badInput(input)) return { error: "bad_input" };
-  if (!(await deps.listAccounts()).some((a) => a.name === input.account)) return { error: "unknown_account" };
-  const file = await writeNew(deps, input.ticket, stateText(input, parent.repo ?? "none", deps.now, parent.ticket));
-  return file ? { ok: true, id: input.ticket, joined: parent.ticket } : { error: "exists" };
+// Planejar só este ticket (D1): a ticket that waits for its project's plan leaves the project (`plan: none`) and gets a
+// plan of its own, in its own folder: `planning`, then its Planner on its account and repo. `s`: its state, `file`: its
+// state.md, `account`: the account it was made on. The caller checks that it waits.
+export async function planAlone(s: State, file: string, accountName: string | null, deps: IntakeDeps = intakeDeps()): Promise<IntakeResult> {
+  const account = (await deps.listAccounts()).find((a) => a.name === accountName);
+  if (!account) return { error: "unknown_account" };
+  const board = boardOf(account.name, (await deps.listBoards?.()) ?? []);
+  if (!s.repo && !board?.home) return { error: "unknown_repo" };
+  const input: IntakeInput = { ticket: s.ticket, title: s.title ?? s.ticket, url: s.url, type: s.type ?? undefined, account: account.name, repo: s.repo ?? "", request: `${s.title ?? s.ticket}${s.url ? ` ${s.url}` : ""}`, autoIntake: false };
+  await updateState(file, { fields: { plan: "none", status: "planning", planner: terminalName("planner", s.ticket) }, log: "planning: plan requested for this ticket alone (dashboard)" }, deps.now);
+  return openPlanner(input, account, board, s.repo, file, deps);
 }
 
-// The last step of a Planejar of a ticket (planAssignedTicket, planNotificationItem, planTask): a ticket whose parent
-// already has a plan (findParent) joins it, and needs no repo; else it gets a plan of its own on `repo`. A `repo` that
-// is not a string is the answer when there is no repo (a question or an error): it comes back as it is.
+// A ready work order of the plan `plan` on the ticket's own repo (`""`: none): the same refusals as planWorkOrder (but
+// the repo), then the state file only. `client` is the input's account, `auto` as given.
+export async function joinPlan(input: IntakeInput, plan: string, deps: IntakeDeps = intakeDeps()): Promise<JoinResult> {
+  if (badInput(input) || !TICKET.test(plan) || (typeof input.repo === "string" && CONTROL.test(input.repo))) return { error: "bad_input" };
+  if (!(await deps.listAccounts()).some((a) => a.name === input.account)) return { error: "unknown_account" };
+  const repo = typeof input.repo === "string" && input.repo ? normRepo(input.repo) : "none";
+  const file = await writeNew(deps, input.ticket, stateText(input, repo, deps.now, plan));
+  return file ? { ok: true, id: input.ticket, joined: plan } : { error: "exists" };
+}
+
+// The last step of a Planejar of a ticket (planAssignedTicket, planNotificationItem, planTask): a ticket of a project
+// joins its plan (planOf: the open record, or the id that has no record yet) on its own repo, or none when `repo` is
+// not a string; else it gets a plan of its own on `repo`. A `repo` that is not a string is the answer when there is no
+// repo (a question or an error): it comes back as it is.
 export async function joinOrPlan<R extends string | object>(
   plan: Omit<IntakeInput, "repo">,
   repo: R,
-  ticket: ParentRef,
+  ticket: PlanRef,
   states: State[],
-  steps: { planWorkOrder: (input: IntakeInput) => Promise<IntakeResult>; joinParent: (input: IntakeInput, parent: State) => Promise<JoinResult> },
+  steps: { planWorkOrder: (input: IntakeInput) => Promise<IntakeResult>; joinPlan: (input: IntakeInput, plan: string) => Promise<JoinResult> },
 ): Promise<IntakeResult | JoinResult | Exclude<R, string>> {
-  const parent = findParent(ticket, states);
-  if (parent) return steps.joinParent({ ...plan, repo: typeof repo === "string" ? repo : (parent.repo ?? "") }, parent);
+  const id = planOf(ticket, states);
+  if (id) return steps.joinPlan({ ...plan, repo: typeof repo === "string" ? repo : "" }, id);
   return typeof repo === "string" ? steps.planWorkOrder({ ...plan, repo }) : (repo as Exclude<R, string>);
 }
 
 // The Planejar action: the owner check, then the link, then a plan on the account the USER chose (AC6). A plan the
-// user asked for always waits for approval (AC20): autoIntake false, whatever the input says. An issue or story whose
-// parent already has a plan joins it instead (joinParent).
+// user asked for always waits for approval (AC20): autoIntake false, whatever the input says. A ticket of a project
+// joins its plan instead (joinOrPlan); a project or epic link is refused: its plan comes from outside jidoka.
 export async function planFromLink(
   input: { url: string; account: string; repo: string; model?: string; effort?: string; headers: Headers | Record<string, string> },
   deps: IntakeDeps & LinkDeps = intakeDeps(),
-): Promise<IntakeResult | JoinResult | { error: "forbidden" | PlanLinkError }> {
+): Promise<IntakeResult | JoinResult | { error: "forbidden" | "project_needs_plan" | PlanLinkError }> {
   if (!canSend(input.headers)) return { error: "forbidden" };
   const link = await resolveLink(input.url, deps);
   if ("error" in link) return link;
-  const plan: IntakeInput = {
+  if (link.kind === "project") return { error: "project_needs_plan" };
+  const plan = {
     ticket: link.ticket,
     title: link.title,
     url: link.url,
-    kind: link.kind,
     account: input.account,
-    repo: input.repo,
     request: `${link.title} ${link.url}`,
     autoIntake: false,
     model: input.model,
     effort: input.effort,
   };
-  const parent = findParent(link, await deps.readStates());
-  return parent ? joinParent(plan, parent, deps) : planWorkOrder(plan, deps);
+  return joinOrPlan(plan, input.repo, link, await deps.readStates(), { planWorkOrder: (i) => planWorkOrder(i, deps), joinPlan: (i, p) => joinPlan(i, p, deps) });
 }

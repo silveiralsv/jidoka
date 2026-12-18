@@ -64,11 +64,17 @@ describe("states: the fields the work-order model reads", () => {
     expect(await readStates()).toEqual([]);
   });
 
-  it("v2 fields: kind, shape, parent, depends_on, status, repo; `parent: none` is null", async () => {
+  // PLANO-SEM-PAI: `shape` and `parent` are no longer read; the fixtures are in the new format (P3: ACM-9700 is a plan
+  // record, its tickets have `plan: ACM-9700`).
+  it("v2 fields: kind, depends_on, status, repo, plan; shape and parent are not read", async () => {
     const s = await byTicket();
-    expect(s["ACM-9700"]).toMatchObject({ kind: "work_order", shape: "parent", parent: null, status: "running", repo: "/Users/dev/www/app-alfa" });
-    expect(s["ACM-9703"]).toMatchObject({ kind: "work_order", shape: "child", parent: "ACM-9700", dependsOn: ["ACM-9702"], status: "ready" });
-    expect(s["ACM-9710"]).toMatchObject({ kind: "work_order", shape: "single", parent: null, status: "waiting_approval", repo: "/Users/dev/www/app-beta" });
+    expect(s["ACM-9700"]).toMatchObject({ kind: "plan", plan: null, status: "", repo: "/Users/dev/www/app-alfa", closed: null });
+    expect(s["ACM-9703"]).toMatchObject({ kind: "work_order", plan: "ACM-9700", paused: null, dependsOn: ["ACM-9702"], status: "ready" });
+    expect(s["ACM-9710"]).toMatchObject({ kind: "work_order", plan: null, paused: null, status: "waiting_approval", repo: "/Users/dev/www/app-beta" });
+    for (const t of ["ACM-9700", "ACM-9703", "ACM-9710"]) {
+      expect("shape" in s[t], t).toBe(false);
+      expect("parent" in s[t], t).toBe(false);
+    }
     expect(s["ACM-9701"].pr).toBe("https://github.com/example-org/app-alfa/pull/9701");
     expect(s["ACM-9702"].pr).toBeNull(); // `pr: none` and no URL in the text
   });
@@ -77,8 +83,6 @@ describe("states: the fields the work-order model reads", () => {
     const s = await byTicket();
     expect(s["ACM-9720"]).toMatchObject({
       kind: null,
-      shape: null,
-      parent: null,
       status: "done", // "done (round 3)"
       repo: "/Users/dev/www/mail-service",
       title: "Email: retry the failed sends",
@@ -86,7 +90,8 @@ describe("states: the fields the work-order model reads", () => {
       pr: "https://github.com/example-org/mail-service/pull/9720",
     });
     expect(s["ACM-9720"].updatedAt).toEqual(new Date("2026-11-29T10:00:00-03:00"));
-    expect(s["ACM-9731"]).toMatchObject({ kind: null, parent: "P-ACM-9730", status: "pr_open" });
+    expect(s["ACM-9731"]).toMatchObject({ kind: null, status: "pr_open" });
+    expect("parent" in s["ACM-9731"]).toBe(false);
   });
 
   it("a CTO asks file has type cto", async () => {
@@ -110,9 +115,10 @@ describe("AC31: the state file parser reads the state files", () => {
     const folders = readdirSync(ROOT, { withFileTypes: true }).filter((d) => d.isDirectory() && d.name !== "notes");
     expect(folders).toHaveLength(9);
     for (const d of folders) {
-      const s = parseState(readFileSync(join(ROOT, d.name, "state.md"), "utf8"), d.name) as unknown as { ticket: string; status: string };
+      const s = parseState(readFileSync(join(ROOT, d.name, "state.md"), "utf8"), d.name) as unknown as { ticket: string; status: string; kind?: string };
       expect(s.ticket).toBe(d.name);
-      expect(s.status).toBeTruthy();
+      // A plan record has no status (PLANO-SEM-PAI); every other state file has one.
+      expect(s.kind === "plan" || !!s.status, d.name).toBe(true);
     }
   });
 

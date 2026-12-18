@@ -27,7 +27,9 @@
 //   in the given order; needs = a task of it needs the user (the sidebar's dot).
 // - `barAccount(picks, accounts) -> string | null`: the account the selection bar names: only when every pick is of
 //   one board; `accounts` is the board -> pickAccount result the server computed.
-// - `timeline(status) -> { status, state: "done" | "current" | "todo" }[]`: the six steps of the task page.
+// - `timeline(status) -> { status, state: "done" | "current" | "todo" }[]`: the steps of the task page (QUEUED: seven,
+//   queued between planning and in_progress).
+// - PAUSED: secondLine gives no running part to a paused task (`task.paused` set).
 // - `notificationHint(trackers) -> "shortcut_only" | "no_source" | null`: the one-line hint of a board on
 //   Notificações: no tracker at all, or Shortcut only (Shortcut has no notifications); null with a Linear token.
 import { existsSync, readFileSync } from "node:fs";
@@ -39,7 +41,7 @@ import { describe, expect, it } from "vitest";
 const ROOT = join(import.meta.dirname, "..");
 const LIB = "lib/task-view.ts";
 
-type Status = "backlog" | "todo" | "planning" | "in_progress" | "in_review" | "done";
+type Status = "backlog" | "todo" | "planning" | "queued" | "in_progress" | "in_review" | "done";
 type Need = { reason: "approve" } | { reason: "answer"; count: number } | { reason: "blocked" };
 type Task = {
   id: string;
@@ -54,6 +56,7 @@ type Task = {
   waits: { reason: string; ids?: string[] } | null;
   second: { kind: "tracker"; state: string | null } | { kind: "work_order"; raw: string; pr: { number: number; url: string } | null; asks: number; score: number | null };
   updatedAt: Date | null;
+  paused?: Date | null;
   workOrder: string | null;
   scope: string | null;
 };
@@ -74,7 +77,7 @@ type Mod = {
 };
 const mod = async () => (await import("../lib/task-view")) as unknown as Mod;
 
-const STATUSES: Status[] = ["backlog", "todo", "planning", "in_progress", "in_review", "done"];
+const STATUSES: Status[] = ["backlog", "todo", "planning", "queued", "in_progress", "in_review", "done"];
 const D = new Date("2026-12-08T11:48:00-03:00");
 
 // An unplanned tracker ticket.
@@ -206,13 +209,19 @@ describe("RF5: secondLine, the parts of a row's second line", () => {
     expect((await mod()).secondLine(t)).toEqual([{ kind: "running", since: D }]);
   });
 
+  it("PAUSED: a paused ticket in progress has no running part (it is not running)", async () => {
+    const paused = new Date("2026-12-08T12:00:00-03:00");
+    expect((await mod()).secondLine(planned("ACM-481", "in_progress", { paused }, { raw: "implementing" }))).toEqual([]);
+    expect((await mod()).secondLine(planned("ACM-482", "in_progress", { paused }, { raw: "implementing", pr: 302 }))).not.toContainEqual(expect.objectContaining({ kind: "running" }));
+  });
+
   it("in progress without updatedAt: no running part", async () => {
     expect((await mod()).secondLine(planned("ACM-480", "in_progress", { updatedAt: null }))).toEqual([]);
   });
 
   it("a ready work order that waits for a dependency: the waits part", async () => {
     const waits = { reason: "dependency", ids: ["ACM-480"] };
-    expect((await mod()).secondLine(planned("ACM-415", "planning", { waits }, { raw: "ready" }))).toEqual([{ kind: "waits", waits }]);
+    expect((await mod()).secondLine(planned("ACM-415", "queued", { waits }, { raw: "ready" }))).toEqual([{ kind: "waits", waits }]);
   });
 
   it("in review with a PR: its number (design: \"PR #214 aberta\")", async () => {
@@ -233,7 +242,7 @@ describe("RF5: secondLine, the parts of a row's second line", () => {
 // ---------- the Status menu and the filter links ----------
 
 describe("AC6: statusCounts, toggleStatus and toggleSource", () => {
-  it("statusCounts: the six counts, zeros included, and how many need the user", async () => {
+  it("QUEUED: statusCounts: the seven counts (queued apart from planning), zeros included, and how many need the user", async () => {
     const tasks = [
       ticket("ACM-452", "todo"),
       ticket("sc-2231", "todo"),
@@ -241,9 +250,10 @@ describe("AC6: statusCounts, toggleStatus and toggleSource", () => {
       planned("BET-140", "planning"),
       planned("ACM-421", "in_progress", { need: { reason: "answer", count: 1 } }),
       planned("ACM-398", "in_review"),
+      planned("ACM-415", "queued", {}, { raw: "ready" }),
     ];
     expect((await mod()).statusCounts(tasks)).toEqual({
-      counts: { backlog: 0, todo: 2, planning: 2, in_progress: 1, in_review: 1, done: 0 },
+      counts: { backlog: 0, todo: 2, planning: 2, queued: 1, in_progress: 1, in_review: 1, done: 0 },
       needs: 2,
     });
   });
@@ -274,12 +284,13 @@ describe("AC6: statusCounts, toggleStatus and toggleSource", () => {
 describe("RF3 / AC6: visibleGroups", () => {
   const groups = (): Group[] => STATUSES.map((status) => ({ status, tasks: [], needs: 0 }));
 
-  it("RF3: no status chosen: the six groups in order, Done folded, the others open", async () => {
+  it("RF3: no status chosen: the seven groups in order, Done folded, the others open", async () => {
     const out = (await mod()).visibleGroups(groups(), { statuses: [] });
     expect(out.map((g) => [g.status, g.open])).toEqual([
       ["backlog", true],
       ["todo", true],
       ["planning", true],
+      ["queued", true],
       ["in_progress", true],
       ["in_review", true],
       ["done", false],
@@ -398,15 +409,28 @@ describe("RF4: boardCounts, the sidebar's boards", () => {
 
 // ---------- the task page ----------
 
-describe("RF11: timeline, the six steps of the task page", () => {
+describe("RF11: timeline, the seven steps of the task page", () => {
   it("planning: backlog and todo done, planning current, the rest to do (design: depois-3)", async () => {
     expect((await mod()).timeline("planning")).toEqual([
       { status: "backlog", state: "done" },
       { status: "todo", state: "done" },
       { status: "planning", state: "current" },
+      { status: "queued", state: "todo" },
       { status: "in_progress", state: "todo" },
       { status: "in_review", state: "todo" },
       { status: "done", state: "todo" },
+    ]);
+  });
+
+  it("QUEUED: a queued ticket: planning done, queued current, in_progress to do", async () => {
+    expect((await mod()).timeline("queued").map((s) => [s.status, s.state])).toEqual([
+      ["backlog", "done"],
+      ["todo", "done"],
+      ["planning", "done"],
+      ["queued", "current"],
+      ["in_progress", "todo"],
+      ["in_review", "todo"],
+      ["done", "todo"],
     ]);
   });
 

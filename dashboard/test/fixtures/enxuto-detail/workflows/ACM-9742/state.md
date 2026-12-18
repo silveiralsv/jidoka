@@ -4,8 +4,8 @@ title: "Quotes: carrier line in the PDF"
 url: https://linear.app/example/issue/ACM-9742
 type: feature
 kind: work_order
-shape: child
-parent: ACM-9740
+plan: ACM-9740
+paused: none
 depends_on: none
 score: none
 repo: /Users/dev/www/app-alfa

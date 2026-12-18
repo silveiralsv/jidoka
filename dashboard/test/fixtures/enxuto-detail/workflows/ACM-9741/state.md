@@ -4,8 +4,8 @@ title: "Quotes: carrier line on the list"
 url: https://linear.app/example/issue/ACM-9741
 type: feature
 kind: work_order
-shape: child
-parent: ACM-9740
+plan: ACM-9740
+paused: none
 depends_on: none
 score: none
 repo: /Users/dev/www/app-alfa

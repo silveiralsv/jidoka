@@ -1,19 +1,12 @@
 // "Planejar vários" on Tasks and Notificações: the selected rows, the bar's counts and the run that plans them one at a
 // time. Pure: the selection component (components/plan-many.tsx) imports it, so no Node built-in and no server module.
 
-// One row that can be planned. `key`: `task:<id>` or `notification:<account>:<id>` (`assigned:...`: the former assigned
-// block). `joins`: the parent the row joins instead of getting a plan of its own.
-export type Pick = { key: string; account: string; kind: "assigned" | "notification" | "task"; joins: string | null };
+// One row that can be picked. `key`: `task:<id>` or `notification:<account>:<id>` (`assigned:...`: the former assigned
+// block).
+export type Pick = { key: string; account: string; kind: "assigned" | "notification" | "task" };
 // A pick whose plan asked which repo (planTask's `{ needs: "repo", options }`): the user picks one of `options`.
 export type Asked = { key: string; options: string[] };
 export type Step = { index: number; total: number; done: string[]; failed: { key: string; error: string }[]; asked?: Asked[]; running: string | null };
-
-// The bar's text: how many get a plan, how many join a parent (the parent when they all share one), on which accounts.
-export function summary(picks: Pick[]) {
-  const parents = [...new Set(picks.flatMap((p) => (p.joins ? [p.joins] : [])))];
-  const joins = picks.filter((p) => p.joins).length;
-  return { total: picks.length, plans: picks.length - joins, joins, parent: parents.length === 1 ? parents[0] : null, accounts: [...new Set(picks.map((p) => p.account))].sort() };
-}
 
 // The select-all of an account's assigned block.
 export function allState(keys: string[], selected: Set<string>): "none" | "some" | "all" {

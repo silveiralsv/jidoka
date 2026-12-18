@@ -3,37 +3,24 @@
 // - stopPlan({ id, headers }): `hc send -- <Planner> STOP` while `planning` with a `veto window open` Log line.
 // - requestChanges({ id, text, headers }): `hc send -- <Planner> "CHANGES: <text>"` while `waiting_approval`.
 // - answerAsk({ id, ask, text, headers }): `hc send -- <Planner or Lead> "Re: <id> · <item>: <text>"` for an open ask.
-// - resumeParent / pauseParent({ id, headers }): write the parent's state file (updateState); no hc call at all.
+// - PLANO-SEM-PAI P2: pauseParent and resumeParent are gone; pauseTickets, resumeTickets and planOnlyThisTicket are
+//   in work-order-actions-pause.test.ts (here: only their identity check). A plan record (`kind: plan`) is not a work
+//   order: not_found for every function.
 // Every function: `forbidden` first; every other refusal before any hc call or file write; the id is a work order
 // FOLDER name, anything else is `not_found`. The target session is the live LOCAL Claude terminal whose labels are
 // `role=planner|lead` and `ticket=<the state's ticket>`: never one found by a name from the state file alone, never
 // one of another machine (`mac-two/t3y`). One send, never --force (goal: obstacle `hc send --force`).
 // The phase 1 safety net of the reference replyPrefix (lib/reply.ts before P13, now lib/work-order-actions.ts) is at the end.
 // The module is loaded per test, so each test fails on its own until lib/work-order-actions.ts exists.
-import { chmodSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { replyPrefix as oldReplyPrefix } from "../lib/work-order-actions";
-import { readStates } from "../lib/sources/states";
 import { setRunner } from "../lib/sources/herdr";
-import { decide } from "../runner/decide";
 import { missing, snapshot } from "./helpers";
-import {
-  ALFA,
-  LOCAL,
-  OTHER,
-  OWNER,
-  STAMP,
-  fakeHc,
-  lead,
-  planner,
-  sends,
-  stateFile,
-  write,
-  type Term,
-} from "./work-order-actions-fixtures";
+import { LOCAL, OTHER, OWNER, fakeHc, lead, planFile, planner, sends, stateFile, write, type Term } from "./work-order-actions-fixtures";
 
 type H = Record<string, string>;
 type R = { ok: true } | { error: string };
@@ -42,8 +29,9 @@ type Mod = {
   stopPlan(i: { id: string; headers: H }): Promise<R>;
   requestChanges(i: { id: string; text: string; headers: H }): Promise<R>;
   answerAsk(i: { id: string; ask: string; text: string; headers: H }): Promise<R>;
-  resumeParent(i: { id: string; headers: H }): Promise<R>;
-  pauseParent(i: { id: string; headers: H }): Promise<R>;
+  pauseTickets(i: { ids: string[]; headers: H }): Promise<unknown>;
+  resumeTickets(i: { ids: string[]; headers: H }): Promise<unknown>;
+  planOnlyThisTicket(i: { id: string; headers: H }): Promise<unknown>;
 };
 const mod = async () => (await import("../lib/work-order-actions")) as unknown as Mod;
 
@@ -65,10 +53,10 @@ const A3_LEAD = [
 
 // Every state file of a test, in a fresh temp root.
 function world(root: string) {
-  // AC19: a parent that waits, with two children whose own Planners are live too.
-  stateFile(root, "ACM-9800", { type: "project", shape: "parent", status: "waiting_approval", score: "7" });
-  stateFile(root, "ACM-9801", { shape: "child", parent: "ACM-9800", status: "waiting_approval" });
-  stateFile(root, "ACM-9802", { shape: "child", parent: "ACM-9800", status: "waiting_approval" });
+  // PLANO-SEM-PAI: a plan record (with a stray live Planner labeled with its id) and two ready tickets of it.
+  planFile(root, "ACM-9800");
+  stateFile(root, "ACM-9801", { plan: "ACM-9800", status: "ready" });
+  stateFile(root, "ACM-9802", { plan: "ACM-9800", status: "ready" });
   // AC20: a single plan that waits (score 6), with two open asks and one answered.
   stateFile(root, "ACM-9810", {
     status: "waiting_approval",
@@ -91,31 +79,14 @@ function world(root: string) {
   stateFile(root, "ACM-9850", { status: "planning", score: "9", log: [VETO] });
   stateFile(root, "ACM-9851", { status: "planning", score: "9" });
   stateFile(root, "ACM-9852", { status: "waiting_approval", score: "9", log: [VETO, "2026-12-01T17:55:00-0300 stopped by the user"] });
-  // v1 files (no kind), a running single, and a child whose parent has no state file (P-ACM-9890 is synthesized).
+  // v1 files (no kind), a running ticket, and a ticket whose plan has no record (P-ACM-9890).
   stateFile(root, "ACM-9860", { kind: null, status: "waiting_approval" });
   stateFile(root, "ACM-9861", { kind: null, status: "planning", log: [VETO] });
   stateFile(root, "ACM-9870", { status: "implementing", lead: "lead-acm-9870" });
-  stateFile(root, "ACM-9891", { shape: "child", parent: "P-ACM-9890", status: "ready" });
-  // Parents to pause and resume.
-  stateFile(root, "ACM-9900", { type: "project", shape: "parent", status: "on_hold" });
-  stateFile(root, "ACM-9901", { shape: "child", parent: "ACM-9900", status: "done" });
-  stateFile(root, "ACM-9902", { shape: "child", parent: "ACM-9900", status: "ready" });
-  stateFile(root, "ACM-9903", { shape: "child", parent: "ACM-9900", status: "ready" });
-  stateFile(root, "ACM-9910", { type: "project", shape: "parent", status: "on_hold" });
-  stateFile(root, "ACM-9911", { shape: "child", parent: "ACM-9910", status: "ready" });
-  stateFile(root, "ACM-9912", { shape: "child", parent: "ACM-9910", status: "waiting_approval" });
-  stateFile(root, "ACM-9913", { shape: "child", parent: "ACM-9910", status: "planning" });
-  stateFile(root, "ACM-9914", { shape: "child", parent: "ACM-9910", status: "designing" });
-  stateFile(root, "ACM-9920", { type: "project", shape: "parent", status: "on_hold" });
-  stateFile(root, "ACM-9930", { type: "project", shape: "parent", status: "running" });
-  stateFile(root, "ACM-9931", { shape: "child", parent: "ACM-9930", status: "ready" });
-  stateFile(root, "ACM-9932", { shape: "child", parent: "ACM-9930", status: "ready" });
-  stateFile(root, "ACM-9933", { shape: "child", parent: "ACM-9930", status: "implementing" });
-  stateFile(root, "ACM-9935", { type: "project", shape: "parent", status: "ready" });
-  stateFile(root, "ACM-9936", { shape: "child", parent: "ACM-9935", status: "ready" });
-  stateFile(root, "ACM-9937", { shape: "child", parent: "ACM-9935", status: "ready" });
-  stateFile(root, "ACM-9940", { status: "on_hold" });
-  stateFile(root, "ACM-9942", { type: "project", shape: "parent", status: "done" });
+  stateFile(root, "ACM-9891", { plan: "P-ACM-9890", status: "ready" });
+  // A paused ready ticket and a done one.
+  stateFile(root, "ACM-9940", { status: "ready", paused: "2026-12-01T17:00:00-0300" });
+  stateFile(root, "ACM-9942", { status: "done" });
   // A CTO asks file: not a work order.
   write(
     join(root, "CTO-app-alfa", "state.md"),
@@ -142,8 +113,6 @@ const TERMS: Term[] = [
   planner("t860", "ACM-9860"),
   planner("t861", "ACM-9861"),
   lead("t870", "ACM-9870"),
-  planner("t900", "ACM-9900"),
-  planner("t930", "ACM-9930"),
 ];
 
 const tmp = mkdtempSync(join(tmpdir(), "enxuto-wo-actions-"));
@@ -177,14 +146,6 @@ afterEach(() => {
 
 const file = (folder: string) => join(WF, folder, "state.md");
 const read = (folder: string) => readFileSync(file(folder), "utf8");
-const fm = (text: string, key: string) => new RegExp(`^${key}: (.*)$`, "m").exec(text)?.[1];
-const lastLog = (text: string) => text.split("\n").filter((l) => /^- \d{4}-/.test(l)).at(-1);
-// The file without its status and updated lines and without `line`: what must stay byte for byte.
-const rest = (text: string, line?: string) =>
-  text
-    .split("\n")
-    .filter((l) => !/^(status|updated):/.test(l) && l !== line)
-    .join("\n");
 const ids = (calls: string[][]) => calls.flat();
 
 // ---------- the identity, the id ----------
@@ -207,9 +168,10 @@ describe("RNF1: forbidden first, before anything else", () => {
         runs.push(["answerAsk", () => m.answerAsk({ id, ask: "a1", text: "Keep it", headers })]);
         runs.push(["answerAsk stale", () => m.answerAsk({ id, ask: "a9", text: "", headers })]);
       }
-      for (const id of ["ACM-9900", "ACM-9930", "ACM-9999", "ACM-9940"]) {
-        runs.push(["resumeParent", () => m.resumeParent({ id, headers })]);
-        runs.push(["pauseParent", () => m.pauseParent({ id, headers })]);
+      for (const id of ["ACM-9870", "ACM-9999", "ACM-9940", "ACM-9891"]) {
+        runs.push(["pauseTickets", () => m.pauseTickets({ ids: [id], headers }) as Promise<R>]);
+        runs.push(["resumeTickets", () => m.resumeTickets({ ids: [id], headers }) as Promise<R>]);
+        runs.push(["planOnlyThisTicket", () => m.planOnlyThisTicket({ id, headers }) as Promise<R>]);
       }
       for (const [name, run] of runs) expect(await run(), name).toEqual({ error: "forbidden" });
       expect(calls).toEqual([]);
@@ -218,9 +180,9 @@ describe("RNF1: forbidden first, before anything else", () => {
 });
 
 describe("RNF1: the id is a work order folder; anything else is not_found, before any hc call", () => {
-  const BAD = ["", ".", "..", "../ACM-9810", "ACM-9810/state.md", "ACM-9801/../ACM-9810", "ACM-9999", "ACM-9811", "CTO-app-alfa", "P-ACM-9890"];
+  const BAD = ["", ".", "..", "../ACM-9810", "ACM-9810/state.md", "ACM-9801/../ACM-9810", "ACM-9999", "ACM-9811", "CTO-app-alfa", "P-ACM-9890", "ACM-9800"];
 
-  it("RF11: unknown ids, paths, the bare ticket of a folder named apart, a CTO asks file and a synthesized parent are not_found for every function", async () => {
+  it("RF11: unknown ids, paths, the bare ticket of a folder named apart, a CTO asks file, a plan with no record and a plan record are not_found for every function", async () => {
     const m = await mod();
     const before = snapshot(R);
     for (const id of BAD) {
@@ -228,8 +190,6 @@ describe("RNF1: the id is a work order folder; anything else is not_found, befor
       expect(await m.stopPlan({ id, headers: LOCAL }), `stopPlan ${id}`).toEqual({ error: "not_found" });
       expect(await m.requestChanges({ id, text: "Split T3 in two.", headers: LOCAL }), `requestChanges ${id}`).toEqual({ error: "not_found" });
       expect(await m.answerAsk({ id, ask: "a1", text: "Keep it", headers: LOCAL }), `answerAsk ${id}`).toEqual({ error: "not_found" });
-      expect(await m.resumeParent({ id, headers: LOCAL }), `resumeParent ${id}`).toEqual({ error: "not_found" });
-      expect(await m.pauseParent({ id, headers: LOCAL }), `pauseParent ${id}`).toEqual({ error: "not_found" });
     }
     expect(calls).toEqual([]);
     expect(snapshot(R)).toEqual(before);
@@ -247,23 +207,14 @@ describe("approvePlan: APPROVED to the Planner of a plan that waits", () => {
     expect(snapshot(R)).toEqual(before); // approving writes no file: the Planner does
   });
 
-  it("AC19: approving a parent sends ONE message, to the parent's Planner, and nothing to or about any child", async () => {
-    const before = snapshot(R);
-    expect(await (await mod()).approvePlan({ id: "ACM-9800", headers: { "tailscale-user-login": OWNER, host: "dashboard-host.tail00000.ts.net" } })).toEqual({
-      ok: true,
-    });
-    expect(sends(calls)).toEqual([["hc", "send", "--", "t800", "APPROVED"]]);
-    expect(snapshot(R)).toEqual(before); // no child state file is touched
-  });
-
   it("RF11: the id is the folder: ACM-9811-plan reaches the Planner labeled ticket=ACM-9811 (the state's ticket)", async () => {
     expect(await (await mod()).approvePlan({ id: "ACM-9811-plan", headers: LOCAL })).toEqual({ ok: true });
     expect(sends(calls)).toEqual([["hc", "send", "--", "t811", "APPROVED"]]);
   });
 
-  it("AC20: only waiting_approval is approvable: a plan in its veto window, still planning, in design, running, v1, a parent on hold or done is not_waiting; a stopped plan waits again", async () => {
+  it("AC20: only waiting_approval is approvable: a plan in its veto window, still planning, in design, running, v1, a paused ticket or a done one is not_waiting; a stopped plan waits again", async () => {
     const m = await mod();
-    for (const id of ["ACM-9850", "ACM-9851", "ACM-9822", "ACM-9870", "ACM-9860", "ACM-9900", "ACM-9942"])
+    for (const id of ["ACM-9850", "ACM-9851", "ACM-9822", "ACM-9870", "ACM-9860", "ACM-9940", "ACM-9942"])
       expect(await m.approvePlan({ id, headers: LOCAL }), id).toEqual({ error: "not_waiting" });
     expect(sends(calls)).toEqual([]);
     // A plan the user stopped in its veto window waits for the approval again.
@@ -338,7 +289,7 @@ describe("requestChanges: CHANGES: <text> to the Planner of a plan that waits", 
 
   it("RF11: outside waiting_approval it is not_waiting, before any hc call", async () => {
     const m = await mod();
-    for (const id of ["ACM-9850", "ACM-9870", "ACM-9860", "ACM-9900"])
+    for (const id of ["ACM-9850", "ACM-9870", "ACM-9860", "ACM-9801"])
       expect(await m.requestChanges({ id, text: "Split T3 in two.", headers: LOCAL }), id).toEqual({ error: "not_waiting" });
     expect(calls).toEqual([]);
   });
@@ -406,126 +357,13 @@ describe("answerAsk: `Re: <id> · <item>: <text>` to the session that asked", ()
   });
 });
 
-// ---------- pause and resume ----------
+// ---------- pause and resume: work-order-actions-pause.test.ts ----------
 
-describe("resumeParent: the user resumes a paused parent; the file is the only signal", () => {
-  it("RF10: a parent on hold with a child done becomes running, with the Log line, every other byte the same, and no hc call", async () => {
-    const before = read("ACM-9900");
-    expect(await (await mod()).resumeParent({ id: "ACM-9900", headers: LOCAL })).toEqual({ ok: true });
-    const after = read("ACM-9900");
-    const line = `- ${STAMP} resumed by the user (dashboard)`;
-    expect(fm(after, "status")).toBe("running");
-    expect(fm(after, "updated")).toBe(STAMP);
-    expect(lastLog(after)).toBe(line);
-    expect(rest(after, line)).toBe(rest(before));
-    expect(calls).toEqual([]);
-  });
-
-  it("RF10: children only ready, waiting_approval, planning or designing: the parent goes back to ready", async () => {
-    expect(await (await mod()).resumeParent({ id: "ACM-9910", headers: LOCAL })).toEqual({ ok: true });
-    expect(fm(read("ACM-9910"), "status")).toBe("ready");
-  });
-
-  it("RF10: a parent without children goes back to ready", async () => {
-    expect(await (await mod()).resumeParent({ id: "ACM-9920", headers: LOCAL })).toEqual({ ok: true });
-    expect(fm(read("ACM-9920"), "status")).toBe("ready");
-  });
-
-  it("RF10: only the parent's file changes: its children stay byte for byte", async () => {
-    const children = ["ACM-9901", "ACM-9902", "ACM-9903"].map(read);
-    await (await mod()).resumeParent({ id: "ACM-9900", headers: LOCAL });
-    expect(["ACM-9901", "ACM-9902", "ACM-9903"].map(read)).toEqual(children);
-  });
-
-  it("RF10: anything but a parent on hold is not_paused, with no write: a running or ready parent, a single on hold, a done parent", async () => {
-    const m = await mod();
-    const before = snapshot(R);
-    for (const id of ["ACM-9930", "ACM-9935", "ACM-9940", "ACM-9942", "ACM-9810"])
-      expect(await m.resumeParent({ id, headers: LOCAL }), id).toEqual({ error: "not_paused" });
-    expect(snapshot(R)).toEqual(before);
-    expect(calls).toEqual([]);
-  });
-
-  it("RF10: a state file that cannot be written is write_failed, and the file stays as it was", async () => {
-    const before = read("ACM-9900");
-    chmodSync(join(WF, "ACM-9900"), 0o555);
-    try {
-      expect(await (await mod()).resumeParent({ id: "ACM-9900", headers: LOCAL })).toEqual({ error: "write_failed" });
-    } finally {
-      chmodSync(join(WF, "ACM-9900"), 0o755);
-    }
-    expect(read("ACM-9900")).toBe(before);
-    expect(readdirSync(join(WF, "ACM-9900"))).toEqual(["state.md"]); // no temp file left behind
-  });
-});
-
-describe("pauseParent: the user pauses a parent", () => {
-  it("RF10: a running parent becomes on_hold, with the Log line `paused by the user (dashboard)`, and no hc call", async () => {
-    const before = read("ACM-9930");
-    expect(await (await mod()).pauseParent({ id: "ACM-9930", headers: LOCAL })).toEqual({ ok: true });
-    const after = read("ACM-9930");
-    const line = `- ${STAMP} paused by the user (dashboard)`;
-    expect(fm(after, "status")).toBe("on_hold");
-    expect(lastLog(after)).toBe(line);
-    expect(rest(after, line)).toBe(rest(before));
-    expect(calls).toEqual([]);
-  });
-
-  it("RF10: a ready parent becomes on_hold", async () => {
-    expect(await (await mod()).pauseParent({ id: "ACM-9935", headers: LOCAL })).toEqual({ ok: true });
-    expect(fm(read("ACM-9935"), "status")).toBe("on_hold");
-  });
-
-  it("RF10: anything else is not_allowed, with no write: on hold already, waiting_approval, done, a single", async () => {
-    const m = await mod();
-    const before = snapshot(R);
-    for (const id of ["ACM-9900", "ACM-9800", "ACM-9942", "ACM-9870", "ACM-9940"])
-      expect(await m.pauseParent({ id, headers: LOCAL }), id).toEqual({ error: "not_allowed" });
-    expect(snapshot(R)).toEqual(before);
-    expect(calls).toEqual([]);
-  });
-});
-
-describe("RF10: the scheduler reads what pause and resume wrote", () => {
-  const decideNow = async () =>
-    decide({
-      states: await readStates(),
-      sessions: [],
-      prs: {},
-      clientOf: (repo) => (repo === ALFA ? "claude-acme" : null),
-      maxParallel: () => 10,
-      weekUsed: () => 0,
-    });
-  const of = (out: ReturnType<typeof decide>, tickets: string[]) => ({
-    starts: out.actions.flatMap((a) => (a.type === "start_lead" && tickets.includes(a.ticket) ? [a.ticket] : [])).sort(),
-    held: out.waiting.filter((w) => tickets.includes(w.ticket)).map((w) => [w.ticket, w.reason]).sort(),
-  });
-
-  it("RF10: after a pause, decide holds the running parent's ready children with parent_on_hold; after a resume it starts them", async () => {
-    const m = await mod();
-    const kids = ["ACM-9931", "ACM-9932", "ACM-9933"];
-    expect(of(await decideNow(), kids)).toEqual({ starts: ["ACM-9931", "ACM-9932"], held: [] });
-
-    expect(await m.pauseParent({ id: "ACM-9930", headers: LOCAL })).toEqual({ ok: true });
-    expect(of(await decideNow(), kids)).toEqual({ starts: [], held: [["ACM-9931", "parent_on_hold"], ["ACM-9932", "parent_on_hold"]] });
-
-    expect(await m.resumeParent({ id: "ACM-9930", headers: LOCAL })).toEqual({ ok: true });
-    expect(fm(read("ACM-9930"), "status")).toBe("running"); // ACM-9933 is implementing
-    expect(of(await decideNow(), kids)).toEqual({ starts: ["ACM-9931", "ACM-9932"], held: [] });
-    expect(calls).toEqual([]);
-  });
-
-  it("RF10: a ready parent paused and resumed is ready again, and decide starts its children and sets it running", async () => {
-    const m = await mod();
-    const kids = ["ACM-9936", "ACM-9937"];
-    await m.pauseParent({ id: "ACM-9935", headers: LOCAL });
-    expect(of(await decideNow(), kids)).toEqual({ starts: [], held: [["ACM-9936", "parent_on_hold"], ["ACM-9937", "parent_on_hold"]] });
-
-    await m.resumeParent({ id: "ACM-9935", headers: LOCAL });
-    expect(fm(read("ACM-9935"), "status")).toBe("ready");
-    const out = await decideNow();
-    expect(of(out, kids)).toEqual({ starts: ["ACM-9936", "ACM-9937"], held: [] });
-    expect(out.actions).toContainEqual({ type: "set_status", ticket: "ACM-9935", status: "running", log: "running: first child started" });
+describe("P2: the parent pause is gone", () => {
+  it("AC4: lib/work-order-actions.ts exports neither pauseParent nor resumeParent", async () => {
+    const m = (await mod()) as unknown as Record<string, unknown>;
+    expect(m.pauseParent).toBeUndefined();
+    expect(m.resumeParent).toBeUndefined();
   });
 });
 

@@ -1,6 +1,7 @@
-// JIDOKA-TASKS B2 · lib/task-status.ts (pure, new): the six task statuses and the one rule that gives a task its status
+// JIDOKA-TASKS B2 · lib/task-status.ts (pure, new): the task statuses and the one rule that gives a task its status
 // from the tracker's state and the raw `status:` of its state file (RF2, AC3, AC4, plan T3/T6).
-// - `TASK_STATUSES = ["backlog", "todo", "planning", "in_progress", "in_review", "done"]` (in that order), `TaskStatus`.
+// - `TASK_STATUSES = ["backlog", "todo", "planning", "queued", "in_progress", "in_review", "done"]` (in that order),
+//   `TaskStatus`. QUEUED (plano-sem-pai): a work order with raw status `ready` is `queued`, a bucket of its own.
 // - `taskStatusOf({ tracker: "backlog" | "todo" | "started" | "done" | null, raw: string | null }): TaskStatus | null`.
 //   With a state file (raw not null) OUR status wins; null = the task is hidden (cancelled). Without a state file the
 //   tracker's state type decides. The raw value is read like lib/status.ts statusOf: the first word, in any case.
@@ -22,7 +23,7 @@ const OURS: [raw: string, expected: string][] = [
   ["plan_ready", "planning"],
   ["waiting_approval", "planning"],
   ["approved", "planning"],
-  ["ready", "planning"],
+  ["ready", "queued"], // QUEUED: a ready work order waits in the queue: its own bucket, not planning
   ["on_hold", "planning"],
   ["running", "in_progress"],
   ["testing", "in_progress"],
@@ -42,9 +43,21 @@ const OURS: [raw: string, expected: string][] = [
 // The raw values that mean "not started yet": the tracker's backlog or todo when it says so, else todo.
 const NOT_STARTED = ["", "idle", "queued", "new", "todo"];
 
-describe("AC4: the six task statuses", () => {
-  it("AC4: TASK_STATUSES are backlog, todo, planning, in_progress, in_review, done, in that order", async () => {
-    expect((await taskStatus()).TASK_STATUSES).toEqual(["backlog", "todo", "planning", "in_progress", "in_review", "done"]);
+describe("AC4: the seven task statuses", () => {
+  it("QUEUED: TASK_STATUSES are backlog, todo, planning, queued, in_progress, in_review, done, in that order", async () => {
+    expect((await taskStatus()).TASK_STATUSES).toEqual(["backlog", "todo", "planning", "queued", "in_progress", "in_review", "done"]);
+  });
+});
+
+describe("QUEUED: a ready work order is queued, the planning statuses stay planning", () => {
+  it("QUEUED: raw ready (any case, extra words) is queued with any tracker state", async () => {
+    const { taskStatusOf } = await taskStatus();
+    for (const tracker of TRACKERS) for (const raw of ["ready", "Ready", "ready (after ACM-480)"]) expect(taskStatusOf({ tracker, raw }), `${raw} / ${tracker}`).toBe("queued");
+  });
+
+  it("QUEUED: planning, designing, waiting_approval, approved, plan_ready, design_ready and on_hold stay planning", async () => {
+    const { taskStatusOf } = await taskStatus();
+    for (const raw of ["planning", "designing", "waiting_approval", "approved", "plan_ready", "design_ready", "on_hold"]) expect(taskStatusOf({ tracker: "todo", raw }), raw).toBe("planning");
   });
 });
 
@@ -93,7 +106,7 @@ describe("AC3: without a state file, the tracker's state type decides", () => {
     expect(taskStatusOf({ tracker: "done", raw: null })).toBe("done");
   });
 
-  it("AC3: every answer is one of the six statuses or null", async () => {
+  it("AC3: every answer is one of the task statuses or null", async () => {
     const { TASK_STATUSES, taskStatusOf } = await taskStatus();
     const raws = [null, ...OURS.map(([r]) => r), ...NOT_STARTED, "cancelled", "reviewing"];
     for (const tracker of TRACKERS)

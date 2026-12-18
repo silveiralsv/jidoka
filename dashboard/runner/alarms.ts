@@ -5,7 +5,8 @@
 // A session that waits at a Claude Code dialog (`blocked`) is the exception to the wait: nobody answers that dialog but
 // the person, in Herdr, so `session_blocked` is an alarm on the first pass that sees it.
 // "Waits for the person" is not an alarm: an open `## Needs you`, a blocked or failed work order, a plan waiting for
-// approval or in its veto window, a session waiting for its limit to reset (failover's job).
+// approval or in its veto window, a session waiting for its limit to reset (failover's job), a ticket waiting for its
+// project's plan to be registered (`project_without_plan`).
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { writeAtomic } from "../lib/client-settings";
@@ -58,7 +59,7 @@ function conditions(input: AlarmInput, now: Date): [string, AlarmKind, string | 
   }
   const sessions = new Set(live.map((t) => t.labels?.ticket));
   for (const s of input.states)
-    if (s.kind === "work_order" && (s.shape === "single" || s.shape === "child") && statusOf(s.status) === "running" && !sessions.has(s.ticket))
+    if (s.kind === "work_order" && statusOf(s.status) === "running" && !sessions.has(s.ticket))
       out.push([`no_session:${s.ticket}`, "no_session", s.ticket, `no live session · ${s.status}`]);
   for (const w of input.waiting) if (w.reason === "no_repo") out.push([`no_repo:${w.ticket}`, "no_repo", w.ticket, "waits: no repo"]);
   for (const e of input.errors) if (e.ticket) out.push([`repeated_error:${e.ticket}:${e.line}`, "repeated_error", e.ticket, e.line]);
