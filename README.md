@@ -59,7 +59,7 @@ flowchart LR
 2. **The Planner** (`opus-high-planner`) runs steps 1–3 of `orchestrated-development`. It reads the work, writes `goal.md`, draws the screen in Paper for front-end work, and writes `plan.md`. Then it scores the plan from 0 to 10.
 3. **You approve.** The work order page shows the goal, the plan and the score. "Aprovar e executar" approves the plan. You can also ask for changes. For a parent, the Planner then creates the child tickets. One approval of the parent covers every child.
 4. **The scheduler** starts one Lead per ready ticket, in a tab `<TICKET> <short title>` of the work order's space. Children run in parallel when nothing blocks them, up to the client's limit.
-5. **The Lead** runs steps 4–10 of `orchestrated-development`: tests first, the implementation, the review, the evidence and the pull request. On a hard block it writes an ask in its state file and waits. You answer on the work order page.
+5. **The Lead** runs steps 4–10 of `orchestrated-development`: tests first, the implementation, the review, the evidence and the pull request. It settles by itself what the plan already answers, and takes the option closest to the plan. On a hard block it writes an ask in its state file and waits. You answer on the work order page.
 6. **You approve the pull request.** After the merge, the Lead sets `done`. The scheduler closes its tab and removes the merged worktree.
 
 ### The line
