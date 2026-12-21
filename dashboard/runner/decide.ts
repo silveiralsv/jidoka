@@ -17,7 +17,9 @@ export type Waiting = { ticket: string; reason: Reason; ids?: string[] };
 export type Input = {
   states: State[];
   sessions: { address: string; role: Role; ticket: string }[]; // live terminals with role and ticket labels
-  prs: Record<string, string>; // ticket -> its PR state (MERGED, OPEN, CLOSED); missing or empty when gh could not read it
+  // ticket -> its PR state (MERGED, OPEN, CLOSED); missing or empty when gh could not read it. Asked for a done work
+  // order that still has a Lead, and for one that follows its pull request with no live Lead.
+  prs: Record<string, string>;
   clientOf: (repo: string | null) => string | null;
   maxParallel: (group: string) => number; // asked with groupOf(client)
   weekUsed: (client: string) => number | null; // the account's week use in %, null when unknown
@@ -36,6 +38,9 @@ export type Input = {
 const PAUSE_TIMEOUT_MS = 5 * 60_000;
 // The statuses that say a Lead works on the work order.
 const LIVE_WORK = new Set(["running", "testing", "implementing", "verifying", "publishing", "pr_open", "blocked"]);
+
+// The statuses of a work order that follows its pull request.
+export const FOLLOWS_PR = new Set(["pr_open", "merging", "monitoring"]);
 
 // A Planner runs while its work order is in one of these.
 const PLANNING = new Set(["planning", "designing", "waiting_approval"]);
@@ -116,11 +121,21 @@ export function decide(input: Input): { actions: Action[]; waiting: Waiting[] } 
     }
   }
 
+  // A pull request that merged with no live Lead to see it (the Lead died, or was closed, after it asked for the merge):
+  // the work order is done. Only the Lead wrote `done` before, so such a work order followed its pull request for ever.
+  // With a live Lead the Lead writes it, after its own steps. A pull request gh could not read changes nothing.
+  const merged = new Set<string>();
+  for (const s of states)
+    if (s.kind === "work_order" && FOLLOWS_PR.has(s.status) && s.pr && !sessions.some((x) => x.role === "lead" && x.ticket === s.ticket) && prs[s.ticket] === "MERGED") {
+      merged.add(s.ticket);
+      actions.push({ type: "set_status", ticket: s.ticket, status: "done", log: "done: the pull request merged (no live Lead)" });
+    }
+
   // Paused with no live Lead while its status still says that one works: back to `ready`, so that a resume puts it in
   // the queue again. `pr:` stays.
   const live = new Set(sessions.filter((x) => x.role === "lead").map((x) => x.ticket));
   for (const s of states)
-    if (s.kind === "work_order" && s.paused && !live.has(s.ticket) && LIVE_WORK.has(s.status))
+    if (s.kind === "work_order" && s.paused && !live.has(s.ticket) && LIVE_WORK.has(s.status) && !merged.has(s.ticket))
       actions.push({ type: "set_status", ticket: s.ticket, status: "ready", log: "paused: no live Lead" });
 
   // Places taken per group of clients: every live Lead, also one whose work order waits on its pull request (it still

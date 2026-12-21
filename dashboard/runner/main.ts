@@ -33,7 +33,7 @@ import { listTasks } from "../lib/tasks";
 import { recordAlarms } from "./alarms";
 import { apply, type ApplyCtx } from "./apply";
 import { boardPass, type Tracker } from "./board";
-import { decide, type Action, type Input, type Waiting } from "./decide";
+import { decide, FOLLOWS_PR, type Action, type Input, type Waiting } from "./decide";
 import { failover, readTerminals, stoppedLeads } from "./failover";
 import { readPriorities } from "./priorities";
 import { watchIntake } from "./intake";
@@ -80,11 +80,12 @@ export async function runOnce(ctx: RunCtx): Promise<{ actions: Action[]; waiting
     return { actions: [], waiting: [], errors: [error] };
   }
 
-  // The PR state of each done work order that still has a Lead; a gh failure leaves it unknown, and the Lead stays.
+  // The PR state of each done work order that still has a Lead, and of each one that follows its pull request with no
+  // live Lead (nobody else would see the merge); a gh failure leaves it unknown, and nothing changes.
   const leads = new Set(sessions.filter((x) => x.role === "lead").map((x) => x.ticket));
   const prs: Record<string, string> = {};
   for (const s of states)
-    if (s.status === "done" && s.pr && leads.has(s.ticket))
+    if (s.pr && (s.status === "done" ? leads.has(s.ticket) : s.kind === "work_order" && FOLLOWS_PR.has(s.status) && !leads.has(s.ticket)))
       prs[s.ticket] = await ctx.run("gh", ["pr", "view", s.pr, "--json", "state", "-q", ".state"]).then((o) => o.trim(), () => "");
 
   const out = decide({ states, sessions, prs, clientOf: ctx.clientOf, groupOf: ctx.groupOf, maxParallel: ctx.maxParallel, weekUsed: ctx.weekUsed, priority: ctx.priority, stopped: ctx.stopped, now: ctx.now });
