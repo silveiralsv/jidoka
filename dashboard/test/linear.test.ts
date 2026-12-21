@@ -534,3 +534,152 @@ describe("resolveUrl", () => {
     expect(f).toHaveBeenCalledTimes(1);
   });
 });
+
+// ---------- Board lifecycle: the ticket as the board has it now, the board's columns, and the one write ----------
+// `lookup(identifiers)` -> { ref: <issue id>, identifier, team, column: <state name>, type, mine }[]: one request per
+// 40 identifiers, one aliased `issues(filter: { team: { key: { eq } }, number: { eq } })` per identifier.
+// `columns(team)` -> { ref: <state id>, name, type }[] in board order. `move(ref, column)`: issueUpdate, stateId.
+// Column types: triage and backlog -> backlog, unstarted -> todo, started, completed -> done, canceled and duplicate
+// -> canceled.
+
+const found = (n: number, type: string, name: string, assignee: { isMe: boolean } | null = { isMe: true }) => ({ id: `i-${n}`, identifier: `ACM-${n}`, team: { key: "ACM" }, state: { name, type }, assignee });
+
+describe("lookup", () => {
+  it("one request with one aliased issues query per identifier, by team key and number, and no variables needed", async () => {
+    const f = fakeFetch({ body: { data: { i0: { nodes: [found(12, "started", "In Progress")] }, i1: { nodes: [] } } } });
+    await (await client(f)).lookup(["ACM-12", "bet-7"]);
+
+    expect(f).toHaveBeenCalledTimes(1);
+    const q = norm(req(f).body.query);
+    expect(q).toContain('i0:issues(filter:{team:{key:{eq:"ACM"}}number:{eq:12}}){nodes{id identifier team{key}state{name type}assignee{isMe}}}');
+    expect(q).toContain('i1:issues(filter:{team:{key:{eq:"BET"}}number:{eq:7}})'); // the team key in upper case
+    expect(q).not.toContain("i2:");
+    expect(q).not.toMatch(/mutation/i);
+    expect(req(f).init.headers).toMatchObject({ Authorization: TOKEN });
+  });
+
+  it("each ticket: ref the issue id, its identifier, team, the state name as column, and whether the key's user owns it", async () => {
+    const f = fakeFetch({ body: { data: { i0: { nodes: [found(12, "started", "In Progress")] }, i1: { nodes: [found(13, "unstarted", "Todo", { isMe: false })] }, i2: { nodes: [found(14, "backlog", "Backlog", null)] } } } });
+    expect(await (await client(f)).lookup(["ACM-12", "ACM-13", "ACM-14"])).toEqual([
+      { ref: "i-12", identifier: "ACM-12", team: "ACM", column: "In Progress", type: "started", mine: true },
+      { ref: "i-13", identifier: "ACM-13", team: "ACM", column: "Todo", type: "todo", mine: false },
+      { ref: "i-14", identifier: "ACM-14", team: "ACM", column: "Backlog", type: "backlog", mine: false }, // no assignee
+    ]);
+  });
+
+  for (const [type, expected] of [
+    ["triage", "backlog"],
+    ["backlog", "backlog"],
+    ["unstarted", "todo"],
+    ["started", "started"],
+    ["completed", "done"],
+    ["canceled", "canceled"],
+    ["duplicate", "canceled"],
+    ["constructor", "canceled"], // a type Linear adds later is a closed column, never a name of Object.prototype
+  ])
+    it(`a state of type ${type} is a ${expected} column`, async () => {
+      const f = fakeFetch({ body: { data: { i0: { nodes: [found(1, type, "Any")] } } } });
+      expect((await (await client(f)).lookup(["ACM-1"]))[0].type).toBe(expected);
+    });
+
+  it("a ticket Linear does not find is left out", async () => {
+    const f = fakeFetch({ body: { data: { i0: { nodes: [] }, i1: { nodes: [found(2, "completed", "Done")] } } } });
+    expect((await (await client(f)).lookup(["ACM-1", "ACM-2"])).map((t) => t.identifier)).toEqual(["ACM-2"]);
+  });
+
+  it("an identifier of another shape is skipped; with none left, no request", async () => {
+    const f = fakeFetch({ body: { data: { i0: { nodes: [found(3, "started", "In Progress")] } } } });
+    const c = await client(f);
+    expect(await c.lookup(["P-QUOTES-REDESIGN", "12", "ACM-", "", "sc-epic-7"])).toEqual([]);
+    expect(f).not.toHaveBeenCalled();
+
+    expect((await c.lookup(["P-QUOTES-REDESIGN", "ACM-3"])).map((t) => t.identifier)).toEqual(["ACM-3"]);
+    expect(norm(req(f).body.query)).toContain('i0:issues(filter:{team:{key:{eq:"ACM"}}number:{eq:3}})');
+    expect(req(f).body.query).not.toContain("QUOTES");
+  });
+
+  it("one request per 40 identifiers", async () => {
+    const f = fakeFetch({ body: { data: { i0: { nodes: [] } } } });
+    await (await client(f)).lookup(Array.from({ length: 81 }, (_, i) => `ACM-${i + 1}`));
+
+    expect(f).toHaveBeenCalledTimes(3);
+    const aliases = (i: number) => norm(req(f, i).body.query).match(/\bi\d+:issues/g)!.length;
+    expect([aliases(0), aliases(1), aliases(2)]).toEqual([40, 40, 1]);
+    expect(norm(req(f, 1).body.query)).toContain("i0:issues(filter:{team:{key:{eq:\"ACM\"}}number:{eq:41}})");
+    expect(norm(req(f, 2).body.query)).toContain("number:{eq:81}");
+  });
+
+  it("an error keeps its kind and does not carry the token", async () => {
+    const f = fakeFetch({ status: 401, body: gqlError("AUTHENTICATION_ERROR", `bad key ${TOKEN}`) });
+    const { err, text } = await rejection((await client(f)).lookup(["ACM-1"]));
+    expect(err.kind).toBe("auth");
+    expect(text).not.toContain(TOKEN);
+  });
+});
+
+describe("columns", () => {
+  const state = (id: string, name: string, type: string, position: number) => ({ id, name, type, position });
+  const TEAM = [
+    state("s-done", "Done", "completed", 0),
+    state("s-review", "In Review", "started", 2),
+    state("s-todo", "Todo", "unstarted", 0),
+    state("s-dup", "Duplicate", "duplicate", 0),
+    state("s-progress", "In Progress", "started", 1),
+    state("s-backlog", "Backlog", "backlog", 5),
+    state("s-canceled", "Canceled", "canceled", 0),
+    state("s-triage", "Triage", "triage", 9),
+  ];
+
+  it("one request for the team's states, by its key", async () => {
+    const f = fakeFetch({ body: { data: { teams: { nodes: [{ states: { nodes: TEAM } }] } } } });
+    await (await client(f)).columns("ACM");
+
+    expect(f).toHaveBeenCalledTimes(1);
+    expect(norm(req(f).body.query)).toContain("teams(filter:{key:{eq:$key}}){nodes{states{nodes{id name type position}}}}");
+    expect(req(f).body.variables).toEqual({ key: "ACM" });
+  });
+
+  it("in board order: by type (triage, backlog, todo, started, done, canceled), then by position; ref is the state's id", async () => {
+    const f = fakeFetch({ body: { data: { teams: { nodes: [{ states: { nodes: TEAM } }] } } } });
+    expect(await (await client(f)).columns("ACM")).toEqual([
+      { ref: "s-triage", name: "Triage", type: "backlog" },
+      { ref: "s-backlog", name: "Backlog", type: "backlog" },
+      { ref: "s-todo", name: "Todo", type: "todo" },
+      { ref: "s-progress", name: "In Progress", type: "started" },
+      { ref: "s-review", name: "In Review", type: "started" },
+      { ref: "s-done", name: "Done", type: "done" },
+      { ref: "s-canceled", name: "Canceled", type: "canceled" },
+      { ref: "s-dup", name: "Duplicate", type: "canceled" },
+    ]);
+  });
+
+  it("a team Linear does not find: no columns", async () => {
+    expect(await (await client(fakeFetch({ body: { data: { teams: { nodes: [] } } } }))).columns("ZZZ")).toEqual([]);
+  });
+});
+
+describe("move", () => {
+  it("issueUpdate with the issue id and the state id as stateId", async () => {
+    const f = fakeFetch({ body: { data: { issueUpdate: { success: true } } } });
+    await expect((await client(f)).move("i-12", "s-review")).resolves.toBeUndefined();
+
+    expect(f).toHaveBeenCalledTimes(1);
+    expect(norm(req(f).body.query)).toContain("issueUpdate(id:$id input:{stateId:$stateId}){success}");
+    expect(norm(req(f).body.query)).toMatch(/^mutation /);
+    expect(req(f).body.variables).toEqual({ id: "i-12", stateId: "s-review" });
+  });
+
+  it("success false: throws a LinearError api", async () => {
+    const { LinearError } = await linear();
+    const { err } = await rejection((await client(fakeFetch({ body: { data: { issueUpdate: { success: false } } } }))).move("i-12", "s-review"));
+    expect(err).toBeInstanceOf(LinearError);
+    expect(err.kind).toBe("api");
+  });
+
+  it("an error Linear answers (a state of another team) throws, and no error text carries the token", async () => {
+    const f = fakeFetch({ body: gqlError("INVALID_INPUT", `stateId is not of this team ${TOKEN}`) });
+    const { err, text } = await rejection((await client(f)).move("i-12", "s-other"));
+    expect(err.kind).toBe("api");
+    expect(text).not.toContain(TOKEN);
+  });
+});

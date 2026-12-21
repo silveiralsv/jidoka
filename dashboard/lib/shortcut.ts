@@ -1,7 +1,8 @@
 // Reads from the Shortcut REST API v3 with a workspace API token: the token's member and workspace, its unstarted
 // stories, every story it owns in an open state or recently done, and the story or epic behind a pasted URL. The routes
-// and header rules are the verified ones of the SHORTCUT shortcut-contract.md. Read-only; nothing logs, and no error
-// carries the token or a response body.
+// and header rules are the verified ones of the SHORTCUT shortcut-contract.md. One write: `move`, a story to a column of
+// its workflow (runner/board.ts); every other call is read-only. Nothing logs, and no error carries the token or a
+// response body.
 
 const API = "https://api.app.shortcut.com/api/v3";
 
@@ -20,7 +21,11 @@ export type Member = { id: string; name: string; workspace: { name: string; urlK
 // `priority`: the value of the workspace's "Priority" custom field, 1 for its first value (Highest) and up; null when
 // the story has none or the workspace has no such field.
 export type TodoStory = { identifier: string; title: string; url: string; updatedAt: Date | null; epic: string | null; parent: string | null; priority: number | null };
-export type ShortcutTask = TodoStory & { state: "backlog" | "todo" | "started" | "done"; stateName: string | null };
+// `position`: where the state's column stands in its workflow.
+export type ShortcutTask = TodoStory & { state: "backlog" | "todo" | "started" | "done"; stateName: string | null; position: number };
+// A column of a workflow, in board order: `ref` is the state's id. A story as the board has it now: `ref` its id.
+export type ShortcutColumn = { ref: string; name: string; type: "backlog" | "todo" | "started" | "done" | "canceled" };
+export type ShortcutFound = { ref: string; identifier: string; team: string; column: string; type: ShortcutColumn["type"]; mine: boolean };
 export type ShortcutRef = { kind: "story" | "epic"; workspace: string; id: string };
 export type Resolved =
   | { kind: "issue"; identifier: string; title: string; url: string; parent: string | null; epic: string | null }
@@ -35,12 +40,14 @@ type Story = {
   epic_id?: number | null;
   parent_story_id?: number | null;
   workflow_state_id?: number;
+  workflow_id?: number;
+  owner_ids?: string[];
   custom_fields?: { field_id: string; value_id: string }[];
   started?: boolean;
   completed?: boolean;
 };
 type Epic = { id: number; name: string; app_url: string };
-type Workflow = { states: { id: number; name: string; type: string }[] };
+type Workflow = { id: number; states: { id: number; name: string; type: string }[] };
 type CustomField = { canonical_name?: string | null; name: string; values?: { id: string; position: number }[] };
 
 // The task state of a workflow state type (compared lowercase).
@@ -72,7 +79,7 @@ export function parseShortcutUrl(text: string): ShortcutRef | null {
 
 export function createShortcut(o: { token: string; fetch?: typeof fetch; now?: () => number }) {
   const now = o.now ?? Date.now;
-  async function call<T>(method: "GET" | "POST", path: string, body?: unknown): Promise<T> {
+  async function call<T>(method: "GET" | "POST" | "PUT", path: string, body?: unknown): Promise<T> {
     let res: Response;
     try {
       // The token goes in Shortcut-Token, bare: never Authorization, never Bearer.
@@ -115,10 +122,10 @@ export function createShortcut(o: { token: string; fetch?: typeof fetch; now?: (
       }));
 
   // The workspace's workflow states by id, asked once per client like the member: a story carries its state's id only.
-  let flows: Promise<Map<number, { name: string; state: ShortcutTask["state"] | undefined }>> | undefined;
+  let flows: Promise<Map<number, { name: string; state: ShortcutTask["state"] | undefined; position: number; workflow: number }>> | undefined;
   const workflowStates = () =>
     (flows ??= call<Workflow[]>("GET", "workflows")
-      .then((list) => new Map(list.flatMap((w) => w.states.map((st) => [st.id, { name: st.name, state: stateOf(st.type) }] as const))))
+      .then((list) => new Map(list.flatMap((w) => w.states.map((st, position) => [st.id, { name: st.name, state: stateOf(st.type), position, workflow: w.id }] as const))))
       .catch((e) => {
         flows = undefined;
         throw e;
@@ -160,8 +167,38 @@ export function createShortcut(o: { token: string; fetch?: typeof fetch; now?: (
         const state = known?.state ?? (s.completed ? "done" : s.started ? "started" : "todo");
         const updatedAt = s.updated_at ? new Date(s.updated_at) : null;
         if (s.archived || (state === "done" && !(updatedAt && updatedAt >= doneSince))) return [];
-        return [{ ...ticket(s), updatedAt, ...parents(s), priority: priorityOf(s, rank), state, stateName: known?.name ?? null }];
+        return [{ ...ticket(s), updatedAt, ...parents(s), priority: priorityOf(s, rank), state, stateName: known?.name ?? null, position: known?.position ?? 0 }];
       });
+    },
+
+    // The stories of these identifiers (`sc-<n>`) as the board has them now, whoever owns them; one that Shortcut does
+    // not find is left out. An archived story counts as canceled. `team` is the story's workflow. One request per
+    // story. Read-only.
+    async lookup(identifiers: string[]): Promise<ShortcutFound[]> {
+      const ids = identifiers.flatMap((x) => /^sc-(\d+)$/i.exec(x)?.[1] ?? []);
+      if (!ids.length) return [];
+      const [{ id: me }, states] = await Promise.all([member(), workflowStates()]);
+      const out: ShortcutFound[] = [];
+      for (const id of ids) {
+        const s = await orNull(call<Story>("GET", `stories/${id}`));
+        const known = s?.workflow_state_id === undefined ? undefined : states.get(s.workflow_state_id);
+        if (!s || !known) continue;
+        out.push({ ref: String(s.id), identifier: `sc-${s.id}`, team: String(known.workflow), column: known.name, type: s.archived ? "canceled" : (known.state ?? "canceled"), mine: (s.owner_ids ?? []).includes(me) });
+      }
+      return out;
+    },
+
+    // The columns of a workflow (a story's `team` of lookup), in board order.
+    async columns(workflow: string): Promise<ShortcutColumn[]> {
+      return [...(await workflowStates())]
+        .filter(([, st]) => String(st.workflow) === workflow)
+        .toSorted((a, b) => a[1].position - b[1].position)
+        .map(([id, st]) => ({ ref: String(id), name: st.name, type: st.state ?? "canceled" }));
+    },
+
+    // Moves a story to a column (refs of lookup and columns). The only write to Shortcut in this module.
+    async move(ref: string, column: string): Promise<void> {
+      await call<unknown>("PUT", `stories/${ref}`, { workflow_state_id: Number(column) });
     },
 
     // The story or epic of a pasted URL; null for another URL or when Shortcut finds nothing.

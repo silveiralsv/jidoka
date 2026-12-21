@@ -154,13 +154,14 @@ describe("AC7: a Done task never needs the user", () => {
 describe("AC7: the needs filter (\"Só o que precisa de você\")", () => {
   it("AC7: needs true keeps only the tasks that need the user, in list order", async () => {
     const r = await (await mod()).listTasks(world(), { needs: true });
-    expect(r.tasks.map((t) => t.id)).toEqual(["BET-95", "ACM-473", "ACM-470", "ACM-474"]);
+    // Board lifecycle: ACM-470 (waiting_approval) is on the board's todo column, so it lists with the todo tasks.
+    expect(r.tasks.map((t) => t.id)).toEqual(["ACM-470", "BET-95", "ACM-473", "ACM-474"]);
     expect(r.tasks.every((t) => t.need !== null)).toBe(true);
   });
 
   it("AC7: needs is AND-ed with the board and the statuses", async () => {
     const m = await mod();
-    expect((await m.listTasks(world(), { needs: true, board: "acme" })).tasks.map((t) => t.id)).toEqual(["ACM-473", "ACM-470", "ACM-474"]);
+    expect((await m.listTasks(world(), { needs: true, board: "acme" })).tasks.map((t) => t.id)).toEqual(["ACM-470", "ACM-473", "ACM-474"]);
     expect((await m.listTasks(world(), { needs: true, statuses: ["in_progress"] })).tasks.map((t) => t.id)).toEqual(["ACM-474"]);
   });
 

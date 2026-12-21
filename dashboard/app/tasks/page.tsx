@@ -1,5 +1,7 @@
 // Tasks (RF1-RF5, RF9, RF10; AC6, AC7, AC11, AC13): every task assigned to the user in the trackers of each board, and
-// every work order, in one flat table by priority, then age. The filters live in the URL: the Status menu and the "Só o
+// every work order, in one flat table by priority, then age; with one board picked, grouped by the board's own columns.
+// A row shows its board column (the ticket's only status) and, apart, what jidoka does with it: a stage and marks
+// (lib/stage.ts). The filters live in the URL: the Status menu and the "Só o
 // que precisa de você" shortcut (?status, ?needs), the source chips (?source), the plan chips (?planId), the board in
 // the sidebar (?board); every filter is a link, no client state. Each row has its plan's label and one action
 // (lib/task-view.ts rowAction: Pausar, Parar, Retomar, Planejar só este ticket), Planejar for a Backlog or Todo task, else
@@ -8,7 +10,7 @@
 // has no record is a notice above the table: its plan is registered from outside jidoka (the register-plan skill). A ticket that is not
 // assigned to the user is planned from its link (?plan=<url> opens the bar). Below md the statuses are chips and the
 // board is a menu next to the title. A task with a scheduler alarm needs the user too: its line says what stopped.
-import { ChevronDownIcon, CircleDashedIcon, CirclePauseIcon, TriangleAlertIcon } from "lucide-react";
+import { ChevronDownIcon, TriangleAlertIcon } from "lucide-react";
 import { headers } from "next/headers";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -17,7 +19,7 @@ import { PickRow, PlanMany, type PlanPick } from "@/components/plan-many";
 import { PlanTask } from "@/components/plan-task";
 import { ScrollRow } from "@/components/query-controls";
 import { TicketAction } from "@/components/work-order-actions";
-import { PlanChip, PriorityIcon, SourceBadge, StatusIcon, trackerName } from "@/components/task-bits";
+import { JidokaChips, PlanChip, PriorityIcon, SourceBadge, StatusIcon, trackerName } from "@/components/task-bits";
 import { readAlarms } from "@/lib/alarms";
 import { mayWrite } from "@/lib/auth";
 import { listBoards, pickAccount } from "@/lib/boards";
@@ -25,12 +27,10 @@ import { getClientSettings } from "@/lib/client-settings";
 import { getI18n } from "@/lib/i18n/server";
 import { EFFORTS } from "@/lib/intake";
 import { boardHref, href, readQuery, taskHref, type SearchParams } from "@/lib/query";
-import { TASK_STATUSES, type TaskStatus } from "@/lib/task-status";
+import { TASK_STATUSES } from "@/lib/task-status";
 import {
   byPriority,
   canPlan,
-  displayKey,
-  displayStatus,
   filterByPlan,
   missingPlans,
   needLink,
@@ -85,7 +85,11 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   const planId = query.get("planId") || "all";
   const chips = planFilters(scoped.tasks);
   const missing = missingPlans(scoped.tasks);
-  const rows = byPriority(filterByPlan(shown.tasks, planId));
+  // With one board picked, the rows are grouped by the board's own columns, in board order; a task with no ticket last.
+  const grouped = query.board !== "all";
+  const orderOf = (task: Task) => task.column?.order ?? Infinity;
+  const byRank = byPriority(filterByPlan(shown.tasks, planId));
+  const rows = grouped ? byRank.toSorted((a, b) => (orderOf(a) === orderOf(b) ? 0 : orderOf(a) - orderOf(b))) : byRank;
   const filtered = query.statuses.length > 0 || query.sources.length > 0 || query.needs || planId !== "all";
   const link = (q: Partial<typeof query>, plan: string = planId) => href("/tasks", { ...query, ...q }, { planId: plan === "all" ? null : plan });
   const plan = query.get("plan");
@@ -159,25 +163,13 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
     const l = planLabelText(task.planLabel);
     return <PlanChip tone={l.tone}>{t(l.key, { plan: l.plan ?? "" })}</PlanChip>;
   };
-  // The Status column: paused, queued and a project without plan have marks of their own; any other task its status.
-  const statusCell = (task: Task) => {
-    const s = displayStatus(task);
-    const icon =
-      s === "paused" ? (
-        <CirclePauseIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-      ) : s === "project_without_plan" ? (
-        <CircleDashedIcon aria-hidden className={cn("size-3.5 shrink-0", AMBER)} />
-      ) : (
-        <StatusIcon status={(TASK_STATUSES as readonly string[]).includes(s) ? (s as TaskStatus) : "todo"} />
-      );
-    const text = t(displayKey(s));
-    return (
-      <span className={cn("flex min-w-0 items-center gap-2 text-[13px] leading-4", s === "paused" && "text-muted-foreground")}>
-        {icon}
-        <span className="truncate">{text}</span>
-      </span>
-    );
-  };
+  // The Board column: the ticket's column as its tracker names it. A work order with no ticket shows its own status.
+  const boardCell = (task: Task) => (
+    <span className="flex min-w-0 items-center gap-2 text-[13px] leading-4">
+      <StatusIcon status={task.status} />
+      <span className="truncate">{task.column?.name ?? t(`tasks.status.${task.status}`)}</span>
+    </span>
+  );
 
   const row = (task: Task) => {
     const parts = secondLine(task);
@@ -228,8 +220,11 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
         }
         cols={
           <>
-            <span className="flex min-w-0 pt-1 pl-7 md:w-[260px] md:shrink-0 md:pt-0 md:pl-0 md:pr-4">{planChip(task)}</span>
-            <span className="flex min-w-0 pt-1 pl-7 md:w-[168px] md:shrink-0 md:pt-0 md:pl-0">{statusCell(task)}</span>
+            <span className="flex min-w-0 pt-1 pl-7 md:w-[184px] md:shrink-0 md:pt-0 md:pl-0 md:pr-4">{planChip(task)}</span>
+            {!grouped && <span className="flex min-w-0 pt-1 pl-7 md:w-[140px] md:shrink-0 md:pt-0 md:pl-0 md:pr-3">{boardCell(task)}</span>}
+            <span className="flex min-w-0 pt-1 pl-7 md:w-[210px] md:shrink-0 md:pt-0 md:pl-0">
+              <JidokaChips jidoka={task.jidoka} text={t} />
+            </span>
           </>
         }
         action={
@@ -495,11 +490,27 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
               <span className="w-[120px] shrink-0">{t("tasks.columns.priority")}</span>
               <span className="w-[96px] shrink-0">{t("tasks.columns.ticket")}</span>
               <span className="grow">{t("tasks.columns.title")}</span>
-              <span className="w-[260px] shrink-0">{t("tasks.columns.plan")}</span>
-              <span className="w-[168px] shrink-0">{t("tasks.columns.status")}</span>
+              <span className="w-[184px] shrink-0">{t("tasks.columns.plan")}</span>
+              {!grouped && <span className="w-[140px] shrink-0">{t("tasks.columns.board")}</span>}
+              <span className="w-[210px] shrink-0 text-auto">{t("tasks.columns.jidoka")}</span>
               <span className="w-[150px] shrink-0" />
             </div>
-            {rows.map(row)}
+            {rows.map((task, i) => {
+              const name = task.column?.name ?? t(`tasks.status.${task.status}`);
+              const first = grouped && (i === 0 || (rows[i - 1].column?.name ?? t(`tasks.status.${rows[i - 1].status}`)) !== name);
+              return first ? (
+                <div key={task.id} className="flex min-w-0 flex-col">
+                  <div className="flex h-9 shrink-0 items-center gap-2 border-t bg-muted/40 px-3 text-xs leading-4">
+                    <StatusIcon status={task.status} />
+                    <span className="font-semibold">{name}</span>
+                    <span className="font-mono text-muted-foreground">{rows.filter((x) => (x.column?.name ?? t(`tasks.status.${x.status}`)) === name).length}</span>
+                  </div>
+                  {row(task)}
+                </div>
+              ) : (
+                row(task)
+              );
+            })}
           </div>
         </PlanMany>
       ) : (

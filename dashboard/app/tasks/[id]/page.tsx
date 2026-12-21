@@ -1,6 +1,6 @@
 // One task (RF11, RF12; AC10, AC12): breadcrumb and its one ticket action (Pausar, Parar, Retomar, Planejar só este
 // ticket), title and what the user can do (approve the plan, Planejar an unplanned task), the tracker link, its board,
-// account and repo, the line of its plan (its label, and links to goal.md and plan.md), the seven-step timeline, then the
+// account and repo, the line of its plan (its label, and links to goal.md and plan.md), its board column and the five jidoka stages, then the
 // work order page's tabs
 // (?tab): goal.md, plan.md, the Paper draft and the PR (links out), and its chats. From xl a document tab has the chat
 // panel on the right; below xl its composer stays at the bottom. Selecting text in the document or in a chat message
@@ -12,7 +12,7 @@ import { CitationLayer, CitationProvider, Composer } from "@/components/chat-cli
 import { agentOf, ChatThread } from "@/components/chat-thread";
 import { MarkdownDoc } from "@/components/markdown-doc";
 import { PlanTask } from "@/components/plan-task";
-import { PlanChip, SourceBadge, StatusIcon, StepDone, statusColor, trackerName } from "@/components/task-bits";
+import { JidokaChips, PlanChip, SourceBadge, StatusIcon, StepDone, trackerName } from "@/components/task-bits";
 import { AsksBlock, PlanButtons, TicketAction, VetoLine } from "@/components/work-order-actions";
 import { mayWrite } from "@/lib/auth";
 import { listBoards } from "@/lib/boards";
@@ -21,7 +21,8 @@ import { getChat, listChats } from "@/lib/chats";
 import { getI18n } from "@/lib/i18n/server";
 import { sectionsOf } from "@/lib/markdown";
 import { href, readQuery, readTab, taskHref, type SearchParams, type Tab } from "@/lib/query";
-import { canPlan, rowAction, timeline } from "@/lib/task-view";
+import { STAGES } from "@/lib/stage";
+import { canPlan, rowAction } from "@/lib/task-view";
 import { askRole, getTask, planLabelText } from "@/lib/tasks";
 import { readLimits } from "@/lib/usage-limits";
 import { cn } from "@/lib/utils";
@@ -200,29 +201,37 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
             </div>
             {planLine}
           </div>
-          <ol className="flex min-w-0 items-start overflow-x-auto rounded-lg border px-4 py-3.5">
-            {timeline(task.status).map((step, i, steps) => (
-              <li key={step.status} className={cn("flex min-w-[88px] flex-col gap-1.5", i < steps.length - 1 ? "grow basis-0" : "w-24 shrink-0")}>
-                <span className="flex items-center">
-                  {step.state === "done" ? <StepDone /> : <StatusIcon status={step.status} mute={step.state === "todo"} />}
-                  {i < steps.length - 1 && <span className={cn("h-0.5 grow", step.state === "done" ? "bg-primary" : "bg-border")} />}
-                </span>
-                <span
-                  className={cn("text-[13px] leading-4", step.state === "done" ? "font-medium" : step.state === "current" ? "font-semibold" : "text-muted-foreground")}
-                  style={step.state === "current" && step.status !== "backlog" && step.status !== "todo" ? { color: statusColor(step.status) } : undefined}
-                >
-                  {t(`tasks.status.${step.status}`)}
-                </span>
-                <span className={cn("text-xs leading-4", step.state === "todo" ? "text-ring" : "text-muted-foreground", step.state === "current" && (task.need || stuck) && "font-medium text-[#B45309]")}>
-                  {step.state === "current"
-                    ? [fmt.ago(task.updatedAt), (task.need || stuck) && t("tasks.timeline.waits")].filter(Boolean).join(" · ")
-                    : step.status === "in_review" && step.state === "todo"
-                      ? t("tasks.statusHint.in_review")
-                      : null}
-                </span>
-              </li>
-            ))}
-          </ol>
+          {/* The ticket's column on its board, then the five stages of jidoka's own work on it. */}
+          <div className="flex min-w-0 flex-col gap-3 rounded-lg border px-4 py-3.5">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px] leading-4">
+              <span className="text-muted-foreground">{t("tasks.columns.board")}</span>
+              <span className="flex items-center gap-1.5 font-semibold">
+                <StatusIcon status={task.status} />
+                {task.column?.name ?? t(`tasks.status.${task.status}`)}
+              </span>
+              <span className="text-muted-foreground">·</span>
+              <span className="font-medium text-auto">{t("stage.label")}</span>
+              <JidokaChips jidoka={task.jidoka} text={t} />
+            </div>
+            <ol className="flex min-w-0 items-start overflow-x-auto">
+              {STAGES.map((stage, i, steps) => {
+                const at = task.jidoka?.end === "delivered" ? steps.length : task.jidoka?.stage ? steps.indexOf(task.jidoka.stage) : -1;
+                const state = i < at ? "done" : i === at ? "current" : "todo";
+                return (
+                  <li key={stage} className={cn("flex min-w-[96px] flex-col gap-1.5", i < steps.length - 1 ? "grow basis-0" : "w-24 shrink-0")}>
+                    <span className="flex items-center">
+                      {state === "done" ? <StepDone /> : <StatusIcon status="in_progress" mute={state === "todo"} />}
+                      {i < steps.length - 1 && <span className={cn("h-0.5 grow", state === "done" ? "bg-primary" : "bg-border")} />}
+                    </span>
+                    <span className={cn("text-[13px] leading-4", state === "done" ? "font-medium" : state === "current" ? "font-semibold text-auto" : "text-muted-foreground")}>{t(`stage.${stage}`)}</span>
+                    <span className={cn("text-xs leading-4 text-muted-foreground", state === "current" && (task.need || stuck) && "font-medium text-[#B45309]")}>
+                      {state === "current" ? [fmt.ago(task.updatedAt), (task.need || stuck) && t("tasks.timeline.waits")].filter(Boolean).join(" · ") : null}
+                    </span>
+                  </li>
+                );
+              })}
+            </ol>
+          </div>
           {stuck && (
             <section aria-labelledby="blocked" className="flex min-w-0 flex-col gap-1 border-l-2 border-destructive bg-destructive-muted/40 px-3.5 py-3 md:px-4">
               <h2 id="blocked" className="text-[13px] leading-4 font-semibold text-destructive">

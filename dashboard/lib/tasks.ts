@@ -13,6 +13,7 @@ import { projectTicket } from "./plan-link";
 import { boardToken, boardWorkspace, type Tracker } from "./secrets";
 import { createShortcut, ShortcutError, type ShortcutTask } from "./shortcut";
 import { readStates, stateByTicket, type State } from "./sources/states";
+import { jidokaOf, stageOf, type Jidoka } from "./stage";
 import { TASK_STATUSES, taskStatusOf, type TaskStatus, type TrackerState } from "./task-status";
 import { getWorkOrder, isTicket, listWorkOrders, needOf, recordLabel, type Need, type PlanLabel, type WorkOrderDetail } from "./work-orders";
 
@@ -32,7 +33,10 @@ export type Task = {
   id: string; // the tracker's identifier, else the state file's ticket
   title: string;
   url: string | null;
-  status: TaskStatus;
+  status: TaskStatus; // the type of its board's column; its own status only for a work order no tracker has
+  // The column of its board, as the tracker names it; `order` places it among the board's columns. Null: no ticket.
+  column: { name: string; type: TrackerState; order: number } | null;
+  jidoka: Jidoka | null; // the stage and marks of its work order (lib/stage.ts); null without a work order
   source: string | null; // a Source id; null for a work order the trackers did not return
   board: string | null;
   account: string | null; // the account of its work order's repo
@@ -53,6 +57,7 @@ export type TaskList = { tasks: Task[]; sources: Source[]; errors: { board: stri
 const DEFAULTS: TaskDeps = { createLinear, createShortcut, now: Date.now };
 const DONE_MS = 14 * 86_400_000; // a done task shows for 14 days (RF3)
 const TRACKERS: Tracker[] = ["linear", "shortcut"];
+const TYPE_ORDER: TrackerState[] = ["backlog", "todo", "started", "done"];
 
 // A ticket of either tracker: Linear's carries its team and project, Shortcut's its epic.
 type Ticket = {
@@ -61,6 +66,7 @@ type Ticket = {
   url: string;
   state: TrackerState;
   stateName: string | null;
+  position?: number;
   parent: string | null;
   priority?: number | null;
   updatedAt: Date | null;
@@ -154,6 +160,9 @@ export async function listTasks(deps: Partial<TaskDeps> = {}, filter: TaskFilter
         : ticket?.epic
           ? ref(ticket.epic)
           : null;
+    const waits = order?.waits ?? null;
+    // A done task needs nobody (AC7), and neither does an ended work order whose ticket is still open on the board.
+    const need: Need | null = order && status !== "done" && !(state && stageOf(state.status).end) ? (needOf(order) ?? (alarmed.has(key(id)) || alarmed.has(key(order.ticket)) ? { reason: "alarm" } : null)) : null;
     const plan = !order && ticket ? findPlan({ parent: ticket.parent, project: ticket.project, epic: ticket.epic }, files) : null;
     return [
       {
@@ -161,6 +170,8 @@ export async function listTasks(deps: Partial<TaskDeps> = {}, filter: TaskFilter
         title: ticket?.title ?? state?.title ?? id,
         url: ticket?.url ?? state?.url ?? null,
         status,
+        column: ticket?.stateName ? { name: ticket.stateName, type: ticket.state, order: TYPE_ORDER.indexOf(ticket.state) * 1e9 + (ticket.position ?? 0) } : null,
+        jidoka: state ? jidokaOf({ raw: state.status, hasPr: !!state.pr, paused: !!order?.paused, needs: need !== null, withoutPlan: waits?.reason === "project_without_plan" }) : null,
         source: feed?.id ?? null,
         board: feed?.board ?? (account && boardOf(account, boards)?.id) ?? null,
         account,
@@ -169,8 +180,8 @@ export async function listTasks(deps: Partial<TaskDeps> = {}, filter: TaskFilter
         paused: order?.paused ?? null,
         priority: ticket?.priority ?? null,
         // A done task needs nobody (AC7); a scheduler alarm on its ticket, when nothing else, needs the user.
-        need: order && status !== "done" ? (needOf(order) ?? (alarmed.has(key(id)) || alarmed.has(key(order.ticket)) ? { reason: "alarm" } : null)) : null,
-        waits: order?.waits ?? null,
+        need,
+        waits,
         second: state
           ? { kind: "work_order", raw: state.status, pr: prOf(state.pr), asks: state.asks.length, score: state.score }
           : { kind: "tracker", state: ticket!.stateName },

@@ -21,6 +21,7 @@ export type BoardView = {
   accounts: { name: string; weekFree: number | null }[]; // 100 - the week's used percent
   autoIntake: boolean;
   accountFailover: boolean;
+  moveBoard: boolean; // jidoka moves the board's tickets as it works
   maxParallel: number;
   onPrOpen: string | null;
   sources: SourceView[]; // linear, then shortcut
@@ -55,6 +56,7 @@ export async function getBoardSettings(
     }),
     autoIntake: b.autoIntake,
     accountFailover: b.accountFailover,
+    moveBoard: !!b.moveBoard,
     maxParallel: b.maxParallel,
     onPrOpen: b.onPrOpen,
     sources: await Promise.all(

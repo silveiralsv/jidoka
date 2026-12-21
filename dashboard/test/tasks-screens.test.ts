@@ -8,7 +8,8 @@
 //   calls workOrderHref (taskHref instead); app/work-orders/[ticket]/not-found.tsx is gone.
 // - The Tasks screen lists through listTasks with the query's filters. PLANO-SEM-PAI P3: one flat table (no groupTasks,
 //   no visibleGroups, no `tasks.needs.*` group count): planFilters, filterByPlan, missingPlans and byPriority give the
-//   plan chips, the notice and the order; each row shows displayStatus and the button of rowAction (TicketAction). Its
+//   plan chips, the notice and the order; each row shows its board column and JidokaChips (board lifecycle: the status
+//   is the board's column) and the button of rowAction (TicketAction). Its
 //   rows use secondLine, canPlan and needLink; the Status menu statusCounts, toggleStatus and toggleSource (links, no client
 //   state); the bar barAccount, with pickAccount on the server. It renders the selection of components/plan-many only
 //   for the owner, with task keys `task:<id>`, and the row date the way every list does (fmt.ago / relTime of
@@ -106,11 +107,11 @@ describe("RF1: /tasks replaces /work-orders", () => {
     expect(exists(rel)).toBe(true);
   });
 
-  it("/ redirects to /tasks", () => {
+  // Board lifecycle: `/` is the Overview page (lib/overview.ts over the task list), no longer a redirect to /tasks.
+  it("/ is the Overview page: it reads the task list and summarizes it, no redirect", () => {
     const file = parse("app/page.tsx");
-    const calls = callsOf(file, "redirect");
-    expect(calls.length).toBeGreaterThan(0);
-    expect(calls.some((c) => texts(c).includes("/tasks"))).toBe(true);
+    expect(callsOf(file, "redirect")).toHaveLength(0);
+    for (const fn of ["listTasks", "summarize", "donePerDay", "boardEvents"]) expect(callsOf(file, fn).length, fn).toBeGreaterThan(0);
     expect(texts(file).some((t) => t.includes("/work-orders"))).toBe(false);
   });
 
@@ -153,7 +154,6 @@ describe("B4: the Tasks screen", () => {
     "filterByPlan",
     "missingPlans",
     "byPriority",
-    "displayStatus",
     "rowAction",
     "secondLine",
     "canPlan",
@@ -262,10 +262,12 @@ describe("RF4: the sidebar lists boards", () => {
     return decl ? texts(decl) : [];
   };
 
-  it("Tasks is first in the nav and in the tab bar; no /work-orders", () => {
+  // Board lifecycle: the nav starts with the Overview page; Tasks follows. The tab bar still starts with Tasks.
+  it("Overview then Tasks in the nav, Tasks first in the tab bar; no /work-orders", () => {
+    expect(navOf("NAV").slice(0, 4)).toEqual(["/", "nav.overview", "/tasks", "nav.tasks"]);
     for (const list of ["NAV", "TABS"]) {
       const t = navOf(list);
-      expect(t.slice(0, 2), list).toEqual(["/tasks", "nav.tasks"]);
+      if (list === "TABS") expect(t.slice(0, 2), list).toEqual(["/tasks", "nav.tasks"]);
       expect(t.includes("/work-orders"), list).toBe(false);
     }
   });
@@ -291,9 +293,12 @@ describe("RF4: the sidebar lists boards", () => {
 // ---------- B6: the task page ----------
 
 describe("RF11: the task page (/tasks/[id])", () => {
-  it("reads the task with getTask (notFound for an unknown id), its timeline and its tab", () => {
+  // Board lifecycle: the timeline is the five jidoka stages (STAGES), next to the board column and JidokaChips.
+  it("reads the task with getTask (notFound for an unknown id), its stages and its tab", () => {
     const page = parse(TASK);
-    for (const name of ["getTask", "notFound", "timeline", "readTab"]) expect(callsOf(page, name).length, name).toBeGreaterThan(0);
+    for (const name of ["getTask", "notFound", "readTab"]) expect(callsOf(page, name).length, name).toBeGreaterThan(0);
+    expect(page.getText()).toContain("STAGES.map");
+    expect(page.getText()).toContain("<JidokaChips");
   });
 
   it("reuses the work order page's pieces: ChatThread, the chat client, MarkdownDoc, AsksBlock and PlanButtons", () => {

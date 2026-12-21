@@ -176,6 +176,7 @@ export async function saveBoardAction(input: {
   accounts?: string[];
   autoIntake?: boolean;
   accountFailover?: boolean;
+  moveBoard?: boolean;
   maxParallel?: number;
   onPrOpen?: string | null;
   orgs?: string[];
@@ -184,9 +185,9 @@ export async function saveBoardAction(input: {
   const h = Object.fromEntries(await headers());
   const i = fields(input);
   const id = str(i.id);
-  const { name, accounts, autoIntake, accountFailover, maxParallel, onPrOpen, orgs, home } = i; // saveBoard checks each one it gets
-  const result = await saveBoard({ id, name, accounts, autoIntake, accountFailover, maxParallel, onPrOpen, orgs, home, headers: h } as Parameters<typeof saveBoard>[0]);
-  const given = Object.keys({ name, accounts, autoIntake, accountFailover, maxParallel, onPrOpen, orgs, home }).filter((k) => i[k] !== undefined);
+  const { name, accounts, autoIntake, accountFailover, moveBoard, maxParallel, onPrOpen, orgs, home } = i; // saveBoard checks each one it gets
+  const result = await saveBoard({ id, name, accounts, autoIntake, accountFailover, moveBoard, maxParallel, onPrOpen, orgs, home, headers: h } as Parameters<typeof saveBoard>[0]);
+  const given = Object.keys({ name, accounts, autoIntake, accountFailover, moveBoard, maxParallel, onPrOpen, orgs, home }).filter((k) => i[k] !== undefined);
   logSend(h, { setting: "board", board: id, fields: given.join(",") }, result);
   return result;
 }

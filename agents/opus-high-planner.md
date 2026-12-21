@@ -67,6 +67,8 @@ Read `register-plan` (`skills/register-plan/SKILL.md`, next to
   `opus-medium-paper-designer` (step 2b) and `opus-xhigh-evidence-verifier`
   in `reproduce` mode (step 2, bugs). No other workers.
 - Never open tabs, never use `hc run`, never start a Lead or a Planner.
+- Never move the ticket's column on its board. The jidoka scheduler moves
+  it, and the board always wins.
 - You own the work order's state file until you set it `ready`. Keep `title`
   and `url`. Set `status` and `updated` at every phase change, and append a
   Log line `- <time> <what happened>`. Take every time from

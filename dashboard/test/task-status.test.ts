@@ -1,21 +1,28 @@
-// JIDOKA-TASKS B2 · lib/task-status.ts (pure, new): the task statuses and the one rule that gives a task its status
-// from the tracker's state and the raw `status:` of its state file (RF2, AC3, AC4, plan T3/T6).
+// JIDOKA-TASKS B2 · lib/task-status.ts (pure): the task statuses and the one rule that gives a task its status
+// (RF2, AC3, AC4, plan T3/T6).
 // - `TASK_STATUSES = ["backlog", "todo", "planning", "queued", "in_progress", "in_review", "done"]` (in that order),
-//   `TaskStatus`. QUEUED (plano-sem-pai): a work order with raw status `ready` is `queued`, a bucket of its own.
-// - `taskStatusOf({ tracker: "backlog" | "todo" | "started" | "done" | null, raw: string | null }): TaskStatus | null`.
-//   With a state file (raw not null) OUR status wins; null = the task is hidden (cancelled). Without a state file the
-//   tracker's state type decides. The raw value is read like lib/status.ts statusOf: the first word, in any case.
-// lib/status.ts and its seven statuses stay as they are (status.test.ts). The module is loaded per test, so each test
-// fails on its own until it exists.
+//   `TaskStatus`.
+// - `taskStatusOf({ tracker: "backlog" | "todo" | "started" | "done" | null, raw: string | null, name? }): TaskStatus | null`.
+//   Board lifecycle: the board always wins. When a tracker has the ticket (`tracker` not null) the status is the type of
+//   its column (a started column named review, QA, test, deploy or merge is in_review), whatever the work order says:
+//   the raw `status:` is then the jidoka stage (lib/stage.ts, stage.test.ts). The raw value decides only for a work
+//   order no tracker has (`tracker: null`): read like lib/status.ts statusOf (the first word, in any case), `ready` is
+//   queued and `cancelled` hides the task (null).
+// lib/status.ts and its seven statuses stay as they are (status.test.ts). The module is loaded per test.
 import { describe, expect, it } from "vitest";
 
 const taskStatus = () => import("../lib/task-status");
 
-type Tracker = "backlog" | "todo" | "started" | "done" | null;
-const TRACKERS: Tracker[] = ["backlog", "todo", "started", "done", null];
+type Tracker = "backlog" | "todo" | "started" | "done";
+const OF_TRACKER: [Tracker, string][] = [
+  ["backlog", "backlog"],
+  ["todo", "todo"],
+  ["started", "in_progress"],
+  ["done", "done"],
+];
 
-// AC4: every raw status the repository knows (the table of status.test.ts) and the task status it gives, whatever the
-// tracker says.
+// Every raw status the repository knows (the table of status.test.ts) and the task status it gives to a work order
+// that no tracker has.
 const OURS: [raw: string, expected: string][] = [
   ["planning", "planning"],
   ["designing", "planning"],
@@ -40,8 +47,9 @@ const OURS: [raw: string, expected: string][] = [
   ["closed", "done"],
 ];
 
-// The raw values that mean "not started yet": the tracker's backlog or todo when it says so, else todo.
+// The raw values that mean "not started yet".
 const NOT_STARTED = ["", "idle", "queued", "new", "todo"];
+const EVERY_RAW = [...OURS.map(([r]) => r), ...NOT_STARTED, "cancelled", "reviewing", "constructor", "__proto__", "Ready", "done (round 3)"];
 
 describe("AC4: the seven task statuses", () => {
   it("QUEUED: TASK_STATUSES are backlog, todo, planning, queued, in_progress, in_review, done, in that order", async () => {
@@ -49,80 +57,84 @@ describe("AC4: the seven task statuses", () => {
   });
 });
 
-describe("QUEUED: a ready work order is queued, the planning statuses stay planning", () => {
-  it("QUEUED: raw ready (any case, extra words) is queued with any tracker state", async () => {
+describe("board lifecycle: with a ticket in a tracker, the board's column is the status", () => {
+  for (const [tracker, expected] of OF_TRACKER)
+    it(`a ${tracker} column is ${expected}, whatever the work order's raw status (or none)`, async () => {
+      const { taskStatusOf } = await taskStatus();
+      for (const raw of [null, ...EVERY_RAW]) expect(taskStatusOf({ tracker, raw }), `raw ${raw}`).toBe(expected);
+    });
+
+  it("the tracker wins over a raw ready, done, running and cancelled", async () => {
     const { taskStatusOf } = await taskStatus();
-    for (const tracker of TRACKERS) for (const raw of ["ready", "Ready", "ready (after ACM-480)"]) expect(taskStatusOf({ tracker, raw }), `${raw} / ${tracker}`).toBe("queued");
+    expect(taskStatusOf({ tracker: "todo", raw: "ready" })).toBe("todo"); // not queued: the queue is a mark of the stage
+    expect(taskStatusOf({ tracker: "started", raw: "done" })).toBe("in_progress"); // the board has not closed it yet
+    expect(taskStatusOf({ tracker: "backlog", raw: "running" })).toBe("backlog");
+    expect(taskStatusOf({ tracker: "todo", raw: "cancelled" })).toBe("todo"); // no longer hidden: the board still has it
+    expect(taskStatusOf({ tracker: "done", raw: "planning" })).toBe("done");
   });
 
-  it("QUEUED: planning, designing, waiting_approval, approved, plan_ready, design_ready and on_hold stay planning", async () => {
+  it("a started column that waits for someone else (review, QA, test, deploy, merge) is in_review, with or without a work order", async () => {
     const { taskStatusOf } = await taskStatus();
-    for (const raw of ["planning", "designing", "waiting_approval", "approved", "plan_ready", "design_ready", "on_hold"]) expect(taskStatusOf({ tracker: "todo", raw }), raw).toBe("planning");
+    for (const name of ["In Review", "In QA", "Ready for Test", "Ready To Test", "Ready to Deploy", "Ready to Merge"])
+      for (const raw of [null, "implementing", "ready", "done"]) expect(taskStatusOf({ tracker: "started", raw, name }), `${name} / ${raw}`).toBe("in_review");
+    expect(taskStatusOf({ tracker: "started", raw: null, name: "In Progress" })).toBe("in_progress");
+    expect(taskStatusOf({ tracker: "started", raw: "pr_open", name: "In Progress" })).toBe("in_progress");
+    expect(taskStatusOf({ tracker: "started", raw: null, name: null })).toBe("in_progress");
+  });
+
+  it("only a started column is read by its name: a todo or done column named like a review keeps its type", async () => {
+    const { taskStatusOf } = await taskStatus();
+    expect(taskStatusOf({ tracker: "todo", raw: null, name: "Ready for Review" })).toBe("todo");
+    expect(taskStatusOf({ tracker: "backlog", raw: "pr_open", name: "To Review" })).toBe("backlog");
+    expect(taskStatusOf({ tracker: "done", raw: null, name: "Deployed" })).toBe("done");
   });
 });
 
-describe("AC4: with a state file, our status wins over the tracker's", () => {
+describe("AC4: a work order no tracker has (tracker null): its raw status decides", () => {
   for (const [raw, expected] of OURS)
-    it(`AC4: raw ${JSON.stringify(raw)} is ${expected} with any tracker state`, async () => {
-      const { taskStatusOf } = await taskStatus();
-      for (const tracker of TRACKERS) expect(taskStatusOf({ tracker, raw }), `tracker ${tracker}`).toBe(expected);
+    it(`AC4: raw ${JSON.stringify(raw)} is ${expected}`, async () => {
+      expect((await taskStatus()).taskStatusOf({ tracker: null, raw })).toBe(expected);
     });
 
-  it("AC4: an unknown raw value is a stage at work: in_progress, with any tracker state", async () => {
+  it("QUEUED: raw ready (any case, extra words) is queued", async () => {
     const { taskStatusOf } = await taskStatus();
-    for (const raw of ["reviewing", "constructor", "__proto__"])
-      for (const tracker of TRACKERS) expect(taskStatusOf({ tracker, raw }), `${raw} / ${tracker}`).toBe("in_progress");
+    for (const raw of ["ready", "Ready", "ready (after ACM-480)"]) expect(taskStatusOf({ tracker: null, raw }), raw).toBe("queued");
   });
 
-  it("AC4: cancelled hides the task (null), with any tracker state", async () => {
+  it("AC4: an unknown raw value is a stage at work: in_progress", async () => {
     const { taskStatusOf } = await taskStatus();
-    for (const tracker of TRACKERS) expect(taskStatusOf({ tracker, raw: "cancelled" }), `tracker ${tracker}`).toBeNull();
+    for (const raw of ["reviewing", "constructor", "__proto__"]) expect(taskStatusOf({ tracker: null, raw }), raw).toBe("in_progress");
+  });
+
+  it("AC4: cancelled hides the task (null)", async () => {
+    expect((await taskStatus()).taskStatusOf({ tracker: null, raw: "cancelled" })).toBeNull();
   });
 
   for (const raw of NOT_STARTED)
-    it(`AC4: raw ${JSON.stringify(raw)} takes the tracker's backlog or todo, else todo`, async () => {
-      const { taskStatusOf } = await taskStatus();
-      expect(taskStatusOf({ tracker: "backlog", raw })).toBe("backlog");
-      expect(taskStatusOf({ tracker: "todo", raw })).toBe("todo");
-      expect(taskStatusOf({ tracker: null, raw })).toBe("todo");
-      expect(taskStatusOf({ tracker: "started", raw })).toBe("todo");
+    it(`AC4: raw ${JSON.stringify(raw)} (not started yet) is todo`, async () => {
+      expect((await taskStatus()).taskStatusOf({ tracker: null, raw })).toBe("todo");
     });
 
   it("AC4: only the first word counts, in any case (as lib/status.ts reads it)", async () => {
     const { taskStatusOf } = await taskStatus();
-    expect(taskStatusOf({ tracker: "todo", raw: "done (round 3)" })).toBe("done");
-    expect(taskStatusOf({ tracker: "todo", raw: "PR_OPEN" })).toBe("in_review");
-    expect(taskStatusOf({ tracker: "todo", raw: "Cancelled" })).toBeNull();
-    expect(taskStatusOf({ tracker: "backlog", raw: "  Queued " })).toBe("backlog");
+    expect(taskStatusOf({ tracker: null, raw: "done (round 3)" })).toBe("done");
+    expect(taskStatusOf({ tracker: null, raw: "PR_OPEN" })).toBe("in_review");
+    expect(taskStatusOf({ tracker: null, raw: "Cancelled" })).toBeNull();
+    expect(taskStatusOf({ tracker: null, raw: "  Queued " })).toBe("todo");
+  });
+
+  it("no tracker and no work order: null", async () => {
+    expect((await taskStatus()).taskStatusOf({ tracker: null, raw: null })).toBeNull();
   });
 });
 
-describe("AC3: without a state file, the tracker's state type decides", () => {
-  it("AC3: backlog -> backlog, todo -> todo, started -> in_progress, done -> done", async () => {
-    const { taskStatusOf } = await taskStatus();
-    expect(taskStatusOf({ tracker: "backlog", raw: null })).toBe("backlog");
-    expect(taskStatusOf({ tracker: "todo", raw: null })).toBe("todo");
-    expect(taskStatusOf({ tracker: "started", raw: null })).toBe("in_progress");
-    expect(taskStatusOf({ tracker: "done", raw: null })).toBe("done");
-  });
-
+describe("AC3: every answer is a task status", () => {
   it("AC3: every answer is one of the task statuses or null", async () => {
     const { TASK_STATUSES, taskStatusOf } = await taskStatus();
-    const raws = [null, ...OURS.map(([r]) => r), ...NOT_STARTED, "cancelled", "reviewing"];
-    for (const tracker of TRACKERS)
-      for (const raw of raws) {
+    for (const tracker of [...OF_TRACKER.map(([t]) => t), null])
+      for (const raw of [null, ...EVERY_RAW]) {
         const s = taskStatusOf({ tracker, raw });
         if (s !== null) expect(TASK_STATUSES as readonly string[], `${tracker} / ${raw}`).toContain(s);
       }
-  });
-});
-
-describe("a started tracker state that waits for someone else", () => {
-  it("is in review by its name, only without a state file", async () => {
-    const { taskStatusOf } = await import("../lib/task-status");
-    for (const name of ["In Review", "In QA", "Ready for Test", "Ready to Deploy"]) expect(taskStatusOf({ tracker: "started", raw: null, name })).toBe("in_review");
-    expect(taskStatusOf({ tracker: "started", raw: null, name: "In Progress" })).toBe("in_progress");
-    expect(taskStatusOf({ tracker: "todo", raw: null, name: "Ready for Review" })).toBe("todo");
-    expect(taskStatusOf({ tracker: "started", raw: "implementing", name: "In Review" })).toBe("in_progress");
   });
 });

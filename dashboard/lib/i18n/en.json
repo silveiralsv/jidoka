@@ -27,7 +27,8 @@
     },
     "tailnet": "Tailnet only · {name}",
     "noTailnet": "Tailscale is not running",
-    "log": "Log"
+    "log": "Log",
+    "overview": "Overview"
   },
   "boards": {
     "title": "Boards",
@@ -88,7 +89,8 @@
       "ticket": "Ticket",
       "title": "Title",
       "plan": "Plan",
-      "status": "Status"
+      "status": "Status",
+      "jidoka": "Jidoka"
     },
     "needs": {
       "one": "1 needs you",
@@ -212,6 +214,9 @@
         "one": "1 was not changed",
         "other": "{n} were not changed"
       }
+    },
+    "group": {
+      "count": "{n}"
     }
   },
   "workOrders": {
@@ -627,6 +632,12 @@
         "on": "On. The session continues on the board's next account that has limit left, with its whole conversation. One switch per session. At the 5-hour limit it does not switch: it waits and continues by itself.",
         "off": "Off. The session waits and continues by itself when the limit resets."
       },
+      "moveBoard": {
+        "label": "Jidoka moves the board",
+        "hint": "The ticket's column follows the work.",
+        "on": "On. When the work starts, the ticket goes to the in-progress column; when the PR opens, to the review column; when it merges, to the next column. Forward only: if you move the ticket, jidoka obeys.",
+        "off": "Off. Jidoka only reads the board: a ticket that is closed or reassigned still ends the work."
+      },
       "maxParallel": {
         "label": "Chats in parallel",
         "hint": "How many tasks of this board run at the same time."
@@ -944,5 +955,68 @@
       "error": "Error",
       "scheduler": "Scheduler"
     }
+  },
+  "stage": {
+    "plan": "plan",
+    "review": "evaluate",
+    "execute": "execute",
+    "pr": "follow PR",
+    "merge": "merge",
+    "delivered": "delivered",
+    "closed": "closed",
+    "none": "no jidoka",
+    "label": "jidoka"
+  },
+  "mark": {
+    "queued": "queued",
+    "paused": "paused",
+    "needs_you": "needs you",
+    "waits_other": "waits for someone else",
+    "project_without_plan": "project without plan"
+  },
+  "overview": {
+    "title": "Overview",
+    "subtitle": "every board · no model",
+    "synced": "boards synced {ago}",
+    "kpi": {
+      "working": "Jidoka working now",
+      "workingSub": "of {max} places · {waiting} queued",
+      "needs": "Needs you",
+      "needsSub": "plans to evaluate, questions and alarms",
+      "done": "Done on the board · 7 days",
+      "doneSub": "{n} in the 7 days before",
+      "moveErrors": "Failed board moves",
+      "moveErrorsSub": "jidoka tries again on every pass"
+    },
+    "boards": {
+      "title": "What each board is doing",
+      "hint": "bar = your open tickets by board column · line below = jidoka stage",
+      "open": "{n} open",
+      "places": "{used} of {max} places · {waiting} queued",
+      "without": "{n} without jidoka",
+      "delivered": "delivered, the board goes on",
+      "empty": "No open ticket.",
+      "moves": {
+        "on": "jidoka moves the board",
+        "off": "jidoka only reads the board"
+      }
+    },
+    "done": {
+      "title": "Done on the board per day",
+      "hint": "{days} days · by board"
+    },
+    "events": {
+      "title": "What jidoka moved on the board today",
+      "hint": "and what the board changed in jidoka",
+      "empty": "Nothing today.",
+      "move": "jidoka moved: {text}",
+      "close": {
+        "done": "the board went to Done: work ended",
+        "canceled": "the board closed the ticket: work ended",
+        "reassigned": "the ticket left you: work ended"
+      },
+      "pause": "the board moved the ticket back: work paused"
+    },
+    "noBoards": "No board yet. Create one in Settings."
   }
 }

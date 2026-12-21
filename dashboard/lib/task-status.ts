@@ -1,7 +1,7 @@
-// The seven statuses of a task, in board order, and the one rule that gives a task its status (RF2, plan T3/T6). With a
-// state file our raw `status:` wins, through statusOf() (lib/status.ts, the one translation of the raw values): a work
-// order not started yet takes the tracker's backlog or todo, else todo; a ready one waits in the queue (queued);
-// cancelled hides the task (null). Without a state file, the tracker's state type decides. Pure.
+// The statuses of a task and the one rule that gives a task its status: the type of its board's column (backlog, todo,
+// in progress, in review, done). The board always wins: a work order's raw `status:` is the jidoka stage (lib/stage.ts)
+// and gives the status only for a work order that no tracker has a ticket for (planning and queued exist for those).
+// Pure.
 import { statusOf, type Status } from "./status";
 
 export const TASK_STATUSES = ["backlog", "todo", "planning", "queued", "in_progress", "in_review", "done"] as const;
@@ -24,14 +24,17 @@ const OF_STATUS: Record<Status, TaskStatus | "tracker"> = {
 const WAITS = /review|\bqa\b|test|deploy|merge/i;
 
 export function taskStatusOf({ tracker, raw, name }: { tracker: TrackerState | null; raw: string | null; name?: string | null }): TaskStatus | null {
-  if (raw === null) return tracker === "started" && name && WAITS.test(name) ? "in_review" : tracker && OF_TRACKER[tracker];
-  // statusOf counts cancelled as done; a task hides it, and puts a ready one in the queue. The same reading: the first
-  // word, in any case.
+  // The board's column decides whenever the tracker has the ticket: what the work order says is the jidoka stage
+  // (lib/stage.ts), never the status.
+  if (tracker !== null) return tracker === "started" && name && WAITS.test(name) ? "in_review" : OF_TRACKER[tracker];
+  if (raw === null) return null;
+  // A work order with no ticket in a tracker: its own status. statusOf counts cancelled as done; a task hides it, and
+  // puts a ready one in the queue. The same reading: the first word, in any case.
   const word = raw.trim().split(/\s+/)[0].toLowerCase();
   if (word === "cancelled") return null;
   if (word === "ready") return "queued";
   const s = OF_STATUS[statusOf(raw)];
-  return s !== "tracker" ? s : tracker === "backlog" || tracker === "todo" ? tracker : "todo";
+  return s !== "tracker" ? s : "todo";
 }
 
 // What the Status column of a task says: paused wins; a ready work order is in the queue, or waits for its project's

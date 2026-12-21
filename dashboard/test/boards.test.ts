@@ -325,6 +325,104 @@ describe("createBoard", () => {
     });
 });
 
+// ---------- board lifecycle: moveBoard and columns ----------
+
+describe("board lifecycle: boardsFrom reads moveBoard and columns", () => {
+  const from = async (entry: Record<string, unknown>) => (await boards()).boardsFrom({ boards: { acme: { name: "Acme", ...entry } } })[0] as Record<string, unknown>;
+
+  it("moveBoard: an ISO time is the time jidoka started to move the board", async () => {
+    expect((await from({ moveBoard: "2026-12-05T09:00:00.000Z" })).moveBoard).toEqual(new Date("2026-12-05T09:00:00.000Z"));
+  });
+
+  for (const bad of [false, true, null, 0, 1765000000000, "", "yes", "not a date", {}])
+    it(`moveBoard ${JSON.stringify(bad)} is off: the board has no moveBoard`, async () => {
+      expect("moveBoard" in (await from({ moveBoard: bad }))).toBe(false);
+    });
+
+  it("a board without moveBoard and columns has neither key", async () => {
+    const b = await from({});
+    expect("moveBoard" in b).toBe(false);
+    expect("columns" in b).toBe(false);
+  });
+
+  it("columns: per team, the names of start, review and merged", async () => {
+    const columns = { ACM: { start: "Doing", review: "Code Review", merged: "Ready to Deploy" }, "500000000": { merged: "Completed" } };
+    expect((await from({ columns })).columns).toEqual(columns);
+  });
+
+  it("columns: a step that is not a string, another key and a team that is not an object are ignored", async () => {
+    const columns = { ACM: { start: "Doing", review: 3, merged: null, done: "Done" }, OPS: "In Progress", BET: ["Doing"], GAM: {} };
+    expect((await from({ columns })).columns).toEqual({ ACM: { start: "Doing" }, GAM: {} });
+  });
+
+  for (const bad of ["In Progress", 3, null])
+    it(`columns ${JSON.stringify(bad)} is ignored`, async () => {
+      expect("columns" in (await from({ columns: bad }))).toBe(false);
+    });
+});
+
+describe("board lifecycle: saveBoard moveBoard", () => {
+  const save = async (i: Record<string, unknown>) => (await boards()).saveBoard({ id: "beta", headers: LOCAL, ...i } as never);
+  const T1 = new Date("2026-12-10T12:00:00.000Z");
+
+  it("on: writes the current time as an ISO string, and listBoards reads it back", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: T1 });
+    try {
+      expect(await save({ moveBoard: true })).toEqual({ ok: true });
+      expect(saved().boards.beta).toEqual({ ...BETA_ENTRY(), moveBoard: "2026-12-10T12:00:00.000Z" });
+      expect(saved().boards.acme).toEqual(INITIAL().boards.acme);
+      expect((await (await boards()).listBoards()).find((b) => b.id === "beta")?.moveBoard).toEqual(T1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("on when it is already on: the time it was turned on stays", async () => {
+    writeSettings({ ...INITIAL(), boards: { ...INITIAL().boards, beta: { ...BETA_ENTRY(), moveBoard: "2026-12-05T09:00:00.000Z" } } });
+    vi.useFakeTimers({ toFake: ["Date"], now: T1 });
+    try {
+      expect(await save({ moveBoard: true })).toEqual({ ok: true });
+      expect(saved().boards.beta.moveBoard).toBe("2026-12-05T09:00:00.000Z");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("off: writes false, and the board has no moveBoard; on again starts from the new time", async () => {
+    writeSettings({ ...INITIAL(), boards: { ...INITIAL().boards, beta: { ...BETA_ENTRY(), moveBoard: "2026-12-05T09:00:00.000Z" } } });
+    expect(await save({ moveBoard: false })).toEqual({ ok: true });
+    expect(saved().boards.beta.moveBoard).toBe(false);
+    expect("moveBoard" in (await (await boards()).listBoards()).find((b) => b.id === "beta")!).toBe(false);
+
+    vi.useFakeTimers({ toFake: ["Date"], now: T1 });
+    try {
+      expect(await save({ moveBoard: true })).toEqual({ ok: true });
+      expect(saved().boards.beta.moveBoard).toBe("2026-12-10T12:00:00.000Z");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("another field saved leaves moveBoard as it is", async () => {
+    writeSettings({ ...INITIAL(), boards: { ...INITIAL().boards, beta: { ...BETA_ENTRY(), moveBoard: "2026-12-05T09:00:00.000Z", columns: { BET: { merged: "Done" } } } } });
+    expect(await save({ maxParallel: 5 })).toEqual({ ok: true });
+    expect(saved().boards.beta).toMatchObject({ maxParallel: 5, moveBoard: "2026-12-05T09:00:00.000Z", columns: { BET: { merged: "Done" } } });
+  });
+
+  for (const bad of ["yes", 1, null, "2026-12-05T09:00:00.000Z"])
+    it(`moveBoard ${JSON.stringify(bad)}: bad_input, nothing written`, async () => {
+      const same = unchanged();
+      expect(await save({ moveBoard: bad })).toEqual({ error: "bad_input" });
+      same();
+    });
+
+  it("forbidden for someone who is not the owner, nothing written", async () => {
+    const same = unchanged();
+    expect(await save({ moveBoard: true, headers: NON_OWNERS[0][1] })).toEqual({ error: "forbidden" });
+    same();
+  });
+});
+
 // ---------- saveBoard ----------
 
 describe("saveBoard", () => {

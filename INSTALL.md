@@ -50,6 +50,7 @@ Never link or replace the whole account folder.
 <CLAUDE_HOME>/skills/orchestrated-development  -> <checkout>/skills/orchestrated-development
 <CLAUDE_HOME>/skills/auto-intake               -> <checkout>/skills/auto-intake
 <CLAUDE_HOME>/skills/register-plan             -> <checkout>/skills/register-plan
+<CLAUDE_HOME>/skills/jidoka                    -> <checkout>/skills/jidoka
 <CLAUDE_HOME>/skills/ste-explain               -> <checkout>/skills/ste-explain
 <CLAUDE_HOME>/agents/opus-high-planner.md            -> <checkout>/agents/opus-high-planner.md
 <CLAUDE_HOME>/agents/opus-medium-paper-designer.md   -> <checkout>/agents/opus-medium-paper-designer.md
@@ -64,6 +65,7 @@ For example:
 ```sh
 mkdir -p ~/.claude-acme/skills ~/.claude-acme/agents
 ln -s /Users/dev/jidoka/skills/orchestrated-development ~/.claude-acme/skills/orchestrated-development
+ln -s /Users/dev/jidoka/skills/jidoka ~/.claude-acme/skills/jidoka
 ln -s /Users/dev/jidoka/agents/opus-high-planner.md ~/.claude-acme/agents/opus-high-planner.md
 ```
 
@@ -72,6 +74,20 @@ agents.
 
 A model outside Claude Code needs no link: to register a project's plan,
 it reads `skills/register-plan/SKILL.md` from the checkout.
+
+The `jidoka` skill finds the checkout from its own link: the `pnpm jidoka`
+CLI runs in `<checkout>/dashboard`. Link `skills/jidoka` at least in
+`~/.claude`:
+
+```sh
+cd "$(dirname "$(readlink ~/.claude/skills/jidoka)")/../dashboard"
+pnpm --silent jidoka status
+```
+
+The board is the status. The status of a ticket is its column on the
+tracker board, and jidoka shows the stage of its work order beside it. The
+board always wins: a ticket that the board finished, canceled, or gave to
+another person ends its work order.
 
 ## 4. Environment variables
 
@@ -196,8 +212,11 @@ Linear, then saves it in `~/.config/jidoka/secrets.json` (or
 never in `settings.json`, in the repository, or in a log. The screen shows
 only its last 4 characters.
 
-A read-only key is enough: jidoka only reads the notifications, the Todo
-tickets, and the ticket or project behind a pasted link.
+A read-only key is enough while "Jidoka moves the board" is off: jidoka
+only reads the notifications, the tickets of the board with their columns,
+and the ticket or project behind a pasted link. With the switch on for a
+board, its key must also have write access: the scheduler moves each ticket
+to the column of its stage.
 
 Each session of that client gets the token as `LINEAR_API_KEY` when it
 starts. The session reads it with `bin/jidoka-secret.mjs`, so the token is
@@ -205,12 +224,13 @@ never on a command line.
 
 ## Upgrading from v2
 
-1. Stop every CTO session on this Mac first: close each `/jidoka` tab
-   (`hc ls` shows them with the label `role=cto`). Never run the scheduler
+1. Stop every CTO session on this Mac first: close each tab of the old
+   `/jidoka` coordinator (`hc ls` shows them with the label `role=cto`). Never run the scheduler
    next to a CTO session: both would start Leads.
-2. Remove the old links that point into this checkout:
-   `<CLAUDE_HOME>/skills/jidoka`, and `~/.config/herdr-app/mods/cto-board`.
-   Their targets are gone.
+2. Remove the old link `~/.config/herdr-app/mods/cto-board`: its target is
+   gone. The old link `<CLAUDE_HOME>/skills/jidoka` now points to a new
+   skill with the same name, which reads and operates the line and starts
+   no Lead. Keep it, or make it again in step 3.
 3. Update the checkout, link `opus-high-planner.md` (step 3), and do steps 5
    to 8.
 4. The state files need no migration. The format did not change. Old files
