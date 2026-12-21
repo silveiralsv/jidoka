@@ -17,6 +17,7 @@ import { boardHref, href, readQuery } from "@/lib/query";
 import { cn } from "@/lib/utils";
 
 const NAV = [
+  ["/", "nav.overview"],
   ["/tasks", "nav.tasks"],
   ["/chats", "nav.chats"],
   ["/notifications", "nav.notifications"],

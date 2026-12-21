@@ -128,9 +128,17 @@ describe("AC27: no CTO path in the dashboard, the scheduler, the skills, the age
     expect(show(lineHits([...files("skills"), ...files("agents")], sends))).toEqual([]);
   });
 
+  // A new skill named jidoka (it reads and operates the line through the `pnpm jidoka` CLI) may exist: it must not be
+  // the old coordinator skill, which carried the worktree sweep and opened and drove Lead sessions.
   it("AC27: the CTO skill and the Herdr board mod are gone", () => {
-    expect(existsSync(join(REPO, "skills/jidoka/SKILL.md"))).toBe(false);
-    expect(existsSync(join(REPO, "skills/jidoka"))).toBe(false);
+    expect(existsSync(join(REPO, "skills/jidoka/worktree-sweep.sh"))).toBe(false);
+    const skill = join(REPO, "skills/jidoka/SKILL.md");
+    if (existsSync(skill)) {
+      const text = readFileSync(skill, "utf8");
+      expect(text).not.toMatch(CTO_WORD);
+      expect(text).not.toMatch(/\bhc send\b|worktree-sweep/);
+      expect(text).toMatch(/pnpm jidoka/);
+    }
     expect(existsSync(join(REPO, "herdr"))).toBe(false);
   });
 });
@@ -239,6 +247,16 @@ const AC33_ALLOW: Allow[] = [
   { file: "dashboard/lib/plan-migrate.ts", line: /./, reason: "the plans migration: a parent done or cancelled is closed, an on_hold work order becomes ready and paused" },
   { file: "dashboard/runner/migrate-plans.ts", line: /^closed$/, reason: "prints the migration report's count of closed plan records; a field of the report, not a status" },
   { file: "dashboard/runner/apply.ts", line: /./, reason: "the scheduler writes the raw status back (ready after a failed start) and skips a work order that left ready" },
+  // Board lifecycle: the stage of a work order is read from its raw status; the board step closes a work order.
+  { file: "dashboard/lib/stage.ts", line: /./, reason: "the one stage translation: stageOf() maps every raw value to the jidoka stage, end and marks of a work order" },
+  { file: "dashboard/runner/board.ts", line: /^cancelled$/, reason: "the board step writes the raw status cancelled when the board closed the ticket or gave it to another person" },
+  { file: "dashboard/runner/board.ts", line: /^failed$/, reason: "the boards whose tracker failed to answer in this pass (a local set), not a work-order status" },
+  { file: "dashboard/lib/overview.ts", line: /^(queued|closed)$/, reason: "counts work orders by their jidoka marks and end (lib/stage.ts: the mark queued, the end closed), never by a raw status" },
+  { file: "dashboard/runner/jidoka.ts", line: /^(queued|cancelled|ready)$/, reason: "the CLI prints the jidoka mark queued, and writes the raw status as the dashboard's buttons do: cancelled for close, ready for requeue" },
+  { file: "dashboard/lib/i18n/en.json", key: "stage.closed", reason: "a mark or an end of the jidoka vocabulary (lib/stage.ts: the mark queued, the end closed), not a raw status value" },
+  { file: "dashboard/lib/i18n/en.json", key: "mark.queued", reason: "a mark or an end of the jidoka vocabulary (lib/stage.ts: the mark queued, the end closed), not a raw status value" },
+  { file: "dashboard/lib/i18n/pt-BR.json", key: "stage.closed", reason: "a mark or an end of the jidoka vocabulary (lib/stage.ts: the mark queued, the end closed), not a raw status value" },
+  { file: "dashboard/lib/i18n/pt-BR.json", key: "mark.queued", reason: "a mark or an end of the jidoka vocabulary (lib/stage.ts: the mark queued, the end closed), not a raw status value" },
   // Not a status: the same word in another sense.
   { file: "dashboard/lib/herdr.ts", line: /^\/Command failed:/, reason: "the error text of a failed `hc run` (the regex strips the command line from it), not a status" },
   { file: "dashboard/lib/plan-many.ts", line: /./, reason: "a step of the Notificações batch plan (a row that failed, a row waiting its turn), not a work-order status" },

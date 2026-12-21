@@ -29,8 +29,10 @@ import { execRun, runFor, type Run } from "../lib/sources/run";
 import { readStates } from "../lib/sources/states";
 import { stamp, updateState } from "../lib/state-write";
 import { fiveHourUsedOf, readLimits, sessionOfTerminal, weekUsedOf } from "../lib/usage-limits";
+import { listTasks } from "../lib/tasks";
 import { recordAlarms } from "./alarms";
 import { apply, type ApplyCtx } from "./apply";
+import { boardPass, type Tracker } from "./board";
 import { decide, type Action, type Input, type Waiting } from "./decide";
 import { failover, readTerminals, stoppedLeads } from "./failover";
 import { readPriorities } from "./priorities";
@@ -250,15 +252,33 @@ async function main(args: string[]) {
     const terms = await readTerminals(base.run).catch((e) => void (termsError = firstLine(e)));
     const stopped = terms ? stoppedLeads(terms, await listBoards(), await readLimits(), base.now) : undefined;
     const ctx = { ...base, priority, stopped };
+    // The board first (runner/board.ts): a ticket the board closed ends its work order before this pass could start it.
+    const board = await boardPass({
+      workflows: root,
+      now: base.now,
+      dryRun,
+      readStates,
+      listBoards,
+      listTasks: () => listTasks(),
+      tracker: async (id, ticket): Promise<Tracker | null> => {
+        const kind = /^sc-\d+$/i.test(ticket) ? "shortcut" : "linear";
+        const token = await boardToken(id, kind);
+        return token ? (kind === "linear" ? createLinear({ token }) : createShortcut({ token })) : null;
+      },
+      updateState,
+      log: dryRun ? undefined : log,
+    }).catch((e) => ({ actions: [], errors: [`board: ${firstLine(e)}`] }));
     const out = await runOnce(ctx);
     if (dryRun) {
+      for (const action of board.actions) console.log(JSON.stringify({ action }));
+      for (const error of board.errors) console.log(JSON.stringify({ error }));
       for (const action of out.actions) console.log(JSON.stringify({ action }));
       for (const waiting of out.waiting) console.log(JSON.stringify({ waiting }));
       for (const error of out.errors) console.log(JSON.stringify({ error }));
       return out;
     }
     // This pass's error lines, for the alarms: the sessions and the actions (runOnce's), then failover's.
-    const errors = [...out.errors];
+    const errors = [...board.errors, ...out.errors];
     const logError = (line: string) => {
       if (line.startsWith("error ")) errors.push(line.slice("error ".length));
       log(line);

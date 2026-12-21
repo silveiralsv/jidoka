@@ -27,7 +27,8 @@
     },
     "tailnet": "Só tailnet · {name}",
     "noTailnet": "Tailscale não está rodando",
-    "log": "Log"
+    "log": "Log",
+    "overview": "Visão geral"
   },
   "boards": {
     "title": "Boards",
@@ -88,7 +89,8 @@
       "ticket": "Ticket",
       "title": "Título",
       "plan": "Plano",
-      "status": "Status"
+      "status": "Status",
+      "jidoka": "Jidoka"
     },
     "needs": {
       "one": "1 precisa de você",
@@ -212,6 +214,9 @@
         "one": "1 não mudou",
         "other": "{n} não mudaram"
       }
+    },
+    "group": {
+      "count": "{n}"
     }
   },
   "workOrders": {
@@ -627,6 +632,12 @@
         "on": "Ligado. A sessão continua na próxima conta do board que tem limite livre, com a conversa inteira. Uma troca por sessão. No limite de 5 horas ela não troca: espera e continua sozinha.",
         "off": "Desligado. A sessão espera e continua sozinha quando o limite zera."
       },
+      "moveBoard": {
+        "label": "Jidoka move o board",
+        "hint": "A coluna do ticket acompanha o trabalho.",
+        "on": "Ligado. Ao começar a executar, o ticket vai para a coluna de andamento; ao abrir o PR, para a de review; ao mergear, para a coluna seguinte. Só para frente: se você mover o ticket, o jidoka obedece.",
+        "off": "Desligado. O jidoka só lê o board: um ticket fechado ou reatribuído ainda encerra o trabalho."
+      },
       "maxParallel": {
         "label": "Chats em paralelo",
         "hint": "Quantas tasks deste board rodam ao mesmo tempo."
@@ -944,5 +955,68 @@
       "error": "Erro",
       "scheduler": "Scheduler"
     }
+  },
+  "stage": {
+    "plan": "planejar",
+    "review": "avaliar",
+    "execute": "executar",
+    "pr": "acompanhar PR",
+    "merge": "mergear",
+    "delivered": "entregue",
+    "closed": "encerrado",
+    "none": "sem jidoka",
+    "label": "jidoka"
+  },
+  "mark": {
+    "queued": "na fila",
+    "paused": "pausado",
+    "needs_you": "precisa de você",
+    "waits_other": "espera outra pessoa",
+    "project_without_plan": "projeto sem plano"
+  },
+  "overview": {
+    "title": "Visão geral",
+    "subtitle": "todos os boards · sem modelo",
+    "synced": "boards sincronizados {ago}",
+    "kpi": {
+      "working": "Jidoka trabalhando agora",
+      "workingSub": "de {max} vagas · {waiting} na fila",
+      "needs": "Precisa de você",
+      "needsSub": "planos para avaliar, perguntas e alarmes",
+      "done": "Done no board · 7 dias",
+      "doneSub": "{n} nos 7 dias antes",
+      "moveErrors": "Falhas ao mover no board",
+      "moveErrorsSub": "o jidoka tenta de novo a cada passada"
+    },
+    "boards": {
+      "title": "O que cada board está fazendo",
+      "hint": "barra = seus tickets abertos por coluna do board · linha de baixo = etapa do jidoka",
+      "open": "{n} abertos",
+      "places": "{used} de {max} vagas · {waiting} na fila",
+      "without": "{n} sem jidoka",
+      "delivered": "entregue, o board segue",
+      "empty": "Nenhum ticket aberto.",
+      "moves": {
+        "on": "jidoka move o board",
+        "off": "jidoka só lê o board"
+      }
+    },
+    "done": {
+      "title": "Done no board por dia",
+      "hint": "{days} dias · por board"
+    },
+    "events": {
+      "title": "O que o jidoka moveu no board hoje",
+      "hint": "e o que o board mudou no jidoka",
+      "empty": "Nada hoje.",
+      "move": "jidoka moveu: {text}",
+      "close": {
+        "done": "o board foi para Done: trabalho encerrado",
+        "canceled": "o board fechou o ticket: trabalho encerrado",
+        "reassigned": "o ticket saiu de você: trabalho encerrado"
+      },
+      "pause": "o board voltou o ticket: trabalho pausado"
+    },
+    "noBoards": "Nenhum board ainda. Crie um em Configurações."
   }
 }

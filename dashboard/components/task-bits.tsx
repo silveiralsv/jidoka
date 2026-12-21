@@ -1,6 +1,7 @@
 // The small marks of a task, as the trackers draw them: the status icon (dashed Backlog, empty Todo, a quarter of
 // Planning and of Queued, half of In progress, three quarters of In review, a checked Done) and the source badge (L
 // filled for Linear, S outlined for Shortcut).
+import type { Jidoka } from "@/lib/stage";
 import type { TaskStatus } from "@/lib/task-status";
 import { cn } from "@/lib/utils";
 
@@ -90,6 +91,23 @@ export function PriorityIcon({ priority }: { priority: number | null }) {
         <rect key={i} x={2 + i * 4} y={9 - i * 3} width="2.5" height={3 + i * 3} rx="0.75" fill={i < dark ? "#404040" : "#D4D4D4"} />
       ))}
     </svg>
+  );
+}
+
+// What jidoka does with a task (lib/stage.ts), as chips: its stage in blue, then its marks ("needs you" in amber). A
+// task with no work order, or with an ended one, is one muted word. `text`: the i18n words of the stage and the marks.
+export function JidokaChips({ jidoka, text }: { jidoka: Jidoka | null; text: (key: string) => string }) {
+  if (!jidoka || (jidoka.stage === null && jidoka.end === null && jidoka.marks.length === 0)) return <span className="truncate text-xs leading-[22px] text-ring">{text("stage.none")}</span>;
+  if (jidoka.end) return <span className="truncate text-xs leading-[22px] text-muted-foreground">{text(`stage.${jidoka.end}`)}</span>;
+  return (
+    <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+      {jidoka.stage && <span className="h-[22px] shrink-0 rounded-full border border-auto px-2.5 text-xs leading-5 whitespace-nowrap text-auto">{text(`stage.${jidoka.stage}`)}</span>}
+      {jidoka.marks.map((m) => (
+        <span key={m} className={cn("h-[22px] shrink-0 rounded-full px-2.5 text-xs leading-[22px] whitespace-nowrap", m === "needs_you" || m === "project_without_plan" ? "bg-warning/15 text-[#B45309]" : "bg-muted text-neutral-700")}>
+          {text(`mark.${m}`)}
+        </span>
+      ))}
+    </span>
   );
 }
 

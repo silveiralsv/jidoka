@@ -9,6 +9,7 @@
     "lint": "eslint",
     "test": "vitest run",
     "runner": "tsx runner/main.ts",
+    "jidoka": "tsx runner/jidoka.ts",
     "migrate-plans": "tsx runner/migrate-plans.ts"
   },
   "dependencies": {

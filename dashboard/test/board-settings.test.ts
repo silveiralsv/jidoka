@@ -148,6 +148,7 @@ describe("RF6 / RF7: getBoardSettings", () => {
         ],
         autoIntake: true,
         accountFailover: true,
+        moveBoard: false, // board lifecycle: off until settings.json has `moveBoard`
         maxParallel: 4,
         onPrOpen: "pr-babysit",
         sources: [
@@ -166,6 +167,7 @@ describe("RF6 / RF7: getBoardSettings", () => {
         accounts: [{ name: "claude-beta", weekFree: null }],
         autoIntake: false,
         accountFailover: true,
+        moveBoard: false,
         maxParallel: 3,
         onPrOpen: null,
         sources: [

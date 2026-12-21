@@ -24,6 +24,7 @@ import {
 } from "./client-settings";
 import { canSend } from "./auth";
 import { removeBoardToken, type Tracker } from "./secrets";
+import { STEPS, type Step } from "./board-columns";
 import type { Run } from "./sources/run";
 
 export type Board = {
@@ -40,6 +41,12 @@ export type Board = {
   // the Planner picks one per ticket; `repos` and `defaultRepos` are left aside. Without `home`: today's rules.
   orgs: string[];
   home: string | null;
+  // Since when jidoka moves this board's tickets to the column of the work (runner/board.ts); left out: it never
+  // writes to the tracker. settings.json `moveBoard: "<ISO time>"`.
+  moveBoard?: Date;
+  // The columns a team's tickets move to, by name, when the default choice (lib/board-columns.ts) is not the board's:
+  // settings.json `columns: { "<team>": { "start", "review", "merged" } }`. Left out: none.
+  columns?: Record<string, Partial<Record<Step, string>>>;
 };
 export type BoardError = "forbidden" | "bad_input" | "unknown_account" | "unknown_skill" | "unknown_board" | "account_taken" | "invalid_settings";
 type Result = Promise<{ ok: true } | { error: BoardError }>;
@@ -69,11 +76,21 @@ export function boardsFrom(file: unknown): Board[] {
           defaultRepos: strings(b.defaultRepos),
           orgs: strings(b.orgs),
           home: typeof b.home === "string" ? b.home : null,
+          ...(typeof b.moveBoard === "string" && !Number.isNaN(Date.parse(b.moveBoard)) ? { moveBoard: new Date(b.moveBoard) } : {}),
+          ...(isObj(b.columns) ? { columns: columnsOf(b.columns) } : {}),
         },
       ];
     })
     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }
+
+// `columns` as written, keeping only the three steps with a string name.
+const columnsOf = (v: Obj): NonNullable<Board["columns"]> =>
+  Object.fromEntries(
+    Object.keys(v)
+      .filter((team) => isObj(v[team]))
+      .map((team) => [team, Object.fromEntries(STEPS.flatMap((step) => (typeof (v[team] as Obj)[step] === "string" ? [[step, (v[team] as Obj)[step] as string]] : [])))]),
+  );
 
 export const listBoards = async (): Promise<Board[]> => boardsFrom(await readSettings());
 
@@ -217,6 +234,7 @@ export async function saveBoard(input: {
   accounts?: string[];
   autoIntake?: boolean;
   accountFailover?: boolean;
+  moveBoard?: boolean; // on: jidoka moves the board's tickets from now on
   maxParallel?: number;
   onPrOpen?: string | null;
   orgs?: string[];
@@ -233,6 +251,12 @@ export async function saveBoard(input: {
   if (input.accountFailover !== undefined) {
     if (typeof input.accountFailover !== "boolean") return { error: "bad_input" };
     fields.accountFailover = input.accountFailover;
+  }
+  if (input.moveBoard !== undefined) {
+    if (typeof input.moveBoard !== "boolean") return { error: "bad_input" };
+    // The time it was turned on stays while it is on: a pull request merged before it never moves its ticket.
+    const before = read.boards.find((b) => b.id === input.id)?.moveBoard;
+    fields.moveBoard = input.moveBoard ? (before ?? new Date()).toISOString() : false;
   }
   if (input.name !== undefined) {
     const name = typeof input.name === "string" ? input.name.trim() : "";

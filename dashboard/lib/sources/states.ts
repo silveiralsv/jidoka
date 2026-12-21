@@ -42,6 +42,8 @@ export type State = {
   lead: string | null;
   account: string | null; // the account its Lead runs on, written at start_lead and at an account failover; null before
   pr: string | null;
+  boardMoved?: string[]; // the steps jidoka already took its ticket through on the board (`board_moved:`, runner/board.ts)
+  boardMine?: boolean; // the tracker showed the ticket as the user's while the work order lived (`board_mine: yes`)
   prs: string[]; // every PR URL the file names
   gates: string[]; // "4" for "gate 4 said no"
   updatedAt: Date | null;
@@ -142,6 +144,8 @@ export function toState(text: string, folder: string): State {
     lead: some(s.lead),
     account: some(s.account),
     pr: s.pr,
+    boardMoved: some(s.board_moved)?.split(/[\s,]+/).filter(Boolean) ?? [],
+    boardMine: s.board_mine === "yes",
     prs: [...new Set(text.match(PR_URL) ?? [])],
     gates: [...new Set([...text.matchAll(GATE_NO)].map((m) => m[1]))],
     updatedAt: s.updatedAt,

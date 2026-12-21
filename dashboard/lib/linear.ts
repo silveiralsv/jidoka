@@ -1,7 +1,8 @@
-// Reads from the Linear GraphQL API with a personal API key: the key's user, its notifications, its unstarted issues,
-// every open or recently done issue assigned to it, and the issue or project behind a pasted URL. The queries and header
-// rules are the verified ones of the P12 linear-contract.md (myTasks' filter aside, see qMyTasks). Read-only; nothing
-// logs, and no error carries the token.
+// The Linear GraphQL API with a personal API key: the key's user, its notifications, its unstarted issues, every open
+// or recently done issue assigned to it, the issue or project behind a pasted URL, a ticket and the columns of its
+// team's board as they are now. The queries and header rules are the verified ones of the P12 linear-contract.md
+// (myTasks' filter aside, see qMyTasks). One write: `move`, a ticket to a column of its board (runner/board.ts); every
+// other call is read-only. Nothing logs, and no error carries the token.
 
 const API = "https://api.linear.app/graphql";
 
@@ -36,7 +37,7 @@ const qMyTasks = (doneSince: string) => `query MyTasks($first: Int!, $after: Str
       { state: { type: { in: ["triage", "backlog", "unstarted", "started"] } } },
       { state: { type: { eq: "completed" } }, updatedAt: { gte: ${JSON.stringify(doneSince)} } }
     ] }) {
-    nodes { id identifier title url priority updatedAt state { name type } team { key } project { name } parent { identifier } }
+    nodes { id identifier title url priority updatedAt state { name type position } team { key } project { name } parent { identifier } }
     pageInfo { hasNextPage endCursor }
   }
 }`;
@@ -75,7 +76,12 @@ export type Notification = {
 };
 // `priority`: Linear's own, 1 urgent, 2 high, 3 medium, 4 low; null for "no priority" (Linear's 0).
 export type TodoIssue = { id: string; identifier: string; title: string; url: string; team: string; project: string | null; parent: string | null; updatedAt: Date; priority: number | null };
-export type LinearTask = Omit<TodoIssue, "updatedAt"> & { state: "backlog" | "todo" | "started" | "done"; stateName: string; updatedAt: Date };
+// `position`: where the state's column stands among its team's columns of the same type.
+export type LinearTask = Omit<TodoIssue, "updatedAt"> & { state: "backlog" | "todo" | "started" | "done"; stateName: string; position: number; updatedAt: Date };
+// A column of a team's board, in board order (lib/board-columns.ts): `ref` is the state's id.
+export type LinearColumn = { ref: string; name: string; type: "backlog" | "todo" | "started" | "done" | "canceled" };
+// A ticket as the board has it now, whoever owns it: `ref` is the issue's id, `mine` whether the key's user owns it.
+export type LinearFound = { ref: string; identifier: string; team: string; column: string; type: LinearColumn["type"]; mine: boolean };
 export type LinearRef = { kind: "issue"; workspace: string; identifier: string } | { kind: "project"; workspace: string; segment: string };
 export type Resolved =
   | { kind: "issue"; identifier: string; title: string; url: string; team: string; project: string | null; parent: string | null }
@@ -102,11 +108,19 @@ type NotificationNode = {
   projectUpdate?: { body: string } | null;
 };
 type IssueNode = { id: string; identifier: string; title: string; url: string; updatedAt: string; priority?: number | null; team: { key: string }; project: Named; parent: { identifier: string } | null };
-type TaskNode = IssueNode & { state: { name: string; type: string } };
+type TaskNode = IssueNode & { state: { name: string; type: string; position?: number } };
 
 // The task state of a Linear state type; canceled and duplicate are none.
 const STATE: Record<string, LinearTask["state"]> = { triage: "backlog", backlog: "backlog", unstarted: "todo", started: "started", completed: "done" };
 const DAY = 86_400_000;
+// A column's type: the task states, and canceled (duplicate too) for a ticket the board closed without doing it.
+const columnType = (type: string): LinearColumn["type"] => (Object.hasOwn(STATE, type) ? STATE[type] : "canceled");
+const TYPE_RANK = ["triage", "backlog", "unstarted", "started", "completed", "canceled", "duplicate"];
+// `ACM-12` -> its team key and number; null for another shape.
+const parts = (identifier: string) => {
+  const m = /^([A-Za-z][A-Za-z0-9]*)-(\d+)$/.exec(identifier);
+  return m ? { team: m[1].toUpperCase(), number: Number(m[2]) } : null;
+};
 
 const COMMENT_MAX = 280;
 // Cut at the last word boundary within 280 characters (a hard cut for one long word), then …
@@ -248,8 +262,41 @@ export function createLinear(o: { token: string; fetch?: typeof fetch; now?: () 
       return (await myIssues<TaskNode>(qMyTasks(doneSince.toISOString()))).flatMap((i) => {
         const state = Object.hasOwn(STATE, i.state.type) ? STATE[i.state.type] : null;
         if (!state || (state === "done" && Date.parse(i.updatedAt) < doneSince.getTime())) return [];
-        return [{ ...issue(i), state, stateName: i.state.name }];
+        return [{ ...issue(i), state, stateName: i.state.name, position: i.state.position ?? 0 }];
       });
+    },
+
+    // The tickets of these identifiers as the board has them now, whoever owns them; one that Linear does not find (another
+    // workspace, deleted) is left out. One request per 40 identifiers. Read-only.
+    async lookup(identifiers: string[]): Promise<LinearFound[]> {
+      const asked = identifiers.flatMap((id) => parts(id) ?? []);
+      const out: LinearFound[] = [];
+      for (let i = 0; i < asked.length; i += 40) {
+        const query = `query Lookup { ${asked
+          .slice(i, i + 40)
+          .map((p, n) => `i${n}: issues(filter: { team: { key: { eq: ${JSON.stringify(p.team)} } }, number: { eq: ${p.number} } }) { nodes { id identifier team { key } state { name type } assignee { isMe } } }`)
+          .join(" ")} }`;
+        type N = { id: string; identifier: string; team: { key: string }; state: { name: string; type: string }; assignee: { isMe: boolean } | null };
+        const data = await gql<Record<string, { nodes: N[] }>>(query);
+        for (const { nodes } of Object.values(data))
+          for (const n of nodes) out.push({ ref: n.id, identifier: n.identifier, team: n.team.key, column: n.state.name, type: columnType(n.state.type), mine: n.assignee?.isMe === true });
+      }
+      return out;
+    },
+
+    // The columns of a team's board, in board order: by type (backlog, todo, started, done, canceled), then by position.
+    async columns(team: string): Promise<LinearColumn[]> {
+      type S = { id: string; name: string; type: string; position: number };
+      const { teams } = await gql<{ teams: { nodes: { states: { nodes: S[] } }[] } }>(`query Columns($key: String!) { teams(filter: { key: { eq: $key } }) { nodes { states { nodes { id name type position } } } } }`, { key: team });
+      return (teams.nodes[0]?.states.nodes ?? [])
+        .toSorted((a, b) => TYPE_RANK.indexOf(a.type) - TYPE_RANK.indexOf(b.type) || a.position - b.position)
+        .map((c) => ({ ref: c.id, name: c.name, type: columnType(c.type) }));
+    },
+
+    // Moves a ticket to a column (refs of lookup and columns). The only write to Linear in this module.
+    async move(ref: string, column: string): Promise<void> {
+      const { issueUpdate } = await gql<{ issueUpdate: { success: boolean } }>(`mutation Move($id: String!, $stateId: String!) { issueUpdate(id: $id, input: { stateId: $stateId }) { success } }`, { id: ref, stateId: column });
+      if (!issueUpdate.success) throw new LinearError("api", "Linear: the ticket did not move");
     },
 
     // The issue or project of a pasted URL; null for another URL or when Linear finds nothing.

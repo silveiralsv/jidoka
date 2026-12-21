@@ -104,7 +104,7 @@ const MIXED = [
   issueNode(1, "triage", "Triage"),
   issueNode(2, "backlog", "Backlog", at(-2 * DAY), { project: { name: "Quotes redesign" } }),
   issueNode(3, "unstarted", "Todo", at(-3 * DAY), { parent: { identifier: "ACM-1" } }),
-  issueNode(4, "started", "In Progress", at(-4 * DAY), { team: { key: "OPS" } }),
+  issueNode(4, "started", "In Progress", at(-4 * DAY), { team: { key: "OPS" }, state: { name: "In Progress", type: "started", position: 3 } }),
   issueNode(5, "completed", "Done", at(-2 * DAY)),
   issueNode(6, "completed", "Done", at(-20 * DAY)),
   issueNode(7, "canceled", "Canceled", at(-1 * DAY)),
@@ -126,13 +126,14 @@ describe("AC3: Linear myTasks", () => {
   });
 
   it("AC3: triage and backlog are backlog, unstarted todo, started started, a recent completed done; canceled, duplicate and an old completed are left out; the fields mapped, in the API's order", async () => {
+    // Board lifecycle: `position` is the state's position among its team's columns (0 when Linear gives none).
     const out = await linTasks(fakeFetch({ body: { data: { issues: page(MIXED) } } }));
     expect(out).toEqual([
-      { id: "i-1", identifier: "ACM-1", title: "Ticket 1", url: "https://linear.app/acme/issue/ACM-1/ticket-1", state: "backlog", stateName: "Triage", team: "ACM", project: null, parent: null, updatedAt: new Date(at(-DAY)), priority: null },
-      { id: "i-2", identifier: "ACM-2", title: "Ticket 2", url: "https://linear.app/acme/issue/ACM-2/ticket-2", state: "backlog", stateName: "Backlog", team: "ACM", project: "Quotes redesign", parent: null, updatedAt: new Date(at(-2 * DAY)), priority: null },
-      { id: "i-3", identifier: "ACM-3", title: "Ticket 3", url: "https://linear.app/acme/issue/ACM-3/ticket-3", state: "todo", stateName: "Todo", team: "ACM", project: null, parent: "ACM-1", updatedAt: new Date(at(-3 * DAY)), priority: null },
-      { id: "i-4", identifier: "ACM-4", title: "Ticket 4", url: "https://linear.app/acme/issue/ACM-4/ticket-4", state: "started", stateName: "In Progress", team: "OPS", project: null, parent: null, updatedAt: new Date(at(-4 * DAY)), priority: null },
-      { id: "i-5", identifier: "ACM-5", title: "Ticket 5", url: "https://linear.app/acme/issue/ACM-5/ticket-5", state: "done", stateName: "Done", team: "ACM", project: null, parent: null, updatedAt: new Date(at(-2 * DAY)), priority: null },
+      { id: "i-1", identifier: "ACM-1", title: "Ticket 1", url: "https://linear.app/acme/issue/ACM-1/ticket-1", state: "backlog", stateName: "Triage", team: "ACM", project: null, parent: null, updatedAt: new Date(at(-DAY)), priority: null, position: 0 },
+      { id: "i-2", identifier: "ACM-2", title: "Ticket 2", url: "https://linear.app/acme/issue/ACM-2/ticket-2", state: "backlog", stateName: "Backlog", team: "ACM", project: "Quotes redesign", parent: null, updatedAt: new Date(at(-2 * DAY)), priority: null, position: 0 },
+      { id: "i-3", identifier: "ACM-3", title: "Ticket 3", url: "https://linear.app/acme/issue/ACM-3/ticket-3", state: "todo", stateName: "Todo", team: "ACM", project: null, parent: "ACM-1", updatedAt: new Date(at(-3 * DAY)), priority: null, position: 0 },
+      { id: "i-4", identifier: "ACM-4", title: "Ticket 4", url: "https://linear.app/acme/issue/ACM-4/ticket-4", state: "started", stateName: "In Progress", team: "OPS", project: null, parent: null, updatedAt: new Date(at(-4 * DAY)), priority: null, position: 3 },
+      { id: "i-5", identifier: "ACM-5", title: "Ticket 5", url: "https://linear.app/acme/issue/ACM-5/ticket-5", state: "done", stateName: "Done", team: "ACM", project: null, parent: null, updatedAt: new Date(at(-2 * DAY)), priority: null, position: 0 },
     ]);
   });
 
@@ -329,14 +330,15 @@ describe("AC3: Shortcut myTasks", () => {
     });
     const out = await scTasks(f);
     const url = (id: number) => `https://app.shortcut.com/acme/story/${id}/story-${id}`;
+    // Board lifecycle: `position` is the index of the state in its workflow.
     expect(out).toEqual([
-      { identifier: "sc-101", title: "Story 101", url: url(101), state: "backlog", stateName: "Icebox", epic: "sc-epic-7", parent: null, updatedAt: new Date(at(-DAY)), priority: null },
-      { identifier: "sc-102", title: "Story 102", url: url(102), state: "todo", stateName: "Ready for Dev", epic: null, parent: "sc-100", updatedAt: new Date(at(-DAY)), priority: null },
-      { identifier: "sc-103", title: "Story 103", url: url(103), state: "started", stateName: "In Development", epic: null, parent: null, updatedAt: null, priority: null },
-      { identifier: "sc-104", title: "Story 104", url: url(104), state: "done", stateName: "Completed", epic: null, parent: null, updatedAt: new Date(at(-2 * DAY)), priority: null },
-      { identifier: "sc-105", title: "Story 105", url: url(105), state: "backlog", stateName: "Triage", epic: null, parent: null, updatedAt: new Date(at(-DAY)), priority: null },
-      { identifier: "sc-106", title: "Story 106", url: url(106), state: "started", stateName: "Working", epic: null, parent: null, updatedAt: new Date(at(-DAY)), priority: null },
-      { identifier: "sc-107", title: "Story 107", url: url(107), state: "done", stateName: "Closed", epic: null, parent: null, updatedAt: new Date(at(-3 * DAY)), priority: null },
+      { identifier: "sc-101", title: "Story 101", url: url(101), state: "backlog", stateName: "Icebox", epic: "sc-epic-7", parent: null, updatedAt: new Date(at(-DAY)), priority: null, position: 0 },
+      { identifier: "sc-102", title: "Story 102", url: url(102), state: "todo", stateName: "Ready for Dev", epic: null, parent: "sc-100", updatedAt: new Date(at(-DAY)), priority: null, position: 1 },
+      { identifier: "sc-103", title: "Story 103", url: url(103), state: "started", stateName: "In Development", epic: null, parent: null, updatedAt: null, priority: null, position: 2 },
+      { identifier: "sc-104", title: "Story 104", url: url(104), state: "done", stateName: "Completed", epic: null, parent: null, updatedAt: new Date(at(-2 * DAY)), priority: null, position: 3 },
+      { identifier: "sc-105", title: "Story 105", url: url(105), state: "backlog", stateName: "Triage", epic: null, parent: null, updatedAt: new Date(at(-DAY)), priority: null, position: 0 },
+      { identifier: "sc-106", title: "Story 106", url: url(106), state: "started", stateName: "Working", epic: null, parent: null, updatedAt: new Date(at(-DAY)), priority: null, position: 1 },
+      { identifier: "sc-107", title: "Story 107", url: url(107), state: "done", stateName: "Closed", epic: null, parent: null, updatedAt: new Date(at(-3 * DAY)), priority: null, position: 2 },
     ]);
   });
 

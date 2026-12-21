@@ -17,7 +17,7 @@ This repository applies the same idea to software. It is a small homage to the p
 | Toyota Production System | In this workflow |
 | --- | --- |
 | **Jidoka**: the machine stops on a defect and calls a human. | A Lead stops at a failed check or a blocker, writes an ask, and waits for you. |
-| **Andon**: the cord or board that signals for help. | The dashboard shows every work order, its status, and what needs you. |
+| **Andon**: the cord or board that signals for help. | The dashboard shows every work order, its stage, and what needs you. |
 | **Genchi genbutsu**: go and see for yourself. | The evidence verifier runs the app and captures screenshots and logs. A green test run alone is not proof. |
 | **Poka-yoke**: mistake-proofing. | Tests come before the code, the implementer may not edit them, and the auto-intake gates keep risky plans with you. |
 
@@ -35,17 +35,23 @@ Each work order and each plan record has a state file, `<workflows>/<ID>/state.m
 
 You pause, stop and resume each ticket on its own. A paused ticket never starts and takes no place. Pausing a ticket whose Lead runs stops that Lead: it writes where it stopped in the Log, and its tab closes. When you resume, a new Lead goes on from that note and the worktree.
 
-The dashboard shows seven statuses, and "Paused" for a paused ticket, whatever its status:
+### The board is the status
 
-| Status | What it means |
+The status of a ticket is its column on the tracker board (Linear, Shortcut). jidoka reads it from the tracker, and each board has its own columns. jidoka has no status of its own. What jidoka does with a ticket is the **stage** of its work order:
+
+| Stage | What it means |
 | --- | --- |
-| **Todo** | Nothing started yet. |
-| **Planning** | The Planner works on the plan. |
-| **Planned** | The plan waits for your approval, or the work is ready to run. |
-| **Running** | A Lead works on it. |
-| **PR open** | The pull request is open and waits for review. |
-| **Blocked** | A session needs you, or the work failed. |
-| **Done** | Merged, or cancelled. |
+| **plan** | The Planner works on the plan. |
+| **review** | The plan waits for your approval. |
+| **execute** | The work is ready to run, or a Lead runs it: tests first, the implementation, the review, the evidence. |
+| **pr** | The pull request is open, and the Lead follows it. |
+| **merge** | The pull request is approved, and the merge is in progress. |
+
+Marks say what holds a work order at its stage: `queued`, `paused`, `needs_you`, `waits_other`, `project_without_plan`.
+
+The board always wins. A ticket that reaches a done column ends its work order as done. A ticket that is canceled, archived, or given to another person ends it as cancelled. A ticket that a person moves back to a backlog or todo column pauses its work order. To reopen ended work, move the ticket back on the board, then plan or resume it.
+
+With the switch "Jidoka moves the board" on for a board (Configurações), the scheduler also moves the ticket: to the in-progress column when the Lead starts, to the review column when the pull request opens, and to the column after review when it merges. It only moves forward, and it never undoes a move that a person made. The Planner and the Lead never move a ticket. Details: [docs/architecture.md](./docs/architecture.md#5-board-lifecycle).
 
 ## How it works
 
@@ -99,7 +105,8 @@ The Planner checks the [`auto-intake`](./skills/auto-intake/SKILL.md) gates and 
 
 | Page | What it shows |
 | --- | --- |
-| **Tasks** | One flat list of the tickets by priority, with no project rows. Each row has a chip with its plan; a filter per plan shows its done and total tickets. Also the statuses, what needs you, "Planejar", and the notice "the project has no plan" with its waiting tickets. Pause, stop and resume one ticket, or the tickets you select. A ticket page shows `goal.md`, `plan.md` (the project's for a ticket of a plan), the Paper link and the chats, with the controls to approve, stop, pause, resume and answer. |
+| **Overview** | The home page: the KPIs, one bar per board with its own columns, the count of work orders per stage, the work orders done per day for 14 days, and what jidoka moved on the board today. |
+| **Tasks** | One flat list of the tickets by priority, with no project rows. Each row has a chip with its plan; a filter per plan shows its done and total tickets. Also the board column, the stage and the marks of each row, what needs you, "Planejar", and the notice "the project has no plan" with its waiting tickets. With one board picked, the rows are grouped by the board's columns. Pause, stop and resume one ticket, or the tickets you select. A ticket page shows `goal.md`, `plan.md` (the project's for a ticket of a plan), the Paper link and the chats, with the controls to approve, stop, pause, resume and answer. |
 | **Chats** | The Claude sessions in Herdr, by account: the messages (from the transcript), the context use, a box to send a message, and a new chat. Select text in a goal or a plan to quote it in a message. |
 | **Custos** | The list-price cost of the transcripts, by agent, space, skill, model and ticket. It is an estimate, not your bill. |
 | **Configurações** | Per client: the repositories, the Linear token, auto intake, the chats in parallel, and the skill a Lead runs when its pull request opens. A board can name its GitHub organizations and the folder of their checkouts: the Planner then picks the repository of each ticket. Also the owner's tailnet devices. |
@@ -116,12 +123,14 @@ jidoka reads the accounts from the machine. Each `~/.claude*` folder with a `pro
 - The server listens only on `127.0.0.1:4400`. To use it from your phone, publish it on your tailnet with `tailscale serve`.
 - Each action that writes checks the identity first. Only the owner's Tailscale login (`JIDOKA_DASHBOARD_OWNER`), or a local request with no Tailscale header, may write. Anyone else sees the pages read only.
 - The dashboard and the scheduler never call a model. They read files and run `hc`, `herdr-app`, `gh`, `git` and `tailscale`.
+- jidoka writes to a tracker only to move a ticket to a column, and only for a board with "Jidoka moves the board" on.
 - The Linear tokens stay in `~/.config/jidoka/secrets.json` (mode 600), outside the repository. A screen shows only their last 4 characters, and no log line holds one.
 
 ## The scheduler
 
 [`dashboard/runner/`](./dashboard/runner) is a Node process with no model. It reads the state files and the live sessions. Then it:
 
+- reads the board first: it ends or pauses the work orders that the board decided, and, for a board with "Jidoka moves the board" on, moves each ticket to the column of its stage;
 - starts a Lead for each ready ticket that is not paused and whose dependencies are done, highest priority first, within the client's limit and the account's week limit; a ticket whose `plan:` has no plan record waits;
 - sends `PAUSE` to the Lead of a ticket that you paused, and closes its tab when the Lead wrote its note (or after 5 minutes);
 - closes the Planner's tab when the plan is finished, and the Lead's tab when its pull request is merged;
@@ -131,13 +140,17 @@ jidoka reads the accounts from the machine. Each `~/.claude*` folder with a `pro
 
 It runs as a LaunchAgent. See [dashboard/runner/README.md](./dashboard/runner/README.md).
 
+### The line from a shell
+
+`pnpm --silent jidoka status`, run in `dashboard/`, prints the line: one header per board, then the board column, the stage, the marks and the age of each ticket with a live work order. `show`, `pause`, `resume`, `plan`, `close` and `requeue` read and operate one ticket. The CLI reads the same data as the dashboard and calls no model. It never approves a plan and never answers an ask. The [`jidoka`](./skills/jidoka/SKILL.md) skill tells a model how to read the line with it, how to tell what is stuck, and how to report it.
+
 ## What changed from v2
 
 - There is no CTO session. The scheduler does its mechanical work, and you approve and answer in the dashboard.
 - The Planner and the Lead send no message to another session. They only write the state file.
 - There is one Herdr space per work order, not one per repository.
-- The `/jidoka` skill and the `cto-board` Herdr mod are gone. The worktree sweep moved to `dashboard/runner/worktree-sweep.sh`, and the state file parser moved to `dashboard/lib/state-parse.ts`.
-- The Overview, PRs, Log and Plans pages are gone. Work orders, Chats and Notificações replace them. The settings are per client.
+- The v2 `/jidoka` coordinator skill and the `cto-board` Herdr mod are gone. Today's `jidoka` skill is a different one: it reads and operates the line, and starts no Lead. The worktree sweep moved to `dashboard/runner/worktree-sweep.sh`, and the state file parser moved to `dashboard/lib/state-parse.ts`.
+- The v2 Overview, PRs, Log and Plans pages are gone. Work orders, Chats and Notificações replace them. Today's Overview page is new. The settings are per client.
 - The state file format did not change from v2.
 
 ### Migrating from parents and children
@@ -158,6 +171,7 @@ skills/
   orchestrated-development/         the line, for the Planner and the Lead
   auto-intake/                      the score rubric and the veto window
   register-plan/                    registers a project's plan, written outside jidoka, as approved
+  jidoka/                           reads, monitors and operates the line with the `pnpm jidoka` CLI
   ste-explain/                      explanations in ASD-STE100 Simplified Technical English
 bin/
   jidoka-statusline.mjs             the status line tap: the context and the limits of each session

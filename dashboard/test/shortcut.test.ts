@@ -362,3 +362,181 @@ describe("F2: a story's epic and parent", () => {
     expect(out).toEqual({ kind: "issue", identifier: "sc-101", title: "Fix the login", url: s.app_url, parent: "sc-55", epic: "sc-epic-7" });
   });
 });
+
+// ---------- Board lifecycle: the story as the board has it now, the workflow's columns, and the one write ----------
+// `lookup(["sc-<n>"])` -> { ref: "<story id>", identifier: "sc-<n>", team: "<workflow id>", column: <state name>, type,
+// mine }[]: the member and the workflows once per client, then `GET stories/<n>` per story. `columns(workflow)` ->
+// { ref: "<state id>", name, type }[] in workflow order. `move(ref, column)`: `PUT stories/<ref>` with
+// `{ workflow_state_id }`.
+
+const WORKFLOWS = [
+  {
+    id: 500000000,
+    name: "Engineering",
+    states: [
+      { id: 500000001, name: "Icebox", type: "backlog" },
+      { id: 500000002, name: "Ready for Dev", type: "unstarted" },
+      { id: 500000003, name: "In Development", type: "started" },
+      { id: 500000004, name: "Completed", type: "done" },
+    ],
+  },
+  {
+    id: 500000100,
+    name: "Support",
+    states: [
+      { id: 500000101, name: "Triage", type: "Backlog" },
+      { id: 500000103, name: "Working", type: "Started" },
+      { id: 500000104, name: "Closed", type: "Done" },
+      { id: 500000105, name: "Parked", type: "someday" },
+    ],
+  },
+];
+// Answers by route: the member, the workflows, and each story by its id (a story not listed here is a 404).
+function board(stories: Record<number, Reply> = {}, put: Reply = { body: {} }) {
+  const reply = (r: Reply) => {
+    if (r instanceof Error) throw r;
+    return new Response(r.text ?? JSON.stringify(r.body ?? null), { status: r.status ?? 200, headers: { "content-type": "application/json" } });
+  };
+  return vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+    const path = String(url).slice(BASE.length + 1);
+    if (path === "member") return reply({ body: MEMBER });
+    if (path === "workflows") return reply({ body: WORKFLOWS });
+    const id = /^stories\/(\d+)$/.exec(path)?.[1];
+    if (!id) throw new Error(`unexpected request ${path}`);
+    if (init?.method === "PUT") return reply(put);
+    return reply(stories[Number(id)] ?? { status: 404, body: { message: "Resource not found." } });
+  }) as unknown as Fake;
+}
+const paths = (f: Fake) => f.mock.calls.map((_, i) => `${req(f, i).method} ${req(f, i).url.pathname.replace("/api/v3/", "")}`);
+
+describe("lookup", () => {
+  it("the member and the workflows, then GET stories/<n> for each story; no write", async () => {
+    const f = board({ 101: { body: story(101, "Fix the login") }, 102: { body: story(102, "Retry billing") } });
+    await (await client(f)).lookup(["sc-101", "SC-102"]);
+
+    expect(paths(f).slice(0, 2).sort()).toEqual(["GET member", "GET workflows"]);
+    expect(paths(f).slice(2)).toEqual(["GET stories/101", "GET stories/102"]);
+    for (let i = 0; i < f.mock.calls.length; i++) expect(req(f, i).headers.get("shortcut-token")).toBe(TOKEN);
+  });
+
+  it("each story: ref its id, sc-<id>, team its workflow, the state name as column, the state type, and whether the member owns it", async () => {
+    const f = board({
+      101: { body: story(101, "Fix the login", { workflow_state_id: 500000001 }) },
+      102: { body: story(102, "Retry billing", { workflow_state_id: 500000002, owner_ids: ["00000000-0000-4000-8000-000000000999"] }) },
+      103: { body: story(103, "Send receipts", { workflow_state_id: 500000003, owner_ids: [] }) },
+      104: { body: story(104, "Old flow", { workflow_state_id: 500000004 }) },
+      105: { body: story(105, "Support case", { workflow_state_id: 500000103, workflow_id: 500000100 }) },
+    });
+    expect(await (await client(f)).lookup(["sc-101", "sc-102", "sc-103", "sc-104", "sc-105"])).toEqual([
+      { ref: "101", identifier: "sc-101", team: "500000000", column: "Icebox", type: "backlog", mine: true },
+      { ref: "102", identifier: "sc-102", team: "500000000", column: "Ready for Dev", type: "todo", mine: false },
+      { ref: "103", identifier: "sc-103", team: "500000000", column: "In Development", type: "started", mine: false },
+      { ref: "104", identifier: "sc-104", team: "500000000", column: "Completed", type: "done", mine: true },
+      { ref: "105", identifier: "sc-105", team: "500000100", column: "Working", type: "started", mine: true }, // the type in any case
+    ]);
+  });
+
+  it("an archived story counts as canceled, in whatever column it is", async () => {
+    const f = board({ 101: { body: story(101, "Fix the login", { workflow_state_id: 500000003, archived: true }) } });
+    expect(await (await client(f)).lookup(["sc-101"])).toEqual([{ ref: "101", identifier: "sc-101", team: "500000000", column: "In Development", type: "canceled", mine: true }]);
+  });
+
+  it("a state type the client does not know is a canceled column", async () => {
+    const f = board({ 101: { body: story(101, "Fix the login", { workflow_state_id: 500000105 }) } });
+    expect((await (await client(f)).lookup(["sc-101"]))[0]).toMatchObject({ column: "Parked", type: "canceled" });
+  });
+
+  it("a story that 404s is left out, and so is one whose state the workflows do not list; the others still come", async () => {
+    const f = board({ 101: { body: story(101, "Fix the login") }, 103: { body: story(103, "Send receipts", { workflow_state_id: 599999999 }) } });
+    expect((await (await client(f)).lookup(["sc-101", "sc-102", "sc-103"])).map((s) => s.identifier)).toEqual(["sc-101"]);
+    expect(paths(f).slice(2)).toEqual(["GET stories/101", "GET stories/102", "GET stories/103"]);
+  });
+
+  it("an identifier of another shape is skipped; with none left, no request", async () => {
+    const f = board({ 101: { body: story(101, "Fix the login") } });
+    const c = await client(f);
+    expect(await c.lookup(["ACM-12", "sc-epic-7", "sc-", "101", ""])).toEqual([]);
+    expect(f).not.toHaveBeenCalled();
+
+    expect((await c.lookup(["ACM-12", "sc-101"])).map((s) => s.identifier)).toEqual(["sc-101"]);
+    expect(paths(f).slice(2)).toEqual(["GET stories/101"]);
+  });
+
+  it("the member and the workflows are asked once per client", async () => {
+    const f = board({ 101: { body: story(101, "Fix the login") } });
+    const c = await client(f);
+    await c.lookup(["sc-101"]);
+    await c.lookup(["sc-101"]);
+    expect(paths(f).filter((p) => p === "GET member" || p === "GET workflows")).toHaveLength(2);
+    expect(paths(f).filter((p) => p === "GET stories/101")).toHaveLength(2);
+  });
+
+  it("an error that is not a 404 still throws its kind, and does not carry the token", async () => {
+    for (const [status, kind] of [
+      [401, "auth"],
+      [429, "rate_limited"],
+      [500, "api"],
+    ] as const) {
+      const { err, text } = await rejection((await client(board({ 101: { status, body: { message: TOKEN } } }))).lookup(["sc-101"]));
+      expect(err.kind, String(status)).toBe(kind);
+      expect(text).not.toContain(TOKEN);
+    }
+  });
+});
+
+describe("columns", () => {
+  it("the states of the workflow, in its order: ref the state's id, its name and type", async () => {
+    const f = board();
+    const c = await client(f);
+    expect(await c.columns("500000000")).toEqual([
+      { ref: "500000001", name: "Icebox", type: "backlog" },
+      { ref: "500000002", name: "Ready for Dev", type: "todo" },
+      { ref: "500000003", name: "In Development", type: "started" },
+      { ref: "500000004", name: "Completed", type: "done" },
+    ]);
+    expect(await c.columns("500000100")).toEqual([
+      { ref: "500000101", name: "Triage", type: "backlog" },
+      { ref: "500000103", name: "Working", type: "started" },
+      { ref: "500000104", name: "Closed", type: "done" },
+      { ref: "500000105", name: "Parked", type: "canceled" },
+    ]);
+    expect(paths(f)).toEqual(["GET workflows"]); // once for both
+  });
+
+  it("a workflow the workspace does not have: no columns", async () => {
+    expect(await (await client(board())).columns("599999999")).toEqual([]);
+  });
+});
+
+describe("move", () => {
+  it("PUT stories/<ref> with { workflow_state_id } as a number, the token in its header only", async () => {
+    const f = board();
+    await expect((await client(f)).move("101", "500000003")).resolves.toBeUndefined();
+
+    expect(paths(f)).toEqual(["PUT stories/101"]);
+    const { init, headers, url } = req(f);
+    expect(JSON.parse(String(init.body))).toEqual({ workflow_state_id: 500000003 });
+    expect(headers.get("shortcut-token")).toBe(TOKEN);
+    expect(headers.has("authorization")).toBe(false);
+    expect(url.href).not.toContain(TOKEN);
+    expect(String(init.body)).not.toContain(TOKEN);
+  });
+
+  it("a story Shortcut refuses to move throws (a 404 too), and no error text carries the token", async () => {
+    for (const [status, kind] of [
+      [404, "not_found"],
+      [401, "auth"],
+      [422, "api"],
+    ] as const) {
+      const { err, text } = await rejection((await client(board({}, { status, body: { message: TOKEN } }))).move("101", "500000003"));
+      expect(err.kind, String(status)).toBe(kind);
+      expect(text).not.toContain(TOKEN);
+    }
+  });
+
+  it("a network error throws network, without the fetch error's text", async () => {
+    const { err, text } = await rejection((await client(board({}, new Error(`fetch failed for ${TOKEN}`)))).move("101", "500000003"));
+    expect(err.kind).toBe("network");
+    expect(text).not.toContain(TOKEN);
+  });
+});

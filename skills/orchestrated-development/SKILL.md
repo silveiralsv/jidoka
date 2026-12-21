@@ -610,7 +610,15 @@ approved. Rules:
    own them. Update
    `status` and `updated` at every phase change: `testing` (step 4),
    `implementing` (steps 5–7), `verifying` (steps 8–9), `publishing`
-   (step 10), `pr_open`, `promoting`, `done`, and `blocked` or `failed`.
+   (step 10), `pr_open`, `merging` (optional, rule 7), `promoting`, `done`,
+   and `blocked` or `failed`.
+
+   The board. The ticket's column on its tracker board is not yours to
+   move: the jidoka scheduler moves it from your `status`. The board always
+   wins: when the scheduler sets your `status` to `done` or `cancelled`, or
+   sets `paused:`, the board decided it. For `paused:`, do rule 12 when
+   `PAUSE` comes. For `done` or `cancelled`, start nothing new, stop every
+   process that you started, and stop. Never set the status back.
    Record decisions in `## Decisions`, and every file you change in
    `## Files touched` as soon as it changes. At every status change, ask, and
    report, append one line to `## Log`:
@@ -689,8 +697,11 @@ approved. Rules:
    one line and exits, and you wake up. Act on the line, then start the
    watcher again.
 
-   - `MERGED`: do the repository's post-merge steps (for example move the
-     ticket). Stop every process that you started, so that the jidoka
+   - `MERGED`: do the repository's post-merge steps. Do not move the
+     ticket's column for the merge: the scheduler moves it. A post-PR skill
+     that moves the ticket further (for example after a deploy) may still do
+     so: jidoka moves a ticket forward only. Stop every process that you
+     started, so that the jidoka
      scheduler can remove the worktree. When a Paper draft exists
      (`design.md`), ask which official pages get it, or whether to keep it
      as the record; set `promoting` while you wait. On pages, spawn the
@@ -704,6 +715,10 @@ approved. Rules:
      writer to push). A fix skill such as `/address-comments` runs in a
      subagent, not in this session. Otherwise ask the user.
    - `CI_GREEN`, an approval, or `TIMEOUT`: start the watcher again.
+   - Optional: when the pull request is approved and its merge starts (a
+     merge queue, auto-merge, or the merge itself), set `merging` and add
+     the Log line `merging: <url>`. Set `done` only when the pull request is
+     merged. A Lead that never sets `merging` is still correct.
 
    Post-PR skill. The brief's `Post-PR skill: /<skill>` line, or a later
    message `Post-PR skill changed: /<skill>` (or `default`), is the user's

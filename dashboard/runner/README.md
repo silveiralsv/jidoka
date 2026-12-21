@@ -4,6 +4,15 @@ A Node process with no model (it never calls one) that runs the line. A pass rea
 root (`~/claude-workflows`, or `JIDOKA_WORKFLOWS`), the live sessions of this Mac (`hc ls`, `hc get`) and the pull
 request of each finished Lead (`gh pr view`). Then it:
 
+- first, does the board step (`runner/board.ts`). The board always wins: a ticket in a done column ends its work order
+  as `done`; a canceled or archived ticket, or one that was the user's (`board_mine: yes`) and is now assigned to
+  another person, ends it as `cancelled`; a ticket that jidoka moved forward and a person moved back to a backlog or
+  todo column pauses its work order. For a board with `boards.<id>.moveBoard`, it also moves the ticket: to the
+  in-progress column when a Lead starts, to the review column when the pull request opens, and to the column after
+  review when the work order is `done` with a pull request. Forward only, each step once per work order
+  (`board_moved:` in the state file). It reads each ticket from the tracker right before it acts, and a tracker that
+  does not answer changes nothing. A write that fails is tried again on the next pass and becomes the alarm
+  `repeated_error`;
 - starts a Lead for each `ready` work order whose dependencies are done, within its client's limit and its account's
   week limit;
 - sets a parent `running` when its first child starts, and `done` when every child is done or cancelled;
@@ -41,7 +50,7 @@ covers what changes no file, such as a merged pull request or a session that die
 workflows root: `<root>/.runner/lock` holds its pid. `<root>/.runner/spaces.json` maps each root work order to its
 Herdr space. A restart reads everything again, and a ticket with a live Lead is never started twice.
 
-Do not run it while a coordinator session of an older jidoka (`/jidoka`) runs on this Mac: both would start Leads.
+Do not run it while a coordinator session of jidoka v2 runs on this Mac: both would start Leads.
 
 The rules in full are in [docs/architecture.md](../../docs/architecture.md#4-the-scheduler).
 
@@ -55,11 +64,24 @@ pnpm runner --dry-run          # the same, on every pass
 pnpm runner --once             # one pass that applies its actions
 pnpm runner                    # the loop; Ctrl-C stops it after the pass in progress
 node --import tsx runner/list-tasks.ts [--rows]   # the task sync, read-only: counts per status and source
+pnpm --silent jidoka status [--board <id>] [--needs] [--all] [--json]   # the line: board column, stage, marks and age per ticket
+pnpm --silent jidoka show <ticket>                      # one ticket: column, stage, marks, asks, pull request, last Log lines
+pnpm --silent jidoka pause <ticket>...                  # the dashboard's Pause; `resume <ticket>...` is its Resume
+pnpm --silent jidoka plan <ticket>                      # a Planner for a ticket with no work order
+pnpm --silent jidoka close <ticket>...                  # ends a work order as cancelled; the ticket stays on its column
+pnpm --silent jidoka requeue <ticket>...                # an ended work order back to the queue, when the board has its ticket open
 ```
+
+`pnpm jidoka` reads the same data as the dashboard, asks each tracker at most once a minute, and calls no model. It never
+approves a plan and never answers an ask. The [`jidoka` skill](../../skills/jidoka/SKILL.md) says how a model uses it.
 
 ## Settings
 
-`<root>/settings.json`, `clients.<account>.maxParallel`: how many Leads one client runs at once. The default is 3. A Lead
+`<root>/settings.json`, `boards.<id>.moveBoard`: the time the Settings switch "Jidoka moves the board" was turned on;
+with no time, the scheduler never writes to that board's tracker. `boards.<id>.columns.<TEAM>.{start,review,merged}`: the
+names of a team's columns, when the default choice is not the board's.
+
+`clients.<account>.maxParallel`: how many Leads one client runs at once. The default is 3. A Lead
 whose work order is `pr_open` takes a place. A Lead stopped on its account's limit takes none while the board has another
 account with room; those free at most `maxParallel` places. `clients.<account>.autoIntake` and `clients.<account>.repos`: the auto
 intake watch and the repos of the client; the Configurações page writes them.

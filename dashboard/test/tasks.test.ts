@@ -38,6 +38,8 @@ type Task = {
   title: string;
   url: string | null;
   status: string;
+  column: { name: string; type: TrackerState; order: number } | null;
+  jidoka: { stage: string | null; end: string | null; marks: string[] } | null;
   source: string | null;
   board: string | null;
   account: string | null;
@@ -198,7 +200,7 @@ function world(o: { linear?: Answers; shortcut?: Answers } = {}) {
       lin("ACM-461", "started", at(-6 * H)),
       lin("ACM-470", "todo", at(-100 * H)),
       lin("ACM-471", "started", at(-50 * H)),
-      lin("ACM-472", "started", at(-30 * H)),
+      lin("ACM-472", "started", at(-30 * H), { stateName: "In Review", position: 2 }), // a started column named review: in_review
       lin("ACM-490", "todo", at(-30 * H)),
       lin("ACM-414", "todo", at(-30 * H)),
       lin("ACM-416", "todo", at(-10 * H), { parent: "ACM-414" }),
@@ -247,14 +249,15 @@ const ALL = [
   "ACM-417",
   "sc-102",
   "ACM-460",
-  // todo
+  // todo: the board's column wins, so ACM-470 (waiting_approval, needs the user) and ACM-490 (cancelled) are here
+  "ACM-470",
+  "ACM-490",
   "BET-10",
   "ACM-416",
   "sc-101",
   "ACM-452",
-  // planning: ACM-473 and ACM-470 need the user
+  // planning (a work order no tracker returns): ACM-473 needs the user
   "ACM-473",
-  "ACM-470",
   // queued (raw ready)
   "BET-95",
   "ACM-415",
@@ -265,7 +268,7 @@ const ALL = [
   "ACM-480",
   "ACM-9800",
   "ACM-475",
-  // in_review
+  // in_review: the board's review column
   "ACM-472",
   // done
   "sc-103",
@@ -287,6 +290,8 @@ describe("AC3 / AC5: the tasks of every board", () => {
       title: "Issue ACM-452",
       url: "https://linear.app/acme/issue/ACM-452/issue",
       status: "todo",
+      column: { name: "Todo", type: "todo", order: 1e9 }, // board lifecycle: the board's column; todo columns start at 1e9
+      jidoka: null, // no work order
       source: "linear:acme",
       board: "acme",
       account: null,
@@ -308,14 +313,17 @@ describe("AC3 / AC5: the tasks of every board", () => {
     expect(t["BET-10"]).toMatchObject({ status: "todo", source: "linear:beta", board: "beta" });
   });
 
-  it("AC4: a tracker ticket with a state file is ONE task: our status, the tracker's title and link, the account of its repo, the work order on the second line, the later update", async () => {
+  // Board lifecycle: the status is the board's column (todo), not the work order's (waiting_approval); that is `jidoka`.
+  it("AC4: a tracker ticket with a state file is ONE task: the board's status, the tracker's title and link, the account of its repo, the work order on the second line, the later update", async () => {
     const { deps } = world();
     const t = byId(await (await mod()).listTasks(deps));
     expect(t["ACM-470"]).toEqual({
       id: "ACM-470",
       title: "Issue ACM-470",
       url: "https://linear.app/acme/issue/ACM-470/issue",
-      status: "planning",
+      status: "todo",
+      column: { name: "Todo", type: "todo", order: 1e9 },
+      jidoka: { stage: "review", end: null, marks: ["needs_you"] },
       source: "linear:acme",
       board: "acme",
       account: "claude-acme",
@@ -340,7 +348,8 @@ describe("AC3 / AC5: the tasks of every board", () => {
     expect(t["ACM-471"]).toMatchObject({ status: "in_progress", workOrder: "acm-471", account: "claude-acme", source: "linear:acme" });
     expect(ids(r).filter((id) => id.toUpperCase().startsWith("ACM-472"))).toEqual(["ACM-472"]);
     expect(t["ACM-472"]).toMatchObject({
-      status: "in_review",
+      status: "in_review", // from its column "In Review", not from the raw pr_open
+      column: { name: "In Review", type: "started", order: 2e9 + 2 },
       workOrder: "ACM-472-v2",
       second: { kind: "work_order", raw: "pr_open", pr: { number: 472, url: "https://github.com/example-org/app-alfa/pull/472" }, asks: 0, score: null },
       updatedAt: at(-2 * H),
@@ -363,7 +372,9 @@ describe("AC3 / AC5: the tasks of every board", () => {
       id: "ACM-480",
       title: "Work order ACM-480",
       url: "https://linear.app/acme/issue/ACM-480/work-order",
-      status: "in_progress",
+      status: "in_progress", // no tracker has it: the raw status decides
+      column: null,
+      jidoka: { stage: "execute", end: null, marks: [] },
       source: null,
       board: "acme",
       account: "claude-acme",
@@ -419,6 +430,63 @@ describe("AC3 / AC5: the tasks of every board", () => {
   });
 });
 
+describe("board lifecycle: `column` and `jidoka` of a task", () => {
+  it("column: the tracker's state name and type; order = the type's rank (backlog, todo, started, done) * 1e9 + the state's position", async () => {
+    const { deps } = world({
+      linear: {
+        [LIN_ACME]: [
+          lin("ACM-460", "backlog", at(-H), { position: 4 }),
+          lin("ACM-452", "todo", at(-H)), // no position: 0
+          lin("ACM-461", "started", at(-H), { position: 1 }),
+          lin("ACM-472", "started", at(-H), { stateName: "In Review", position: 2 }),
+          lin("ACM-493", "done", at(-H), { position: 7 }),
+        ],
+      },
+      shortcut: { [SC_ACME]: [sc(101, "todo", at(-H), { position: 1 })] },
+    });
+    const t = byId(await (await mod()).listTasks(deps));
+    expect(t["ACM-460"].column).toEqual({ name: "Backlog", type: "backlog", order: 4 });
+    expect(t["ACM-452"].column).toEqual({ name: "Todo", type: "todo", order: 1e9 });
+    expect(t["ACM-461"].column).toEqual({ name: "In Progress", type: "started", order: 2e9 + 1 });
+    expect(t["ACM-472"].column).toEqual({ name: "In Review", type: "started", order: 2e9 + 2 });
+    expect(t["ACM-493"].column).toEqual({ name: "Done", type: "done", order: 3e9 + 7 });
+    expect(t["sc-101"].column).toEqual({ name: "Ready for Dev", type: "todo", order: 1e9 + 1 });
+  });
+
+  it("column: null for a work order no tracker returns, and for a ticket whose state has no name", async () => {
+    const { deps } = world({ linear: {}, shortcut: { [SC_ACME]: [sc(101, "started", at(-H), { stateName: null })] } });
+    const t = byId(await (await mod()).listTasks(deps));
+    expect(t["ACM-480"].column).toBeNull();
+    expect(t["sc-101"]).toMatchObject({ status: "in_progress", column: null });
+  });
+
+  it("jidoka: null without a work order; with one, the stage and marks of its raw status, whatever the board's column", async () => {
+    const { deps } = world();
+    const t = byId(await (await mod()).listTasks(deps));
+    expect(t["ACM-452"].jidoka).toBeNull();
+    expect(t["sc-101"].jidoka).toBeNull();
+    // On the board (the column is the status) ...
+    expect(t["ACM-470"]).toMatchObject({ status: "todo", jidoka: { stage: "review", end: null, marks: ["needs_you"] } }); // waiting_approval
+    expect(t["ACM-471"]).toMatchObject({ status: "in_progress", jidoka: { stage: "execute", end: null, marks: [] } }); // running
+    expect(t["ACM-472"]).toMatchObject({ status: "in_review", jidoka: { stage: "pr", end: null, marks: [] } }); // pr_open
+    expect(t["ACM-490"]).toMatchObject({ status: "todo", jidoka: { stage: null, end: "closed", marks: [] } }); // cancelled
+    // ... and with no ticket in a tracker (the raw status is the status).
+    expect(t["ACM-473"]).toMatchObject({ status: "planning", jidoka: { stage: "plan", end: null, marks: ["needs_you"] } }); // an open ask
+    expect(t["ACM-474"]).toMatchObject({ status: "in_progress", jidoka: { stage: "execute", end: null, marks: ["needs_you"] } }); // blocked
+    expect(t["BET-95"]).toMatchObject({ status: "queued", jidoka: { stage: "execute", end: null, marks: ["queued"] } }); // ready
+    expect(t["ACM-492"]).toMatchObject({ status: "done", jidoka: { stage: null, end: "delivered", marks: [] } });
+  });
+
+  it("jidoka: a paused work order is marked paused; a done one on an open column keeps its end and no marks", async () => {
+    writeState("ACM-452", { status: "ready", paused: at(-H).toISOString() });
+    writeState("ACM-461", { status: "done", pr: "https://github.com/example-org/app-alfa/pull/461" });
+    const { deps } = world();
+    const t = byId(await (await mod()).listTasks(deps));
+    expect(t["ACM-452"]).toMatchObject({ status: "todo", jidoka: { stage: "execute", end: null, marks: ["queued", "paused"] } });
+    expect(t["ACM-461"]).toMatchObject({ status: "in_progress", need: null, jidoka: { stage: null, end: "delivered", marks: [] } });
+  });
+});
+
 describe("P3 (RF10): a flat list; the plan is a label", () => {
   it("AC13: a plan record is never a row, even when a tracker returns its ticket; no task is a project", async () => {
     const { deps } = world();
@@ -456,9 +524,19 @@ describe("P3 (RF10): a flat list; the plan is a label", () => {
 });
 
 describe("RF3: hidden tasks", () => {
-  it("RF3: a cancelled state file hides its task, even when the tracker still has it open", async () => {
+  // Board lifecycle: the board wins. A cancelled work order hides its task only when no tracker returns its ticket.
+  it("RF3: a cancelled state file whose ticket the tracker still has open shows by its board column; without the ticket it is hidden", async () => {
     const { deps } = world();
-    expect(ids(await (await mod()).listTasks(deps))).not.toContain("ACM-490");
+    expect(byId(await (await mod()).listTasks(deps))["ACM-490"]).toMatchObject({
+      status: "todo",
+      column: { name: "Todo", type: "todo" },
+      jidoka: { stage: null, end: "closed", marks: [] },
+      second: { kind: "work_order", raw: "cancelled" },
+      workOrder: "ACM-490",
+    });
+    vi.resetModules(); // a new 60 s cache
+    const alone = world({ linear: {}, shortcut: {} });
+    expect(ids(await (await mod()).listTasks(alone.deps))).not.toContain("ACM-490");
   });
 
   it("RF3: a done task updated more than 14 days ago is hidden; one of 2 days stays", async () => {
@@ -487,7 +565,7 @@ describe("AC6 (RF4): sources and filters", () => {
   it("AC6: one source per board token, in board order and Linear before Shortcut, with its workspace name, board and count", async () => {
     const { deps } = world();
     expect((await (await mod()).listTasks(deps)).sources).toEqual([
-      { id: "linear:acme", tracker: "linear", workspace: "Acme", board: "acme", count: 9 }, // ACM-414 is a plan record
+      { id: "linear:acme", tracker: "linear", workspace: "Acme", board: "acme", count: 10 }, // ACM-414 is a plan record; ACM-490 (cancelled) shows by its column
       { id: "shortcut:acme-stories", tracker: "shortcut", workspace: "Acme Stories", board: "acme", count: 3 },
       { id: "linear:beta", tracker: "linear", workspace: "Beta", board: "beta", count: 1 },
     ]);
@@ -499,7 +577,7 @@ describe("AC6 (RF4): sources and filters", () => {
     const all = await m.listTasks(deps);
     const r = await m.listTasks(deps, { statuses: ["todo", "in_review"], sources: ["linear:acme"] });
     // P3: ACM-416 (todo, a ticket of the plan ACM-414) is a row of its own.
-    expect(ids(r)).toEqual(["ACM-416", "ACM-452", "ACM-472"]);
+    expect(ids(r)).toEqual(["ACM-470", "ACM-490", "ACM-416", "ACM-452", "ACM-472"]);
     expect(r.sources).toEqual(all.sources);
   });
 
@@ -588,7 +666,8 @@ describe("RNF4 / T5: sync cost and failures", () => {
     writeState("ACM-452", { status: "planning", updated: at(-1000).toISOString() });
     now.value = T0 + 10_000;
     const t = byId(await m.listTasks(deps))["ACM-452"];
-    expect(t).toMatchObject({ status: "planning", workOrder: "ACM-452", account: "claude-acme", source: "linear:acme" });
+    // Board lifecycle: the status stays the board's column; the new work order shows as the jidoka stage.
+    expect(t).toMatchObject({ status: "todo", jidoka: { stage: "plan", end: null, marks: [] }, workOrder: "ACM-452", account: "claude-acme", source: "linear:acme" });
     expect(linearTasks).toHaveBeenCalledTimes(2);
   });
 
@@ -650,14 +729,14 @@ describe("RF3 / RF5: groupTasks", () => {
     expect(groups.map((g) => g.status)).toEqual(["backlog", "todo", "planning", "queued", "in_progress", "in_review", "done"]);
     expect(groups.map((g) => g.tasks.map((t) => t.id))).toEqual([
       ["ACM-417", "sc-102", "ACM-460"],
-      ["BET-10", "ACM-416", "sc-101", "ACM-452"],
-      ["ACM-473", "ACM-470"],
+      ["ACM-470", "ACM-490", "BET-10", "ACM-416", "sc-101", "ACM-452"],
+      ["ACM-473"],
       ["BET-95", "ACM-415"],
       ["ACM-474", "ACM-471", "ACM-461", "ACM-480", "ACM-9800", "ACM-475"],
       ["ACM-472"],
       ["sc-103", "ACM-493", "ACM-492"],
     ]);
-    expect(groups.map((g) => g.needs)).toEqual([0, 0, 2, 0, 1, 0, 0]);
+    expect(groups.map((g) => g.needs)).toEqual([0, 1, 1, 0, 1, 0, 0]); // ACM-470 needs the user in todo, its board column
   });
 
   it("RF3 / QUEUED: no task: seven empty groups", async () => {

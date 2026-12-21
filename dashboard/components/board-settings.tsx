@@ -173,6 +173,7 @@ export function BoardForm({ board, accounts: all, skills, canEdit }: { board: Bo
   const [accounts, setAccounts] = useState(board.accounts.map((a) => a.name));
   const [autoIntake, setAutoIntake] = useState(board.autoIntake);
   const [accountFailover, setAccountFailover] = useState(board.accountFailover);
+  const [moveBoard, setMoveBoard] = useState(board.moveBoard);
   const [maxParallel, setMaxParallel] = useState(board.maxParallel);
   const [onPrOpen, setOnPrOpen] = useState(board.onPrOpen);
   const [orgs, setOrgs] = useState(board.orgs);
@@ -189,6 +190,7 @@ export function BoardForm({ board, accounts: all, skills, canEdit }: { board: Bo
     ...(accounts.join() !== board.accounts.map((a) => a.name).join() ? { accounts } : {}),
     ...(autoIntake !== board.autoIntake ? { autoIntake } : {}),
     ...(accountFailover !== board.accountFailover ? { accountFailover } : {}),
+    ...(moveBoard !== board.moveBoard ? { moveBoard } : {}),
     ...(maxParallel !== board.maxParallel ? { maxParallel } : {}),
     ...(onPrOpen !== board.onPrOpen ? { onPrOpen } : {}),
     ...(orgs.join() !== board.orgs.join() ? { orgs } : {}),
@@ -259,6 +261,12 @@ export function BoardForm({ board, accounts: all, skills, canEdit }: { board: Bo
         <div className="flex items-start gap-3">
           <Switch checked={accountFailover} disabled={off} aria-label={t("settings.board.accountFailover.label")} onCheckedChange={(v) => setAccountFailover(v)} className="mt-0.5 data-[size=default]:h-5 data-[size=default]:w-9" />
           <span className="text-[13px] leading-5 text-neutral-700">{t(accountFailover ? "settings.board.accountFailover.on" : "settings.board.accountFailover.off")}</span>
+        </div>
+      </Row>
+      <Row label={t("settings.board.moveBoard.label")} hint={t("settings.board.moveBoard.hint")}>
+        <div className="flex items-start gap-3">
+          <Switch checked={moveBoard} disabled={off} aria-label={t("settings.board.moveBoard.label")} onCheckedChange={(v) => setMoveBoard(v)} className="mt-0.5 data-[size=default]:h-5 data-[size=default]:w-9" />
+          <span className="text-[13px] leading-5 text-neutral-700">{t(moveBoard ? "settings.board.moveBoard.on" : "settings.board.moveBoard.off")}</span>
         </div>
       </Row>
       <Row label={t("settings.board.maxParallel.label")} hint={t("settings.board.maxParallel.hint")}>
