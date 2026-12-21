@@ -152,6 +152,9 @@ function fail(message: string) {
   process.exitCode = 1;
 }
 
+// `pnpm jidoka status | head` closes the pipe early: that is the end of the output, not an error.
+process.stdout.on("error", (e: NodeJS.ErrnoException) => process.exit(e.code === "EPIPE" ? 0 : 1));
+
 const [command, ...args] = process.argv.slice(2);
 const ids = args.filter((a) => !a.startsWith("--"));
 if (command === "status") await status(args);
