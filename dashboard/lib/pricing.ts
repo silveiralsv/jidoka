@@ -1,6 +1,7 @@
 // List prices in US$ per million tokens. Cache writes: 5 min = 1.25 × input, 1 h = 2 × input.
 // A model without a price counts tokens only (cost 0).
 export const PRICES: Record<string, { input: number; output: number; cacheRead: number }> = {
+  "opus-5-6": { input: 4, output: 20, cacheRead: 0.2 },
   "opus-5-5": { input: 4, output: 20, cacheRead: 0.2 },
   "sonnet-5-5": { input: 2, output: 10, cacheRead: 0.1 },
   "haiku-5-5": { input: 0.1, output: 0.5, cacheRead: 0.01 },
