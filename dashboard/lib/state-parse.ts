@@ -8,6 +8,7 @@ export type ParsedState = Record<string, string | undefined> & {
   title: string | null;
   source: string | null;
   pr: string | null;
+  prField: string | null; // the URL in the frontmatter `pr:` only: the pull request of this round of work
   updatedAt: Date | null;
   log: LogLine[];
   last: LogLine | null;
@@ -75,6 +76,7 @@ export function parseState(text: string, ticket?: string): ParsedState {
     ...link(fields, text),
     // Frontmatter `pr:` wins; Leads from before that field, or that left `pr: none`, have the URL only in the log.
     pr: prUrl(fields.pr) ?? prUrl(text),
+    prField: prUrl(fields.pr),
     updatedAt: parseTime(fields.updated),
     log,
     last: log.at(-1) ?? null,

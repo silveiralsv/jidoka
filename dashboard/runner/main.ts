@@ -84,9 +84,10 @@ export async function runOnce(ctx: RunCtx): Promise<{ actions: Action[]; waiting
   // live Lead (nobody else would see the merge); a gh failure leaves it unknown, and nothing changes.
   const leads = new Set(sessions.filter((x) => x.role === "lead").map((x) => x.ticket));
   const prs: Record<string, string> = {};
-  for (const s of states)
-    if (s.pr && (s.status === "done" ? leads.has(s.ticket) : s.kind === "work_order" && FOLLOWS_PR.has(s.status) && !leads.has(s.ticket)))
-      prs[s.ticket] = await ctx.run("gh", ["pr", "view", s.pr, "--json", "state", "-q", ".state"]).then((o) => o.trim(), () => "");
+  for (const s of states) {
+    const pr = s.status === "done" ? (leads.has(s.ticket) ? s.pr : null) : s.kind === "work_order" && FOLLOWS_PR.has(s.status) && !leads.has(s.ticket) ? s.prField : null;
+    if (pr) prs[s.ticket] = await ctx.run("gh", ["pr", "view", pr, "--json", "state", "-q", ".state"]).then((o) => o.trim(), () => "");
+  }
 
   const out = decide({ states, sessions, prs, clientOf: ctx.clientOf, groupOf: ctx.groupOf, maxParallel: ctx.maxParallel, weekUsed: ctx.weekUsed, priority: ctx.priority, stopped: ctx.stopped, now: ctx.now });
   if (ctx.dryRun) return { ...out, errors: [] };

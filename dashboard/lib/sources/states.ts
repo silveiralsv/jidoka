@@ -42,6 +42,8 @@ export type State = {
   lead: string | null;
   account: string | null; // the account its Lead runs on, written at start_lead and at an account failover; null before
   pr: string | null;
+  // The pull request of this round of work: the frontmatter `pr:` only. `pr` also finds an older URL in the Log.
+  prField?: string | null;
   boardMoved?: string[]; // the steps jidoka already took its ticket through on the board (`board_moved:`, runner/board.ts)
   boardMine?: boolean; // the tracker showed the ticket as the user's while the work order lived (`board_mine: yes`)
   prs: string[]; // every PR URL the file names
@@ -144,6 +146,7 @@ export function toState(text: string, folder: string): State {
     lead: some(s.lead),
     account: some(s.account),
     pr: s.pr,
+    prField: s.prField,
     boardMoved: some(s.board_moved)?.split(/[\s,]+/).filter(Boolean) ?? [],
     boardMine: s.board_mine === "yes",
     prs: [...new Set(text.match(PR_URL) ?? [])],

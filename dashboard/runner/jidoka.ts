@@ -131,7 +131,8 @@ async function close(ids: string[]) {
 }
 
 // An ended work order goes back to the queue, when its ticket is open on the board: the board always wins, so a ticket
-// in a done column is reopened on the board first.
+// in a done column is reopened on the board first. It is a new round of work: `pr:` and `board_moved:` start empty, so
+// the next pull request is the one the scheduler follows and the board moves again.
 async function requeue(ids: string[]) {
   const [{ tasks }, states] = await Promise.all([listTasks(), readStates()]);
   for (const id of ids) {
@@ -141,7 +142,7 @@ async function requeue(ids: string[]) {
     else if (!stageOf(s.status).end) console.log(`${id}: not ended (${s.status})`);
     else if (t.status === "done") console.log(`${id}: the board has it in ${t.column?.name ?? "a done column"}: reopen the ticket on the board first`);
     else {
-      await updateState(join(workflowsRoot(), s.folder, "state.md"), { fields: { status: "ready", paused: "none", pause_sent: "none" }, log: "ready: requeued by the user (cli)" }, new Date());
+      await updateState(join(workflowsRoot(), s.folder, "state.md"), { fields: { status: "ready", paused: "none", pause_sent: "none", pr: "none", board_moved: "none" }, log: `ready: requeued by the user (cli)${s.pr ? `; the earlier pull request was ${s.pr}` : ""}` }, new Date());
       console.log(`${id}: ok`);
     }
   }

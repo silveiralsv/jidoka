@@ -121,7 +121,7 @@ button in the dashboard.
 | `pnpm --silent jidoka resume <ticket>...` | `paused: none` and `pause_sent: none` (the Resume button). The ticket is back in the queue. |
 | `pnpm --silent jidoka plan <ticket>` | A new work order and a Planner for a ticket with no work order (the Plan button). |
 | `pnpm --silent jidoka close <ticket>...` | Ends each work order as `cancelled`, with the Log line `cancelled: closed by the user (cli)`. The ticket stays where it is on the board. |
-| `pnpm --silent jidoka requeue <ticket>...` | Puts an ended work order back in the queue (`status: ready`). It refuses a ticket that the board has in a done column: reopen the ticket on the board first. |
+| `pnpm --silent jidoka requeue <ticket>...` | Puts an ended work order back in the queue (`status: ready`, with `pr:` and `board_moved:` empty: a new round). It refuses a ticket that the board has in a done column: reopen the ticket on the board first. |
 
 After a command, run `pnpm --silent jidoka show <ticket>` and tell the user the
 result.
@@ -152,6 +152,14 @@ result.
   both in the dashboard. Tell the user which ticket waits and for what.
 - Never start a second scheduler, and never start a coordinator session of
   an older jidoka. One scheduler runs per workflows folder.
+
+## One ticket, one pull request
+
+A work order opens one pull request, and its ticket ends when that pull
+request merges. A Lead that finds the work too large stops and asks the
+user to split it into tickets. A state file whose Log says "phase 2 of 3"
+or "PR 1 of 2" under one ticket is a problem: report it, with the phases
+that are still to do.
 
 ## How to tell that a ticket is stuck
 

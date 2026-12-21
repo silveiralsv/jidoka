@@ -14,23 +14,33 @@ const DONE = { type: "set_status", ticket: "ACM-801", status: "done", log: "done
 
 describe("a merged pull request with no live Lead", () => {
   it.each(["pr_open", "merging", "monitoring"])("status %s + MERGED + no Lead: done", (status) => {
-    expect(run([wo("ACM-801", { status, pr: PR })], { prs: { "ACM-801": "MERGED" } })).toEqual([DONE]);
+    expect(run([wo("ACM-801", { status, pr: PR, prField: PR })], { prs: { "ACM-801": "MERGED" } })).toEqual([DONE]);
   });
 
   it("a live Lead writes done itself: the scheduler does nothing", () => {
-    expect(run([wo("ACM-801", { status: "pr_open", pr: PR })], { prs: { "ACM-801": "MERGED" }, sessions: [{ address: "t1", role: "lead", ticket: "ACM-801" }] })).toEqual([]);
+    expect(run([wo("ACM-801", { status: "pr_open", pr: PR, prField: PR })], { prs: { "ACM-801": "MERGED" }, sessions: [{ address: "t1", role: "lead", ticket: "ACM-801" }] })).toEqual([]);
   });
 
   it.each([["OPEN"], ["CLOSED"], [""], [undefined]])("pull request %s: nothing", (pr) => {
-    expect(run([wo("ACM-801", { status: "pr_open", pr: PR })], { prs: pr === undefined ? {} : { "ACM-801": pr } })).toEqual([]);
+    expect(run([wo("ACM-801", { status: "pr_open", pr: PR, prField: PR })], { prs: pr === undefined ? {} : { "ACM-801": pr } })).toEqual([]);
   });
 
-  it("no `pr:` in the state file, or a status that does not follow a pull request: nothing", () => {
-    expect(run([wo("ACM-801", { status: "pr_open", pr: null })], { prs: { "ACM-801": "MERGED" } })).toEqual([]);
-    expect(run([wo("ACM-801", { status: "running", pr: PR })], { prs: { "ACM-801": "MERGED" } })).toEqual([]);
+  // `pr` also finds an older URL in the Log; only the frontmatter `pr:` is the pull request of this round.
+  it("no `pr:` in the frontmatter (an older URL only in the Log), or a status that does not follow a pull request: nothing", () => {
+    expect(run([wo("ACM-801", { status: "pr_open", pr: PR, prField: null })], { prs: { "ACM-801": "MERGED" } })).toEqual([]);
+    expect(run([wo("ACM-801", { status: "running", pr: PR, prField: PR })], { prs: { "ACM-801": "MERGED" } })).toEqual([]);
   });
 
   it("a paused one is done too, and is not put back to ready", () => {
-    expect(run([wo("ACM-801", { status: "pr_open", pr: PR, paused: new Date("2026-12-01T10:00:00Z") })], { prs: { "ACM-801": "MERGED" } })).toEqual([DONE]);
+    expect(run([wo("ACM-801", { status: "pr_open", pr: PR, prField: PR, paused: new Date("2026-12-01T10:00:00Z") })], { prs: { "ACM-801": "MERGED" } })).toEqual([DONE]);
+  });
+});
+
+describe("the pull request of this round", () => {
+  it("prField is the frontmatter `pr:` only; pr also finds a URL in the Log", async () => {
+    const { toState } = await import("../lib/sources/states");
+    const text = (pr: string) => `---\nticket: ACM-802\nkind: work_order\npr: ${pr}\nstatus: ready\n---\n\n## Log\n\n- 2026-12-01T10:00:00-0300 pr_open: ${PR}\n`;
+    expect(toState(text("none"), "ACM-802")).toMatchObject({ pr: PR, prField: null });
+    expect(toState(text(PR.replace("41", "57")), "ACM-802")).toMatchObject({ pr: PR.replace("41", "57"), prField: PR.replace("41", "57") });
   });
 });

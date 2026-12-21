@@ -106,7 +106,9 @@ when:
 
 - the work changes more than one repository on an org board (see
   "Repo: none"); or
-- the ticket is too large for one pull request.
+- the ticket is too large for one pull request. One ticket is one pull
+  request: a plan that needs phases or several pull requests is always a
+  split, never one ticket whose Lead opens several.
 
 Then the ticket becomes a plan record at "4. Approve", with one row per
 new ticket in `B · Tickets` (`P1`, `P2`, … with status "proposed"). The
