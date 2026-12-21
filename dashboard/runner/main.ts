@@ -137,6 +137,19 @@ export async function acquireLock(root: string): Promise<(() => Promise<void>) |
   return null;
 }
 
+// A pass that never ends holds the scheduler for ever: `busy` stays set, and every later tick returns at once. It
+// happens when an await is lost, for example a request that was open while the machine went to sleep. So a pass has a
+// deadline; after it the process exits, and launchd starts a new scheduler.
+export const PASS_LIMIT_MS = 10 * 60_000;
+export class PassStuck extends Error {}
+export function withDeadline<T>(work: Promise<T>, ms: number): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new PassStuck(`no end after ${Math.round(ms / 60_000)} min`)), ms);
+  });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}
+
 // git (fetch, worktree add) and the sweep script can take longer than the 20 s of execRun.
 const slow = runFor(120_000);
 
@@ -317,7 +330,13 @@ async function main(args: string[]) {
     try {
       do {
         again = false;
-        await pass().catch((e) => log(`error pass: ${firstLine(e)}`));
+        await withDeadline(pass(), PASS_LIMIT_MS).catch(async (e) => {
+          log(`error pass: ${firstLine(e)}`);
+          if (!(e instanceof PassStuck)) return;
+          // The stuck pass can still end later and act a second time: only a new process is safe.
+          await release?.();
+          process.exit(1);
+        });
       } while (again && !stopping);
     } finally {
       busy = false;

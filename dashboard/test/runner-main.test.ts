@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { State } from "../lib/sources/states";
-import { acquireLock, runOnce } from "../runner/main";
+import { acquireLock, PassStuck, runOnce, withDeadline } from "../runner/main";
 import { realTmp, SWEEP_SCRIPT, wo } from "./runner-fixtures";
 
 type Ctx = Parameters<typeof runOnce>[0];
@@ -270,5 +270,19 @@ describe("acquireLock", () => {
     expect(release).toBeTypeOf("function");
     expect(readFileSync(lockFile(), "utf8").trim()).toBe(String(process.pid));
     await release!();
+  });
+});
+
+describe("withDeadline", () => {
+  it("gives the result of work that ends in time", async () => {
+    await expect(withDeadline(Promise.resolve("done"), 1_000)).resolves.toBe("done");
+  });
+
+  it("keeps the error of work that fails in time", async () => {
+    await expect(withDeadline(Promise.reject(new Error("boom")), 1_000)).rejects.toThrow("boom");
+  });
+
+  it("rejects with PassStuck when the work never ends", async () => {
+    await expect(withDeadline(new Promise(() => {}), 10)).rejects.toBeInstanceOf(PassStuck);
   });
 });
