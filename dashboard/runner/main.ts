@@ -150,8 +150,14 @@ export function withDeadline<T>(work: Promise<T>, ms: number): Promise<T> {
   return Promise.race([work, late]).finally(() => clearTimeout(timer));
 }
 
-// git (fetch, worktree add) and the sweep script can take longer than the 20 s of execRun.
+// git (fetch, worktree add) can take longer than the 20 s of execRun.
 const slow = runFor(120_000);
+// The sweep script removes one worktree after another, and a large one takes about a minute: at 120 s it was killed
+// after one or two, and the merged worktrees piled up. It stays under PASS_LIMIT_MS, so a long sweep ends the command,
+// not the scheduler.
+// ponytail: a backlog of more than about 7 large worktrees still needs more than one sweep; a detached sweep would end that.
+export const SWEEP_LIMIT_MS = 8 * 60_000;
+const sweep = runFor(SWEEP_LIMIT_MS);
 
 // The scheduler's limits and post-PR skill from the boards (RF6). The accounts of a board are one group, whose
 // maxParallel is the board's, and their Leads run the board's onPrOpen (none included). An account in no board keeps
@@ -201,7 +207,7 @@ async function realCtx(dryRun: boolean, log: (line: string) => void): Promise<Ru
     moveSpace,
     openSession,
     closeTab,
-    run: (cmd, args) => (cmd === "git" || cmd === "bash" ? slow : execRun)(cmd, args),
+    run: (cmd, args) => (cmd === "bash" ? sweep : cmd === "git" ? slow : execRun)(cmd, args),
     groupOf,
     maxParallel,
     weekUsed,

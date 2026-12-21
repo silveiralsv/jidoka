@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { State } from "../lib/sources/states";
-import { acquireLock, PassStuck, runOnce, withDeadline } from "../runner/main";
+import { acquireLock, PASS_LIMIT_MS, PassStuck, runOnce, SWEEP_LIMIT_MS, withDeadline } from "../runner/main";
 import { realTmp, SWEEP_SCRIPT, wo } from "./runner-fixtures";
 
 type Ctx = Parameters<typeof runOnce>[0];
@@ -284,5 +284,12 @@ describe("withDeadline", () => {
 
   it("rejects with PassStuck when the work never ends", async () => {
     await expect(withDeadline(new Promise(() => {}), 10)).rejects.toBeInstanceOf(PassStuck);
+  });
+});
+
+describe("the sweep's time limit", () => {
+  it("is long enough for several large worktrees and ends before the pass does", () => {
+    expect(SWEEP_LIMIT_MS).toBeGreaterThan(120_000);
+    expect(SWEEP_LIMIT_MS).toBeLessThan(PASS_LIMIT_MS);
   });
 });
