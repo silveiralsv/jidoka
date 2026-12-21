@@ -658,6 +658,8 @@ approved. Rules:
      plan. Also write it as a callout under `Deviations` in the plan (the
      project's plan for a ticket with `plan:`), and mark the change 🆕 in
      `goal.md` when it changes the goal;
+   - the work does not fit one pull request (see "One ticket, one pull
+     request" below);
    - a CI or review failure that you cannot fix. When the failure is outside
      your change and can clear alone (CI starts no job, a provider is down),
      wait 30 minutes and retry once before you ask;
@@ -681,6 +683,23 @@ approved. Rules:
    After the pull request opens, set `pr_open`, write its URL to `pr:`, and
    add the Log line `pr_open: <url>`. Stay open until the pull request is
    merged.
+
+   One ticket, one pull request. A work order opens one pull request, and
+   the ticket ends when that pull request merges: the board and the
+   scheduler follow one pull request per ticket. Never decide alone to
+   deliver a ticket in phases or in several pull requests. When the work
+   does not fit one pull request that a person can review:
+   - stop before you open a second pull request, and before you start work
+     that the first pull request does not hold;
+   - ask the user (rule 4): propose the split as a list of new tickets, each
+     with its scope, its "done when" and the ticket it waits for, and say
+     what this ticket keeps;
+   - after the user agrees, the new tickets are created in the tracker, in
+     the same project, and each one gets its own work order with
+     `depends_on`. This ticket keeps only what its one pull request holds.
+   A pull request that an earlier round of this ticket merged is history:
+   it stays in the Log, and `pr:` holds only the pull request of this
+   round.
 
    Wait with `pr-watch.sh`, in this skill's base directory. Never arm a
    scheduler job (`CronCreate`, `/loop`, `ScheduleWakeup`) to poll the pull

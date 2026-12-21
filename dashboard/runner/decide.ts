@@ -123,10 +123,11 @@ export function decide(input: Input): { actions: Action[]; waiting: Waiting[] } 
 
   // A pull request that merged with no live Lead to see it (the Lead died, or was closed, after it asked for the merge):
   // the work order is done. Only the Lead wrote `done` before, so such a work order followed its pull request for ever.
-  // With a live Lead the Lead writes it, after its own steps. A pull request gh could not read changes nothing.
+  // With a live Lead the Lead writes it, after its own steps. A pull request gh could not read changes nothing. Only the
+  // frontmatter `pr:` counts (one ticket, one pull request): an older merged URL in the Log is not this round's.
   const merged = new Set<string>();
   for (const s of states)
-    if (s.kind === "work_order" && FOLLOWS_PR.has(s.status) && s.pr && !sessions.some((x) => x.role === "lead" && x.ticket === s.ticket) && prs[s.ticket] === "MERGED") {
+    if (s.kind === "work_order" && FOLLOWS_PR.has(s.status) && s.prField && !sessions.some((x) => x.role === "lead" && x.ticket === s.ticket) && prs[s.ticket] === "MERGED") {
       merged.add(s.ticket);
       actions.push({ type: "set_status", ticket: s.ticket, status: "done", log: "done: the pull request merged (no live Lead)" });
     }

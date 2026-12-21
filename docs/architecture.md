@@ -403,6 +403,16 @@ from the task list, which can be one minute old. A tracker that does not
 answer changes nothing on its board. A work order with no ticket in a
 tracker is left alone.
 
+### One ticket, one pull request
+
+The board follows one pull request per ticket: the `review` and `merged`
+steps run once, and a merged pull request ends the work order. So a work
+order opens one pull request. A Planner whose plan needs several pull
+requests splits the ticket; a Lead that finds the work too large stops and
+asks the user to split it. The pull request of the round is the frontmatter
+`pr:` only: an older URL in the Log is history, and `pnpm jidoka requeue`
+starts a round with `pr:` and `board_moved:` empty.
+
 ### The board always wins
 
 These rules are always on. They read the tracker and write only the state
